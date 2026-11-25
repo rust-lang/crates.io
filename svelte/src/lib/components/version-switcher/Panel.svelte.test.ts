@@ -23,6 +23,7 @@ async function renderPanel(props: Partial<ComponentProps<typeof Panel>> = {}) {
   onTestFinished(() => target.remove());
 
   let onLoadMore = vi.fn();
+  let onLoadAll = vi.fn();
   let { rerender } = await render(Panel, {
     target,
     props: {
@@ -32,10 +33,11 @@ async function renderPanel(props: Partial<ComponentProps<typeof Panel>> = {}) {
       currentNum: '1.0.1',
       versionHref: num => `/crates/foo/${num}` as ResolvedPathname,
       onLoadMore,
+      onLoadAll,
       ...props,
     },
   });
-  return { onLoadMore, rerender };
+  return { onLoadMore, onLoadAll, rerender };
 }
 
 function nextFrame() {
@@ -47,6 +49,8 @@ describe('version-switcher/Panel', () => {
   let loading = page.getByCSS('[data-test-loading]');
   let errorMessage = page.getByCSS('[data-test-error]');
   let showYanked = page.getByRole('checkbox', { name: 'Show yanked' });
+  let search = page.getByRole('searchbox', { name: 'Search versions' });
+  let searchStatus = page.getByCSS('[data-test-search-status]');
 
   it('shows a row per version', async () => {
     await renderPanel({ versions: createVersions(3), isComplete: true, defaultNum: '1.0.2' });
@@ -133,5 +137,51 @@ describe('version-switcher/Panel', () => {
 
     await page.getByRole('button', { name: 'Try again' }).click();
     expect(onLoadMore).toHaveBeenCalledOnce();
+  });
+
+  it('filters the versions by the search query', async () => {
+    let versions = [...createVersions(3, { minor: 1 }), ...createVersions(3)];
+    let { onLoadAll } = await renderPanel({ versions, isComplete: true });
+
+    await search.fill('1.1');
+    await expect.poll(() => rows.all()).toHaveLength(3);
+    await expect.element(rows.nth(0)).toHaveAttribute('href', '/crates/foo/1.1.2');
+    expect(onLoadAll).toHaveBeenCalled();
+
+    await search.fill('');
+    await expect.poll(() => rows.all()).toHaveLength(6);
+  });
+
+  it('loads all versions while searching', async () => {
+    let { onLoadMore, onLoadAll } = await renderPanel({ versions: createVersions(3) });
+    await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
+
+    await search.fill('1.0');
+    expect(onLoadAll).toHaveBeenCalled();
+    await expect.element(searchStatus).toHaveTextContent('Searching…');
+    await expect.element(loading).not.toBeInTheDocument();
+  });
+
+  it('shows a hint when no version matches', async () => {
+    await renderPanel({ versions: createVersions(3), isComplete: true });
+
+    await search.fill('2.0');
+    await expect.element(searchStatus).toHaveTextContent('No matching versions');
+    expect(rows.all()).toHaveLength(0);
+  });
+
+  it('retries loading all versions after an error while searching', async () => {
+    let { onLoadMore, onLoadAll } = await renderPanel({ versions: createVersions(3), error: true });
+
+    await search.fill('1.0');
+    onLoadAll.mockClear();
+    await page.getByRole('button', { name: 'Try again' }).click();
+    expect(onLoadAll).toHaveBeenCalledOnce();
+    expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
+  it('focuses the search field if `focusSearch` is set', async () => {
+    await renderPanel({ versions: createVersions(3), isComplete: true, focusSearch: true });
+    await expect.element(search).toHaveFocus();
   });
 });
