@@ -7,11 +7,11 @@ import { page, userEvent } from 'vitest/browser';
 
 import Panel from './Panel.svelte';
 
-function createVersions(count: number) {
+function createVersions(count: number, { minor = 0, yanked = false } = {}) {
   return Array.from({ length: count }, (_, i) => ({
-    num: `1.0.${count - 1 - i}`,
+    num: `1.${minor}.${count - 1 - i}`,
     created_at: '2026-05-04T00:00:00Z',
-    yanked: false,
+    yanked,
   }));
 }
 
@@ -23,7 +23,7 @@ async function renderPanel(props: Partial<ComponentProps<typeof Panel>> = {}) {
   onTestFinished(() => target.remove());
 
   let onLoadMore = vi.fn();
-  await render(Panel, {
+  let { rerender } = await render(Panel, {
     target,
     props: {
       versions: [],
@@ -35,7 +35,7 @@ async function renderPanel(props: Partial<ComponentProps<typeof Panel>> = {}) {
       ...props,
     },
   });
-  return { onLoadMore };
+  return { onLoadMore, rerender };
 }
 
 function nextFrame() {
@@ -46,6 +46,7 @@ describe('version-switcher/Panel', () => {
   let rows = page.getByCSS('[data-test-row]');
   let loading = page.getByCSS('[data-test-loading]');
   let errorMessage = page.getByCSS('[data-test-error]');
+  let showYanked = page.getByRole('checkbox', { name: 'Show yanked' });
 
   it('shows a row per version', async () => {
     await renderPanel({ versions: createVersions(3), isComplete: true, defaultNum: '1.0.2' });
@@ -94,6 +95,33 @@ describe('version-switcher/Panel', () => {
     await nextFrame();
     await nextFrame();
     expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
+  it('loads the next page when all versions of a page are yanked', async () => {
+    let firstPage = createVersions(3, { minor: 1 });
+    let { onLoadMore, rerender } = await renderPanel({ versions: firstPage });
+    await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
+
+    // The panel hides all yanked versions, so the loading row stays in view.
+    let yankedPage = createVersions(50, { yanked: true });
+    await rerender({ versions: [...firstPage, ...yankedPage] });
+    await expect.poll(() => onLoadMore).toHaveBeenCalledTimes(2);
+  });
+
+  it('hides yanked versions unless "Show yanked" is checked', async () => {
+    let versions = [...createVersions(2, { minor: 1 }), ...createVersions(2, { yanked: true })];
+    await renderPanel({ versions, isComplete: true, currentNum: '1.0.0' });
+
+    await expect.element(showYanked).not.toBeChecked();
+    // The current version stays visible even when it is yanked.
+    expect(rows.all().map(row => row.element().getAttribute('href'))).toEqual([
+      '/crates/foo/1.1.1',
+      '/crates/foo/1.1.0',
+      '/crates/foo/1.0.0',
+    ]);
+
+    await showYanked.click();
+    await expect.poll(() => rows.all()).toHaveLength(4);
   });
 
   it('offers to try again after an error', async () => {
