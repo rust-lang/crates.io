@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
 use tokio::time::sleep;
+use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, debug, error, info, info_span, warn};
 
 pub struct Worker<Context> {
@@ -22,12 +23,15 @@ pub struct Worker<Context> {
     pub(crate) poll_interval: Duration,
     /// Signaled by the [`listener`](crate::listener) when a new job is enqueued.
     pub(crate) notify: Arc<Notify>,
+    /// Cancelled when the runner shuts down, after which no new jobs are claimed.
+    pub(crate) shutdown: CancellationToken,
 }
 
 impl<Context: Clone + Send + Sync + 'static> Worker<Context> {
-    /// Run background jobs forever, or until the queue is empty if `shutdown_when_queue_empty` is set.
+    /// Run background jobs until the runner shuts down, or until the queue is
+    /// empty if `shutdown_when_queue_empty` is set.
     pub async fn run(&self) {
-        loop {
+        while !self.shutdown.is_cancelled() {
             // Register interest in notifications *before* querying the database,
             // so that a notification arriving while we run or look up a job is
             // not missed.
@@ -52,11 +56,15 @@ impl<Context: Clone + Send + Sync + 'static> Worker<Context> {
                     tokio::select! {
                         _ = notified => {}
                         _ = sleep(self.poll_interval) => {}
+                        _ = self.shutdown.cancelled() => {}
                     }
                 }
                 Err(error) => {
                     error!("Failed to run job: {error:#}");
-                    sleep(self.poll_interval).await;
+                    tokio::select! {
+                        _ = sleep(self.poll_interval) => {}
+                        _ = self.shutdown.cancelled() => {}
+                    }
                 }
             }
         }
@@ -66,7 +74,7 @@ impl<Context: Clone + Send + Sync + 'static> Worker<Context> {
     ///
     /// Returns:
     /// - `Ok(Some(job_id))` if a job was run
-    /// - `Ok(None)` if no jobs were waiting
+    /// - `Ok(None)` if no jobs were waiting or the runner is shutting down
     /// - `Err(...)` if there was an error retrieving the job
     async fn run_next_job(&self) -> anyhow::Result<Option<i64>> {
         let context = self.context.clone();
@@ -82,6 +90,12 @@ impl<Context: Clone + Send + Sync + 'static> Worker<Context> {
             else {
                 return Ok(None);
             };
+
+            // The shutdown may have started while the job was looked up.
+            // Returning here releases the lock without running the job.
+            if self.shutdown.is_cancelled() {
+                return Ok(None);
+            }
 
             let job_id = job.id;
             let job_type = job.job_type;

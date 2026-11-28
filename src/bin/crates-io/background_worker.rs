@@ -152,7 +152,7 @@ pub fn run(mut config: SharedConfig) -> anyhow::Result<()> {
         .register_crates_io_job_types();
 
     runtime.block_on(async {
-        let handle = runner.start();
+        let mut handle = runner.start();
         crates_io::metrics::collector::spawn(ctx.deadpool.clone(), ctx.metrics.clone());
 
         info!("Runner booted, running jobs");
