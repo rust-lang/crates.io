@@ -24,6 +24,6 @@
   "devDependencies": {
     "msw": "3.0.7",
     "openapi-typescript": "7.13.0",
-    "vitest": "5.1.1"
+    "vitest": "5.1.2"
   }
 }
