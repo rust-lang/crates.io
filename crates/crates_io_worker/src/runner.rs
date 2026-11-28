@@ -6,13 +6,14 @@ use anyhow::anyhow;
 use diesel_async::AsyncPgConnection;
 use diesel_async::pooled_connection::deadpool::Pool;
 use futures_util::FutureExt;
-use futures_util::future::join_all;
 use std::collections::HashMap;
 use std::panic::AssertUnwindSafe;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::Notify;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinError, JoinHandle, JoinSet};
+use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, info, info_span, warn};
 
 const DEFAULT_POLL_INTERVAL: Duration = Duration::from_secs(1);
@@ -72,11 +73,12 @@ impl<Context: Clone + Send + Sync + 'static> Runner<Context> {
     pub fn start(&self) -> RunHandle {
         // Workers wait on this to be woken up when a new job is enqueued.
         let notify = Arc::new(Notify::new());
+        let shutdown = CancellationToken::new();
 
         // Listen for `NOTIFY` messages and wake up the workers. This is skipped
         // when shutting down on an empty queue (e.g. in tests), where workers
         // simply poll until the queue drains.
-        if !self.shutdown_when_queue_empty {
+        let listener = (!self.shutdown_when_queue_empty).then(|| {
             let pool = self.connection_pool.clone();
             let notify = notify.clone();
             tokio::spawn(async move {
@@ -92,10 +94,10 @@ impl<Context: Clone + Send + Sync + 'static> Runner<Context> {
                 } else {
                     warn!("Background job listener stopped unexpectedly");
                 }
-            });
-        }
+            })
+        });
 
-        let mut handles = Vec::new();
+        let mut workers = JoinSet::new();
         for (queue_name, queue) in &self.queues {
             for i in 1..=queue.num_workers {
                 let name = format!("background-worker-{queue_name}-{i}");
@@ -109,16 +111,19 @@ impl<Context: Clone + Send + Sync + 'static> Runner<Context> {
                     shutdown_when_queue_empty: self.shutdown_when_queue_empty,
                     poll_interval: queue.poll_interval,
                     notify: notify.clone(),
+                    shutdown: shutdown.clone(),
                 };
 
                 let span = info_span!("worker", worker.name = %name);
-                let handle = tokio::spawn(async move { worker.run().instrument(span).await });
-
-                handles.push(handle);
+                workers.spawn(async move { worker.run().instrument(span).await });
             }
         }
 
-        RunHandle { handles }
+        RunHandle {
+            workers,
+            listener,
+            shutdown,
+        }
     }
 
     /// Checks if any jobs in the queue have failed.
@@ -138,17 +143,63 @@ impl<Context: Clone + Send + Sync + 'static> Runner<Context> {
 }
 
 pub struct RunHandle {
-    handles: Vec<JoinHandle<()>>,
+    workers: JoinSet<()>,
+    listener: Option<JoinHandle<()>>,
+    shutdown: CancellationToken,
 }
 
 impl RunHandle {
     /// Waits for all background workers to shut down.
-    pub async fn wait_for_shutdown(self) {
-        join_all(self.handles).await.into_iter().for_each(|result| {
-            if let Err(error) = result {
-                warn!("Background worker task panicked: {error}");
-            }
-        });
+    pub async fn wait_for_shutdown(&mut self) {
+        while let Some(result) = self.workers.join_next().await {
+            log_panic(result);
+        }
+    }
+
+    /// Stops the background workers from claiming new jobs and waits up to
+    /// `grace_period` for running jobs to finish.
+    ///
+    /// Jobs still running after the grace period are aborted, which does not
+    /// stop work running in `spawn_blocking()`. The connections of aborted
+    /// jobs return to the pool with their transactions still open and keep
+    /// the jobs locked until the pool discards them on the next checkout or
+    /// the process exits. The transactions then roll back, so the jobs are
+    /// retried later without counting as failures.
+    pub async fn shutdown(mut self, grace_period: Duration) {
+        info!("Shutting down background workers…");
+        self.shutdown.cancel();
+        if let Some(listener) = &self.listener {
+            listener.abort();
+        }
+
+        if timeout(grace_period, self.wait_for_shutdown())
+            .await
+            .is_err()
+        {
+            let num_running = self.workers.len();
+            warn!(
+                "{num_running} background jobs did not finish within {grace_period:?}, aborting them…"
+            );
+            self.workers.abort_all();
+            self.wait_for_shutdown().await;
+        }
+    }
+}
+
+impl Drop for RunHandle {
+    /// Leaves the workers running, like dropping a `JoinHandle` would.
+    fn drop(&mut self) {
+        self.workers.detach_all();
+    }
+}
+
+/// Logs a worker task panic. Cancellations from aborted tasks are expected
+/// during shutdown and are not logged.
+fn log_panic(result: Result<(), JoinError>) {
+    if let Err(error) = result
+        && error.is_panic()
+    {
+        warn!("Background worker task panicked: {error}");
     }
 }
 
