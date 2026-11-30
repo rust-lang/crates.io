@@ -62,7 +62,7 @@ impl BackgroundJob for BackfillNotableFiles {
         let metadata = VersionNotableFiles(analysis);
         let mut conn = ctx.deadpool.get().await?;
         diesel::update(versions::table.find(self.version_id))
-            .set(versions::target_metadata.eq(Some(&metadata)))
+            .set(versions::notable_files.eq(Some(&metadata)))
             .execute(&mut conn)
             .await
             .context("Failed to save notable files")?;

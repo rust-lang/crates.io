@@ -81,7 +81,7 @@ impl VersionToBackfill {
         batch_size: NonZeroU32,
     ) -> QueryResult<Vec<Self>> {
         Self::query()
-            .filter(versions::target_metadata.is_null())
+            .filter(versions::notable_files.is_null())
             .filter(versions::id.gt(after_id))
             .order(versions::id)
             .limit(i64::from(batch_size.get()))

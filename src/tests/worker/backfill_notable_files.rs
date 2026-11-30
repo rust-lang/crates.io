@@ -83,7 +83,7 @@ async fn notable_files(
 ) -> Option<VersionNotableFiles> {
     versions::table
         .find(version_id)
-        .select(versions::target_metadata)
+        .select(versions::notable_files)
         .get_result(conn)
         .await
         .unwrap()

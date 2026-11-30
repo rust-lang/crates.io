@@ -5,6 +5,7 @@ use crates_io::schema::versions;
 use diesel::QueryDsl;
 use diesel_async::RunQueryDsl;
 use insta::{assert_json_snapshot, assert_snapshot};
+use serde_json::Value;
 
 const README_CONTENT: &str =
     "# Analysis Test Crate\n\nThis is a test crate for linecount analysis.";
@@ -99,11 +100,27 @@ async fn test_crate_files_are_analyzed() {
     assert_snapshot!(response.status(), @"200 OK");
 
     let result = versions::table
-        .select(versions::linecounts)
+        .select((versions::linecounts, versions::notable_files))
         .first(&mut conn)
         .await;
 
-    let linecount_data: Option<serde_json::Value> = assert_ok!(result);
+    let (linecount_data, notable_files): (Option<Value>, Option<Value>) = assert_ok!(result);
     let linecount_data = assert_some!(linecount_data);
     assert_json_snapshot!(linecount_data);
+
+    let notable_files = assert_some!(notable_files);
+    assert_json_snapshot!(notable_files, @r#"
+    {
+      "bins": [
+        {
+          "name": "analysis_test",
+          "path": "src/main.rs"
+        }
+      ],
+      "lib": {
+        "name": "analysis_test",
+        "path": "src/lib.rs"
+      }
+    }
+    "#);
 }
