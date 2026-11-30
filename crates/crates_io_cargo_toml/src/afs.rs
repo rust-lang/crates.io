@@ -57,6 +57,20 @@ impl PathsFileSystem {
         let path = path.as_ref();
         self.0.binary_search_by_key(&path, PathBuf::as_path).is_ok()
     }
+
+    /// Returns the path that matches the given path, ignoring ASCII case.
+    ///
+    /// An exact match takes precedence. Otherwise, the first matching path in
+    /// sorted order is returned.
+    pub fn find_case_insensitive<P: AsRef<Path>>(&self, path: P) -> Option<&Path> {
+        let path = path.as_ref();
+        if let Ok(index) = self.0.binary_search_by_key(&path, PathBuf::as_path) {
+            return Some(&self.0[index]);
+        }
+
+        let mut paths = self.0.iter().map(PathBuf::as_path);
+        paths.find(|candidate| candidate.as_os_str().eq_ignore_ascii_case(path))
+    }
 }
 
 impl AbstractFilesystem for PathsFileSystem {
@@ -81,5 +95,41 @@ impl AbstractFilesystem for PathsFileSystem {
             .collect();
 
         Ok(file_names)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn fs(paths: &[&str]) -> PathsFileSystem {
+        PathsFileSystem::new(paths.iter().map(PathBuf::from).collect())
+    }
+
+    #[test]
+    fn find_case_insensitive_prefers_exact_match() {
+        let fs = fs(&["README.md", "readme.md"]);
+        let path = fs.find_case_insensitive("readme.md");
+        assert_eq!(path, Some(Path::new("readme.md")));
+    }
+
+    #[test]
+    fn find_case_insensitive_ignores_ascii_case() {
+        let fs = fs(&["docs/Readme.md"]);
+        let path = fs.find_case_insensitive("DOCS/README.MD");
+        assert_eq!(path, Some(Path::new("docs/Readme.md")));
+    }
+
+    #[test]
+    fn find_case_insensitive_returns_first_sorted_match() {
+        let fs = fs(&["readme.md", "Readme.md"]);
+        let path = fs.find_case_insensitive("README.md");
+        assert_eq!(path, Some(Path::new("Readme.md")));
+    }
+
+    #[test]
+    fn find_case_insensitive_returns_none_without_match() {
+        let fs = fs(&["README.md"]);
+        assert_eq!(fs.find_case_insensitive("README.txt"), None);
     }
 }
