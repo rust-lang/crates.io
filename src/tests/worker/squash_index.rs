@@ -123,14 +123,7 @@ fn expect_update_master(mock: &mut MockGitHubClient, new_sha: &'static str) {
                 && is_index_sync_app_auth(auth)
         })
         .times(1)
-        .returning(|_, _, ref_name, sha, _, _| {
-            Ok(GitRef {
-                ref_name: ref_name.to_string(),
-                object: GitObject {
-                    sha: sha.to_string(),
-                },
-            })
-        });
+        .returning(|_, _, _, sha, _, _| Ok(master_ref(sha)));
 }
 
 /// `SquashIndex` should drive the squash entirely via the GitHub REST
