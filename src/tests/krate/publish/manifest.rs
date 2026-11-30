@@ -3,7 +3,7 @@ use crate::util::insta::{any_id_redaction, id_redaction};
 use crate::util::{RequestHelper, Response, TestApp};
 use crates_io::schema::versions;
 use crates_io::views::GoodCrate;
-use crates_io_database::models::VersionTargetMetadata;
+use crates_io_database::models::VersionNotableFiles;
 use diesel::QueryDsl;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use googletest::prelude::*;
@@ -264,7 +264,7 @@ readme = "./docs/README.md"
     let mut conn = app.db_conn().await;
     let metadata = versions::table
         .select(versions::target_metadata)
-        .first::<Option<VersionTargetMetadata>>(&mut conn)
+        .first::<Option<VersionNotableFiles>>(&mut conn)
         .await
         .unwrap()
         .unwrap();

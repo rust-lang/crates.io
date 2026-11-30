@@ -57,9 +57,9 @@ pub struct BinaryMetadata {
     pub name: String,
 }
 
-/// Target metadata of a package, like its build script, targets, and README.
+/// Notable files of a package, like its build script, targets, and README.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
-pub struct TargetMetadata {
+pub struct NotableFiles {
     /// The package build script.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<SourceFile>,
@@ -74,34 +74,34 @@ pub struct TargetMetadata {
     pub readme: Option<SourceFile>,
 }
 
-/// The stored outcome of package target metadata analysis.
+/// The stored outcome of package notable files analysis.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(untagged)]
-pub enum TargetMetadataAnalysis {
-    /// Target metadata analysis failed permanently.
+pub enum NotableFilesAnalysis {
+    /// Notable files analysis failed permanently.
     Error {
         /// The error outcome marker.
         status: ErrorStatus,
     },
-    /// Target metadata analysis completed successfully.
-    Success(TargetMetadata),
+    /// Notable files analysis completed successfully.
+    Success(NotableFiles),
 }
 
-impl From<TargetMetadata> for TargetMetadataAnalysis {
-    fn from(metadata: TargetMetadata) -> Self {
+impl From<NotableFiles> for NotableFilesAnalysis {
+    fn from(metadata: NotableFiles) -> Self {
         Self::Success(metadata)
     }
 }
 
-/// The status stored for a failed target metadata analysis.
+/// The status stored for a failed notable files analysis.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorStatus {
-    /// Target metadata analysis failed permanently.
+    /// Notable files analysis failed permanently.
     Error,
 }
 
-impl TargetMetadata {
+impl NotableFiles {
     /// Completes a manifest and extracts metadata using its package path inventory.
     ///
     /// The inventory must contain package-relative paths. Completing the manifest
@@ -162,7 +162,7 @@ impl TargetMetadata {
         })
     }
 
-    /// Returns an error if a target source or README is missing from the file inventory.
+    /// Returns an error if a notable file is missing from the file inventory.
     pub fn require_existing_sources(&self) -> Result<(), Error> {
         if let Some(source) = &self.build
             && !source.exists
@@ -222,7 +222,7 @@ impl TargetMetadata {
     }
 }
 
-/// An error encountered while extracting or validating package target metadata.
+/// An error encountered while extracting or validating package notable files.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The manifest could not be completed from the file inventory.
@@ -242,7 +242,7 @@ pub enum Error {
         /// The missing manifest field.
         field: &'static str,
     },
-    /// A target source or README is missing from the file inventory.
+    /// A notable file is missing from the file inventory.
     #[error("{target} source file `{path}` is missing from the package")]
     MissingSourceFile {
         /// A human-readable target identifier.
