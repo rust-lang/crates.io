@@ -1,17 +1,17 @@
 use anyhow::Context;
 use crates_io::db;
 use crates_io::schema::{background_jobs, default_versions, versions};
-use crates_io::worker::jobs::BackfillTargetMetadata;
+use crates_io::worker::jobs::BackfillNotableFiles;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use std::num::NonZeroU32;
 
-/// Options for the target metadata backfill command.
+/// Options for the notable files backfill command.
 #[derive(clap::Parser, Debug)]
 #[command(
-    name = "backfill-target-metadata",
-    about = "Queue target metadata backfill jobs for unfinished versions"
+    name = "backfill-notable-files",
+    about = "Queue notable files backfill jobs for unfinished versions"
 )]
 pub struct Options {
     /// Number of versions to load per batch.
@@ -19,14 +19,14 @@ pub struct Options {
     batch_size: NonZeroU32,
 }
 
-/// Queues target metadata backfill jobs for all unfinished versions.
+/// Queues notable files backfill jobs for all unfinished versions.
 pub async fn run(options: Options) -> anyhow::Result<()> {
     let mut conn = db::oneoff_connection()
         .await
         .context("Failed to connect to the database")?;
 
     let enqueued = enqueue_jobs(&mut conn, options.batch_size).await?;
-    println!("Enqueued {enqueued} target metadata backfill jobs");
+    println!("Enqueued {enqueued} notable files backfill jobs");
 
     Ok(())
 }
@@ -60,7 +60,7 @@ async fn enqueue_jobs(
     Ok(enqueued)
 }
 
-/// A crate version selected for target metadata backfilling.
+/// A crate version selected for notable files backfilling.
 #[derive(Debug, HasQuery)]
 #[diesel(
     base_query = versions::table
@@ -74,7 +74,7 @@ struct VersionToBackfill {
 }
 
 impl VersionToBackfill {
-    /// Loads the next page of versions without target metadata.
+    /// Loads the next page of versions without notable files.
     async fn load(
         conn: &mut AsyncPgConnection,
         after_id: i32,
@@ -96,18 +96,18 @@ impl VersionToBackfill {
 
     /// Converts this version into a serialized background job.
     fn into_job(self) -> anyhow::Result<NewBackgroundJob> {
-        let job = BackfillTargetMetadata::new(self.version_id);
+        let job = BackfillNotableFiles::new(self.version_id);
         let data = serde_json::to_value(job).context("Failed to serialize job data")?;
 
         Ok(NewBackgroundJob {
-            job_type: BackfillTargetMetadata::JOB_NAME,
+            job_type: BackfillNotableFiles::JOB_NAME,
             data,
             priority: self.priority(),
         })
     }
 }
 
-/// A target metadata backfill job ready for bulk insertion.
+/// A notable files backfill job ready for bulk insertion.
 #[derive(Debug, Insertable)]
 #[diesel(table_name = background_jobs)]
 struct NewBackgroundJob {

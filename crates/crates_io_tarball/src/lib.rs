@@ -5,7 +5,7 @@ pub use crate::builder::TarballBuilder;
 use crate::limit_reader::LimitErrorReader;
 use crate::manifest::validate_manifest;
 pub use crate::vcs_info::CargoVcsInfo;
-use crates_io_cargo_toml::target_metadata::{self, TargetMetadata};
+use crates_io_cargo_toml::notable_files::{self, NotableFiles};
 pub use crates_io_cargo_toml::{Manifest, StringOrBool};
 use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Bound::{Excluded, Included, Unbounded};
@@ -110,7 +110,7 @@ impl TarballCompatibility {
 pub struct TarballInfo {
     pub manifest: Manifest,
     /// Source entry points derived from the manifest and tarball contents.
-    pub target_metadata: TargetMetadata,
+    pub notable_files: NotableFiles,
     pub vcs_info: Option<CargoVcsInfo>,
 }
 
@@ -141,8 +141,8 @@ pub enum TarballError {
     MissingManifest,
     #[error("Cargo.toml manifest is invalid: {0}")]
     InvalidManifest(#[from] crates_io_cargo_toml::Error),
-    #[error("Cargo.toml target metadata is invalid: {0}")]
-    InvalidTargetMetadata(#[source] target_metadata::Error),
+    #[error("Cargo.toml notable files are invalid: {0}")]
+    InvalidNotableFiles(#[source] notable_files::Error),
     #[error("Cargo.toml manifest is incorrectly cased: {0:?}")]
     IncorrectlyCasedManifest(PathBuf),
     #[error("more than one Cargo.toml manifest in tarball: {0:?}")]
@@ -316,15 +316,15 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         policy.enforce_rule(pkg_name, error)?;
     }
 
-    let target_metadata =
-        TargetMetadata::extract(&mut manifest, files).map_err(|error| match error {
-            target_metadata::Error::Manifest(error) => TarballError::InvalidManifest(error),
-            error => TarballError::InvalidTargetMetadata(error),
+    let notable_files =
+        NotableFiles::extract(&mut manifest, files).map_err(|error| match error {
+            notable_files::Error::Manifest(error) => TarballError::InvalidManifest(error),
+            error => TarballError::InvalidNotableFiles(error),
         })?;
 
     Ok(TarballInfo {
         manifest,
-        target_metadata,
+        notable_files,
         vcs_info,
     })
 }

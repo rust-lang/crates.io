@@ -3,9 +3,9 @@ use crate::util::TestApp;
 use claims::{assert_err, assert_none, assert_ok, assert_some};
 use crates_io::schema::{background_jobs, versions};
 use crates_io::storage::StorageKey;
-use crates_io::worker::jobs::BackfillTargetMetadata;
+use crates_io::worker::jobs::BackfillNotableFiles;
 use crates_io_crate_zip::build_zip;
-use crates_io_database::models::VersionTargetMetadata;
+use crates_io_database::models::VersionNotableFiles;
 use crates_io_tarball::TarballBuilder;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
@@ -13,7 +13,7 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use insta::{assert_compact_json_snapshot, assert_json_snapshot, assert_snapshot};
 use std::io::Cursor;
 
-const CRATE_NAME: &str = "target-metadata";
+const CRATE_NAME: &str = "notable-files";
 const VERSION: &str = "1.0.0";
 
 async fn create_version(conn: &mut AsyncPgConnection, user_id: i32) -> i32 {
@@ -52,7 +52,7 @@ async fn upload_source_archive(app: &TestApp, cargo_toml: &[u8], files: &[(&str,
 }
 
 async fn run_job(app: &TestApp, conn: &AsyncPgConnection, version_id: i32) {
-    assert_ok!(BackfillTargetMetadata::new(version_id).enqueue(conn).await);
+    assert_ok!(BackfillNotableFiles::new(version_id).enqueue(conn).await);
     app.run_pending_background_jobs().await;
 }
 
@@ -61,13 +61,13 @@ async fn run_failed_job(
     conn: &mut AsyncPgConnection,
     version_id: i32,
 ) -> anyhow::Error {
-    BackfillTargetMetadata::new(version_id)
+    BackfillNotableFiles::new(version_id)
         .enqueue(&*conn)
         .await
         .unwrap();
 
     let error = assert_err!(app.try_run_pending_background_jobs().await);
-    assert_none!(target_metadata(conn, version_id).await);
+    assert_none!(notable_files(conn, version_id).await);
 
     diesel::delete(background_jobs::table)
         .execute(conn)
@@ -77,10 +77,10 @@ async fn run_failed_job(
     error
 }
 
-async fn target_metadata(
+async fn notable_files(
     conn: &mut AsyncPgConnection,
     version_id: i32,
-) -> Option<VersionTargetMetadata> {
+) -> Option<VersionNotableFiles> {
     versions::table
         .find(version_id)
         .select(versions::target_metadata)
@@ -90,18 +90,18 @@ async fn target_metadata(
 }
 
 async fn assert_error_metadata(conn: &mut AsyncPgConnection, version_id: i32) {
-    let metadata = assert_some!(target_metadata(conn, version_id).await);
+    let metadata = assert_some!(notable_files(conn, version_id).await);
     assert_compact_json_snapshot!(metadata.0, @r#"{"status": "error"}"#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn backfills_target_metadata() {
+async fn backfills_notable_files() {
     let (app, _, user) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;
     let version_id = create_version(&mut conn, user.as_model().id).await;
     let cargo_toml = br#"
         [package]
-        name = "target-metadata"
+        name = "notable-files"
         version = "1.0.0"
         build = "build/custom.rs"
 
@@ -125,7 +125,7 @@ async fn backfills_target_metadata() {
 
     run_job(&app, &conn, version_id).await;
 
-    let metadata = assert_some!(target_metadata(&mut conn, version_id).await);
+    let metadata = assert_some!(notable_files(&mut conn, version_id).await);
     assert_json_snapshot!(metadata.0, @r#"
     {
       "build": {
@@ -133,7 +133,7 @@ async fn backfills_target_metadata() {
       },
       "lib": {
         "path": "src/lib.rs",
-        "name": "target_metadata",
+        "name": "notable_files",
         "is_proc_macro": true
       },
       "bins": [
@@ -153,7 +153,7 @@ async fn preserves_missing_target_sources() {
     let version_id = create_version(&mut conn, user.as_model().id).await;
     let cargo_toml = br#"
         [package]
-        name = "target-metadata"
+        name = "notable-files"
         version = "1.0.0"
         build = "build.rs"
 
@@ -168,7 +168,7 @@ async fn preserves_missing_target_sources() {
 
     run_job(&app, &conn, version_id).await;
 
-    let metadata = assert_some!(target_metadata(&mut conn, version_id).await);
+    let metadata = assert_some!(notable_files(&mut conn, version_id).await);
     assert_json_snapshot!(metadata.0, @r#"
     {
       "build": {
@@ -178,7 +178,7 @@ async fn preserves_missing_target_sources() {
       "lib": {
         "path": "src/lib.rs",
         "exists": false,
-        "name": "target_metadata"
+        "name": "notable_files"
       },
       "bins": [
         {
@@ -198,7 +198,7 @@ async fn leaves_metadata_uncollected_when_the_zip_is_missing() {
     let version_id = create_version(&mut conn, user.as_model().id).await;
     upload_source_archive(
         &app,
-        b"[package]\nname = \"target-metadata\"\nversion = \"1.0.0\"",
+        b"[package]\nname = \"notable-files\"\nversion = \"1.0.0\"",
         &[],
     )
     .await;
@@ -220,13 +220,13 @@ async fn leaves_metadata_uncollected_when_the_zip_manifest_is_missing() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn stores_error_for_invalid_target_metadata() {
+async fn stores_error_for_invalid_notable_files() {
     let (app, _, user) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;
     let version_id = create_version(&mut conn, user.as_model().id).await;
     let cargo_toml = br#"
         [package]
-        name = "target-metadata"
+        name = "notable-files"
         version = "1.0.0"
         build = "../build.rs"
     "#;

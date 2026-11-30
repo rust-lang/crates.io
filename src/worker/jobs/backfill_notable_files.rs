@@ -3,30 +3,30 @@ use crate::storage::{Storage, StorageKey};
 use crate::worker::{QUEUE_BACKFILL, WorkerContext};
 use anyhow::Context;
 use crates_io_cargo_toml::Manifest as CargoManifest;
-use crates_io_cargo_toml::target_metadata::{ErrorStatus, TargetMetadata, TargetMetadataAnalysis};
+use crates_io_cargo_toml::notable_files::{ErrorStatus, NotableFiles, NotableFilesAnalysis};
 use crates_io_crate_zip::Manifest as ZipManifest;
-use crates_io_database::models::VersionTargetMetadata;
+use crates_io_database::models::VersionNotableFiles;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::{Deserialize, Serialize};
 use tracing::{instrument, warn};
 
-/// Collects target metadata for one previously published crate version.
+/// Collects notable files for one previously published crate version.
 #[derive(Clone, Serialize, Deserialize)]
-pub struct BackfillTargetMetadata {
+pub struct BackfillNotableFiles {
     version_id: i32,
 }
 
-impl BackfillTargetMetadata {
-    /// Creates a target metadata backfill job for the given version.
+impl BackfillNotableFiles {
+    /// Creates a notable files backfill job for the given version.
     pub fn new(version_id: i32) -> Self {
         Self { version_id }
     }
 }
 
-impl BackgroundJob for BackfillTargetMetadata {
-    const JOB_NAME: &'static str = "backfill_target_metadata";
+impl BackgroundJob for BackfillNotableFiles {
+    const JOB_NAME: &'static str = "backfill_notable_files";
     const QUEUE: &'static str = QUEUE_BACKFILL;
     const DEDUPLICATED: bool = true;
 
@@ -39,33 +39,33 @@ impl BackgroundJob for BackfillTargetMetadata {
             CrateVersionInfo::load(self.version_id, &conn).await?
         };
         let Some(info) = info else {
-            warn!("Version not found, skipping target metadata backfill");
+            warn!("Version not found, skipping notable files backfill");
             return Ok(());
         };
 
         let analysis = match analyze(&ctx.storage, &info.name, &info.version).await {
             Ok(metadata) => {
                 if let Err(error) = metadata.require_existing_sources() {
-                    warn!("Target metadata validation failed: {error}");
+                    warn!("Notable files validation failed: {error}");
                 }
-                TargetMetadataAnalysis::Success(metadata)
+                NotableFilesAnalysis::Success(metadata)
             }
             Err(AnalysisError::Storage(error)) => return Err(error),
             Err(AnalysisError::Artifact(error)) => {
-                warn!("Target metadata analysis failed permanently: {error:#}");
-                TargetMetadataAnalysis::Error {
+                warn!("Notable files analysis failed permanently: {error:#}");
+                NotableFilesAnalysis::Error {
                     status: ErrorStatus::Error,
                 }
             }
         };
 
-        let metadata = VersionTargetMetadata(analysis);
+        let metadata = VersionNotableFiles(analysis);
         let mut conn = ctx.deadpool.get().await?;
         diesel::update(versions::table.find(self.version_id))
             .set(versions::target_metadata.eq(Some(&metadata)))
             .execute(&mut conn)
             .await
-            .context("Failed to save target metadata")?;
+            .context("Failed to save notable files")?;
 
         Ok(())
     }
@@ -105,7 +105,7 @@ async fn analyze(
     storage: &Storage,
     name: &str,
     version: &str,
-) -> Result<TargetMetadata, AnalysisError> {
+) -> Result<NotableFiles, AnalysisError> {
     let manifest_key = StorageKey::for_crate_zip_manifest(name, version);
     let manifest = storage
         .download(&manifest_key)
@@ -139,7 +139,7 @@ async fn analyze(
         .map_err(AnalysisError::Artifact)?;
 
     let files = manifest.files.iter().map(|file| file.path.as_str());
-    TargetMetadata::extract(&mut cargo_toml, files)
-        .with_context(|| format!("Failed to extract target metadata for {name}@{version}"))
+    NotableFiles::extract(&mut cargo_toml, files)
+        .with_context(|| format!("Failed to extract notable files for {name}@{version}"))
         .map_err(AnalysisError::Artifact)
 }

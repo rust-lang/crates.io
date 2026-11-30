@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 
 use bon::Builder;
 use chrono::{DateTime, Utc};
-use crates_io_cargo_toml::target_metadata::TargetMetadataAnalysis;
+use crates_io_cargo_toml::notable_files::NotableFilesAnalysis;
 use crates_io_index::features::FeaturesMap;
 use diesel::deserialize::{self, FromSql};
 use diesel::pg::{Pg, PgValue};
@@ -16,19 +16,19 @@ use serde::Deserialize;
 use crate::models::{Crate, PublicUser, TrustpubData};
 use crate::schema::{readme_renderings, users, versions};
 
-/// Target metadata analysis stored in the `versions.target_metadata` JSONB column.
+/// Notable files analysis stored in the `versions.target_metadata` JSONB column.
 #[derive(Clone, Debug, Eq, PartialEq, FromSqlRow, AsExpression)]
 #[diesel(sql_type = Jsonb)]
-pub struct VersionTargetMetadata(pub TargetMetadataAnalysis);
+pub struct VersionNotableFiles(pub NotableFilesAnalysis);
 
-impl ToSql<Jsonb, Pg> for VersionTargetMetadata {
+impl ToSql<Jsonb, Pg> for VersionNotableFiles {
     fn to_sql<'b>(&'b self, out: &mut Output<'b, '_, Pg>) -> serialize::Result {
         let json = serde_json::to_value(&self.0)?;
         <serde_json::Value as ToSql<Jsonb, Pg>>::to_sql(&json, &mut out.reborrow())
     }
 }
 
-impl FromSql<Jsonb, Pg> for VersionTargetMetadata {
+impl FromSql<Jsonb, Pg> for VersionNotableFiles {
     fn from_sql(bytes: PgValue<'_>) -> deserialize::Result<Self> {
         let json = <serde_json::Value as FromSql<Jsonb, Pg>>::from_sql(bytes)?;
         Ok(Self(serde_json::from_value(json)?))
@@ -146,7 +146,7 @@ pub struct NewVersion<'a> {
     keywords: Option<&'a [&'a str]>,
     trustpub_data: Option<&'a TrustpubData>,
     linecounts: Option<serde_json::Value>,
-    target_metadata: Option<&'a VersionTargetMetadata>,
+    target_metadata: Option<&'a VersionNotableFiles>,
 }
 
 impl NewVersion<'_> {

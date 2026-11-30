@@ -1,14 +1,14 @@
 use crates_io_cargo_toml::{
     Manifest,
-    target_metadata::{Error, SourceFile, TargetMetadata, TargetMetadataAnalysis},
+    notable_files::{Error, NotableFiles, NotableFilesAnalysis, SourceFile},
 };
 use serde_json::{Value, json};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-fn extract(manifest: &str, files: &[&str]) -> Result<TargetMetadata, Error> {
+fn extract(manifest: &str, files: &[&str]) -> Result<NotableFiles, Error> {
     let mut manifest = Manifest::from_str(manifest).unwrap();
-    TargetMetadata::extract(&mut manifest, files.iter().copied())
+    NotableFiles::extract(&mut manifest, files.iter().copied())
 }
 
 fn extract_error(manifest: &str) -> String {
@@ -24,14 +24,14 @@ fn from_json<T: serde::de::DeserializeOwned>(value: Value) -> T {
 }
 
 #[test]
-fn serializes_compact_target_metadata() {
+fn serializes_compact_notable_files() {
     let expected = json!({ "build": { "path": "build.rs" } });
-    let metadata: TargetMetadata = from_json(expected.clone());
+    let metadata: NotableFiles = from_json(expected.clone());
 
     assert!(metadata.build.as_ref().unwrap().exists);
     assert_eq!(to_json(metadata), expected);
-    let empty: TargetMetadata = from_json(json!({}));
-    assert_eq!(empty, TargetMetadata::default());
+    let empty: NotableFiles = from_json(json!({}));
+    assert_eq!(empty, NotableFiles::default());
 
     let missing = json!({
         "path": "custom/build.rs",
@@ -42,19 +42,19 @@ fn serializes_compact_target_metadata() {
 }
 
 #[test]
-fn serializes_target_metadata_analysis() {
+fn serializes_notable_files_analysis() {
     let error_json = json!({ "status": "error" });
-    let error: TargetMetadataAnalysis = from_json(error_json.clone());
+    let error: NotableFilesAnalysis = from_json(error_json.clone());
     assert_eq!(to_json(error), error_json);
 
     let build_only_json = json!({ "build": { "path": "build.rs" } });
-    let build_only: TargetMetadataAnalysis = from_json(build_only_json.clone());
+    let build_only: NotableFilesAnalysis = from_json(build_only_json.clone());
     assert_eq!(to_json(build_only), build_only_json);
 
-    let empty_success = TargetMetadataAnalysis::Success(TargetMetadata::default());
+    let empty_success = NotableFilesAnalysis::Success(NotableFiles::default());
     assert_eq!(to_json(&empty_success), json!({}));
     for json in [json!({ "status": "unknown" }), json!({ "unknown": true })] {
-        assert_eq!(from_json::<TargetMetadataAnalysis>(json), empty_success);
+        assert_eq!(from_json::<NotableFilesAnalysis>(json), empty_success);
     }
 }
 
