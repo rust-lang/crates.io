@@ -63,6 +63,12 @@ TarballInfo {
         build: None,
         lib: None,
         bins: [],
+        readme: Some(
+            SourceFile {
+                path: "README.md",
+                exists: false,
+            },
+        ),
     },
     vcs_info: None,
 }

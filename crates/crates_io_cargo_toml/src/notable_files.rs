@@ -1,15 +1,37 @@
-use crate::{Error as ManifestError, Manifest, PathsFileSystem, Product, StringOrBool};
+use crate::{
+    Error as ManifestError, Manifest, MaybeInherited, PathsFileSystem, Product, StringOrBool,
+};
 use serde::{Deserialize, Serialize};
 use std::path::{Component, Path, PathBuf};
+
+/// README file names that Cargo detects when `package.readme` is unset.
+const DEFAULT_README_FILES: [&str; 3] = ["README.md", "README.txt", "README"];
 
 /// Metadata describing a package source file.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct SourceFile {
     /// The path relative to the package root.
+    ///
+    /// If `exists` is `false`, the path may contain `..` or be absolute.
     pub path: String,
     /// Whether the file is present in the package source inventory.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub exists: bool,
+}
+
+impl SourceFile {
+    fn existing(path: &Path) -> Self {
+        let path = utf8_path(path);
+        Self { path, exists: true }
+    }
+
+    fn missing(path: &Path) -> Self {
+        let path = utf8_path(path);
+        Self {
+            path,
+            exists: false,
+        }
+    }
 }
 
 /// Metadata describing a library target.
@@ -35,7 +57,7 @@ pub struct BinaryMetadata {
     pub name: String,
 }
 
-/// Source entry points for a package's build script, library, and binaries.
+/// Notable files of a package, like its build script, targets, and README.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct NotableFiles {
     /// The package build script.
@@ -47,6 +69,9 @@ pub struct NotableFiles {
     /// The package binary targets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bins: Vec<BinaryMetadata>,
+    /// The package README, if declared or detected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub readme: Option<SourceFile>,
 }
 
 /// The stored outcome of package notable files analysis.
@@ -118,7 +143,32 @@ impl NotableFiles {
             .map(|binary| binary_metadata(binary, &fs))
             .collect::<Result<_, _>>()?;
 
-        Ok(Self { build, lib, bins })
+        let readme = match manifest.package.as_ref().and_then(|p| p.readme.as_ref()) {
+            Some(MaybeInherited::Local(StringOrBool::String(path))) => {
+                let path = Path::new(path);
+                Some(match normalize_path(path) {
+                    Ok(normalized) => find_case_insensitive(&normalized, &fs),
+                    Err(_) => SourceFile::missing(path),
+                })
+            }
+            Some(MaybeInherited::Local(StringOrBool::Bool(true))) => {
+                Some(find_case_insensitive(Path::new("README.md"), &fs))
+            }
+            Some(MaybeInherited::Local(StringOrBool::Bool(false))) => None,
+            // Published manifests have workspace inheritance resolved already.
+            Some(MaybeInherited::Inherited { .. }) => None,
+            None => DEFAULT_README_FILES
+                .into_iter()
+                .find_map(|path| fs.find_case_insensitive(path))
+                .map(SourceFile::existing),
+        };
+
+        Ok(Self {
+            build,
+            lib,
+            bins,
+            readme,
+        })
     }
 
     /// Returns an error if a target source is missing from the file inventory.
@@ -234,6 +284,14 @@ fn source_file(path: &str, inventory: &PathsFileSystem) -> Result<SourceFile, Er
     let path = utf8_path(&normalized);
 
     Ok(SourceFile { path, exists })
+}
+
+/// Looks up a path case-insensitively, like Cargo on macOS and Windows.
+fn find_case_insensitive(path: &Path, inventory: &PathsFileSystem) -> SourceFile {
+    match inventory.find_case_insensitive(path) {
+        Some(path) => SourceFile::existing(path),
+        None => SourceFile::missing(path),
+    }
 }
 
 fn utf8_path(path: &Path) -> String {

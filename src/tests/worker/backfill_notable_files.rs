@@ -116,6 +116,7 @@ async fn backfills_notable_files() {
         &app,
         cargo_toml,
         &[
+            ("README.md", b"# Notable files"),
             ("build/custom.rs", b"fn main() {}"),
             ("src/lib.rs", b""),
             ("src/tool.rs", b"fn main() {}"),
@@ -141,7 +142,10 @@ async fn backfills_notable_files() {
           "path": "src/tool.rs",
           "name": "tool"
         }
-      ]
+      ],
+      "readme": {
+        "path": "README.md"
+      }
     }
     "#);
 }

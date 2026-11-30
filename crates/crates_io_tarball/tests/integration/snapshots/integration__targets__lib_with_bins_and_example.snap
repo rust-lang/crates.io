@@ -156,6 +156,7 @@ TarballInfo {
                 name: "foo",
             },
         ],
+        readme: None,
     },
     vcs_info: None,
 }

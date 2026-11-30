@@ -89,6 +89,7 @@ async fn test_crate_files_are_analyzed() {
     // Create a crate with multiple source files of different types
     let crate_to_publish = PublishBuilder::new("analysis_test", "1.0.0")
         .readme(README_CONTENT)
+        .add_file("analysis_test-1.0.0/README.md", README_CONTENT)
         .add_file("analysis_test-1.0.0/src/main.rs", MAIN_RS_CONTENT)
         .add_file("analysis_test-1.0.0/src/lib.rs", LIB_RS_CONTENT)
         .add_file(
@@ -120,6 +121,9 @@ async fn test_crate_files_are_analyzed() {
       "lib": {
         "name": "analysis_test",
         "path": "src/lib.rs"
+      },
+      "readme": {
+        "path": "README.md"
       }
     }
     "#);
