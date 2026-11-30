@@ -295,6 +295,21 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
     await expect(page.locator('[data-test-keyword="network"]')).toBeVisible();
   });
 
+  test('hides the settings tab when the owners request fails', async ({ page, msw }) => {
+    await loadFixtures(msw.db);
+
+    let user = msw.db.user.findFirst(q => q.where({ login: 'thehydroimpulse' }));
+    await msw.authenticateAs(user);
+
+    msw.worker.use(http.get('/api/v1/crates/:crate_name/owners', () => HttpResponse.json({}, { status: 500 })));
+
+    await page.goto('/crates/nanomsg');
+
+    await expect(page.locator('[data-test-heading] [data-test-crate-name]')).toHaveText('nanomsg');
+    await expect(page.locator('[data-test-readme-tab]')).toBeVisible();
+    await expect(page.locator('[data-test-settings-tab]')).toHaveCount(0);
+  });
+
   test('keywords are shown when navigating from search', async ({ page, msw }) => {
     await loadFixtures(msw.db);
 

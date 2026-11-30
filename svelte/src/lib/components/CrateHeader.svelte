@@ -132,6 +132,8 @@
     {#if owners?.some(o => o.kind === 'user' && o.id === session.currentUser?.id)}
       <NavTabs.Tab href={settingsHref} data-test-settings-tab>Settings</NavTabs.Tab>
     {/if}
+  {:catch}
+    <!-- Ownership is unknown without the owners list, so the Settings tab stays hidden. -->
   {/await}
 </NavTabs.Root>
 
