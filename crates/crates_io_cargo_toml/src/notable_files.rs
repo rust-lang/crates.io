@@ -231,12 +231,14 @@ fn target_field<'a>(
 fn source_file(path: &str, inventory: &PathsFileSystem) -> Result<SourceFile, Error> {
     let normalized = normalize_path(Path::new(path))?;
     let exists = inventory.contains(&normalized);
-    let path = normalized
-        .into_os_string()
-        .into_string()
-        .expect("manifest paths are valid UTF-8");
+    let path = utf8_path(&normalized);
 
     Ok(SourceFile { path, exists })
+}
+
+fn utf8_path(path: &Path) -> String {
+    let path = path.to_str().expect("manifest paths are valid UTF-8");
+    path.to_string()
 }
 
 fn normalize_path(path: &Path) -> Result<PathBuf, Error> {
