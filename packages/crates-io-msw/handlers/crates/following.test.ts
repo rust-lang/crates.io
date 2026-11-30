@@ -62,3 +62,14 @@ test('returns false if the authenticated user is not following the crate', async
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+
+  let user = await db.user.create({ followedCrates: [crate] });
+  await db.mswSession.create({ user });
+
+  let response = await fetch('/api/v1/crates/foo_bar/following');
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ following: true });
+});

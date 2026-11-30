@@ -162,3 +162,15 @@ test('returns 400 if user is not an owner of the crate', async function () {
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.version.create({ crate });
+
+  let user = await db.user.create({ emailVerified: true });
+  await db.mswSession.create({ user });
+  await db.crateOwnership.create({ crate, user });
+
+  let response = await fetch('/api/v1/trusted_publishing/github_configs?crate=foo_bar');
+  expect(response.status).toBe(200);
+});

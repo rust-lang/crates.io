@@ -76,3 +76,11 @@ test('returns a list of version downloads belonging to the specified crate versi
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.version.create({ crate, num: '1.0.0' });
+
+  let response = await fetch('/api/v1/crates/foo_bar/1.0.0/downloads');
+  expect(response.status).toBe(200);
+});

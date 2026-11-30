@@ -210,3 +210,17 @@ test('updates the yank message without changing the yanked state', async functio
   expect(version.yanked).toBe(true);
   expect(version.yank_message).toBe('new reason');
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  let version = await db.version.create({ crate, num: '1.0.0', yanked: false });
+
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let response = await fetch('/api/v1/crates/foo_bar/1.0.0', { method: 'PATCH', body: YANK_BODY });
+  expect(response.status).toBe(200);
+
+  version = db.version.findFirst(q => q.where({ id: version.id }))!;
+  expect(version.yanked).toBe(true);
+});

@@ -63,3 +63,14 @@ test('triggers a rebuild for the crate documentation', async function () {
   expect(response.status).toBe(201);
   expect(await response.text()).toBe('');
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.version.create({ crate, num: '1.0.0' });
+
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let response = await fetch('/api/v1/crates/foo_bar/1.0.0/rebuild_docs', { method: 'POST' });
+  expect(response.status).toBe(201);
+});

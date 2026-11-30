@@ -73,3 +73,17 @@ test('unyanks the version', async function () {
   expect(version.yanked).toBe(false);
   expect(version.yank_message).toBe(null);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  let version = await db.version.create({ crate, num: '1.0.0', yanked: true });
+
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let response = await fetch('/api/v1/crates/foo_bar/1.0.0/unyank', { method: 'PUT' });
+  expect(response.status).toBe(200);
+
+  version = db.version.findFirst(q => q.where({ id: version.id }))!;
+  expect(version.yanked).toBe(false);
+});

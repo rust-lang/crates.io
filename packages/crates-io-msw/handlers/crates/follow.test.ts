@@ -53,3 +53,16 @@ test('makes the authenticated user follow the crate', async function () {
   expect(user.followedCrates.length).toBe(1);
   expect(user.followedCrates[0].name).toBe(crate.name);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let response = await fetch('/api/v1/crates/foo_bar/follow', { method: 'PUT' });
+  expect(response.status).toBe(200);
+
+  user = db.user.findFirst(q => q.where({ id: user.id }))!;
+  expect(user.followedCrates.map(c => c.id)).toEqual([crate.id]);
+});

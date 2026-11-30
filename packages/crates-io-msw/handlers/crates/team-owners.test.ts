@@ -52,3 +52,10 @@ test('returns the list of teams that own the specified crate', async function ()
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  await db.crate.create({ name: 'foo-bar' });
+
+  let response = await fetch('/api/v1/crates/foo_bar/owner_team');
+  expect(response.status).toBe(200);
+});

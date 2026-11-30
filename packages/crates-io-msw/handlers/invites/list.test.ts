@@ -224,3 +224,20 @@ test('returns 403 if not a crate owner', async function () {
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.crateOwnership.create({ crate, user });
+
+  let invitee = await db.user.create({});
+  await db.crateOwnerInvitation.create({ crate, invitee, inviter: user });
+
+  let response = await fetch(`${BASE_URL}?crate_name=foo_bar`);
+  expect(response.status).toBe(200);
+
+  let json = await response.json();
+  expect(json.crate_owner_invitations.map((i: { crate_name: string }) => i.crate_name)).toEqual(['foo-bar']);
+});
