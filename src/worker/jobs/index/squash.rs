@@ -83,22 +83,20 @@ async fn squash_index(ctx: &WorkerContext) -> anyhow::Result<()> {
 
     let github = ctx.github.as_ref();
 
-    let original_head = github
-        .get_ref(&owner, &repo, MASTER_REF, &GitHubAuth::None)
-        .await?;
+    let token = index_sync_github_app.installation_token().await?;
+    let auth = GitHubAuth::bearer(token);
+
+    let original_head = github.get_ref(&owner, &repo, MASTER_REF, &auth).await?;
     let original_sha = original_head.object.sha;
     info!("Read original HEAD: {original_sha}");
 
     let original_commit = github
-        .get_commit(&owner, &repo, &original_sha, &GitHubAuth::None)
+        .get_commit(&owner, &repo, &original_sha, &auth)
         .await?;
     let tree_sha = original_commit.tree.sha;
 
     let snapshot_branch = snapshot_branch_name();
     let message = squash_commit_message(&original_sha, &snapshot_branch);
-
-    let token = index_sync_github_app.installation_token().await?;
-    let auth = GitHubAuth::bearer(token);
 
     let squash_start = Instant::now();
     let input = CreateCommit {
@@ -122,9 +120,7 @@ async fn squash_index(ctx: &WorkerContext) -> anyhow::Result<()> {
     // Best-effort drift check. GitHub has no CAS for refs, so the
     // `repository` queue is the real primary defense; this only
     // shrinks the race window.
-    let current_head = github
-        .get_ref(&owner, &repo, MASTER_REF, &GitHubAuth::None)
-        .await?;
+    let current_head = github.get_ref(&owner, &repo, MASTER_REF, &auth).await?;
     if current_head.object.sha != original_sha {
         return Err(anyhow!(
             "`{}` drifted during squash (was {original_sha}, now {})",

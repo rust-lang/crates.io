@@ -22,10 +22,6 @@ fn index_url() -> Url {
         .unwrap()
 }
 
-fn is_unauthenticated(auth: &GitHubAuth) -> bool {
-    matches!(auth, GitHubAuth::None)
-}
-
 fn is_index_sync_app_auth(auth: &GitHubAuth) -> bool {
     matches!(auth, GitHubAuth::Bearer { token } if token.expose_secret() == "test-token")
 }
@@ -41,7 +37,7 @@ fn master_ref(sha: &str) -> GitRef {
 fn expect_get_master(mock: &mut MockGitHubClient, sha: &'static str) {
     mock.expect_get_ref()
         .withf(|owner, repo, ref_name, auth| {
-            owner == OWNER && repo == REPO && ref_name == MASTER_REF && is_unauthenticated(auth)
+            owner == OWNER && repo == REPO && ref_name == MASTER_REF && is_index_sync_app_auth(auth)
         })
         .times(1)
         .returning(move |_, _, _, _| Ok(master_ref(sha)));
@@ -55,7 +51,7 @@ fn expect_get_commit(
 ) {
     mock.expect_get_commit()
         .withf(move |owner, repo, sha, auth| {
-            owner == OWNER && repo == REPO && sha == commit_sha && is_unauthenticated(auth)
+            owner == OWNER && repo == REPO && sha == commit_sha && is_index_sync_app_auth(auth)
         })
         .times(1)
         .returning(move |_, _, _, _| {
