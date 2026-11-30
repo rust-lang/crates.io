@@ -82,6 +82,7 @@ TarballInfo {
         ),
         bins: [],
         readme: None,
+        changelog: None,
     },
     vcs_info: None,
 }

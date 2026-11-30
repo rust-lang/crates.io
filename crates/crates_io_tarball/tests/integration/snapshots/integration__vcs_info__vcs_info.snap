@@ -50,6 +50,7 @@ TarballInfo {
         lib: None,
         bins: [],
         readme: None,
+        changelog: None,
     },
     vcs_info: Some(
         CargoVcsInfo {
