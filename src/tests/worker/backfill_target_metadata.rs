@@ -151,7 +151,7 @@ async fn backfills_target_metadata() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn preserves_missing_target_sources() {
+async fn preserves_missing_source_files() {
     let (app, _, user) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;
     let version_id = create_version(&mut conn, user.as_model().id).await;
@@ -160,6 +160,7 @@ async fn preserves_missing_target_sources() {
         name = "target-metadata"
         version = "1.0.0"
         build = "build.rs"
+        readme = "README.md"
 
         [lib]
         path = "src/lib.rs"
@@ -190,7 +191,11 @@ async fn preserves_missing_target_sources() {
           "exists": false,
           "name": "tool"
         }
-      ]
+      ],
+      "readme": {
+        "path": "README.md",
+        "exists": false
+      }
     }
     "#);
 }

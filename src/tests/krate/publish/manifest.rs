@@ -3,6 +3,7 @@ use crate::util::insta::{any_id_redaction, id_redaction};
 use crate::util::{RequestHelper, Response, TestApp};
 use crates_io::schema::versions;
 use crates_io::views::GoodCrate;
+use crates_io_database::models::VersionTargetMetadata;
 use diesel::QueryDsl;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use googletest::prelude::*;
@@ -216,6 +217,109 @@ path = "src/bin/tool.rs"
 
     assert_snapshot!(response.status(), @"400 Bad Request");
     assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"binary target `tool` source file `src/bin/tool.rs` is missing from the package"}]}"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn missing_readme() {
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+readme = "README.md"
+"#;
+
+    let response = publish_manifest(manifest).await;
+
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"README source file `README.md` is missing from the package"}]}"#);
+}
+
+async fn publish_with_readme(manifest: &'static str, path: &str) -> Response<GoodCrate> {
+    let (_app, _anon, _cookie, token) = TestApp::full().with_token().await;
+    let crate_to_publish = PublishBuilder::new("foo", "1.0.0")
+        .custom_manifest(manifest)
+        .add_file(format!("foo-1.0.0/{path}"), "");
+    token.publish_crate(crate_to_publish).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn declared_readme() {
+    let (app, _anon, _cookie, token) = TestApp::full().with_token().await;
+
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+readme = "./docs/README.md"
+"#;
+
+    let crate_to_publish = PublishBuilder::new("foo", "1.0.0")
+        .custom_manifest(manifest)
+        .add_file("foo-1.0.0/docs/README.md", "");
+    let response = token.publish_crate(crate_to_publish).await;
+    assert_snapshot!(response.status(), @"200 OK");
+
+    let mut conn = app.db_conn().await;
+    let metadata = versions::table
+        .select(versions::target_metadata)
+        .first::<Option<VersionTargetMetadata>>(&mut conn)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_json_snapshot!(metadata.0, @r#"
+    {
+      "readme": {
+        "path": "docs/README.md"
+      }
+    }
+    "#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn readme_case_mismatch() {
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+readme = "README.md"
+"#;
+
+    let response = publish_with_readme(manifest, "Readme.md").await;
+
+    assert_snapshot!(response.status(), @"200 OK");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn default_readme_case_mismatch() {
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+"#;
+
+    let response = publish_with_readme(manifest, "readme.md").await;
+
+    assert_snapshot!(response.status(), @"200 OK");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn readme_outside_package() {
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+readme = "../README.md"
+"#;
+
+    let response = publish_manifest(manifest).await;
+
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"README source file `../README.md` is missing from the package"}]}"#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
