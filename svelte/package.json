@@ -66,7 +66,7 @@
     "@unocss/vite": "66.13.0",
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
-    "chromatic": "18.14.1",
+    "chromatic": "18.15.3",
     "msw": "3.0.8",
     "playwright": "1.65.1",
     "storybook": "10.6.8",
