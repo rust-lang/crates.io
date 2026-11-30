@@ -171,7 +171,7 @@ impl NotableFiles {
         })
     }
 
-    /// Returns an error if a target source is missing from the file inventory.
+    /// Returns an error if a notable file is missing from the file inventory.
     pub fn require_existing_sources(&self) -> Result<(), Error> {
         if let Some(source) = &self.build
             && !source.exists
@@ -195,6 +195,15 @@ impl NotableFiles {
             return Err(Error::MissingSourceFile {
                 target: format!("binary target `{}`", binary.name),
                 path: binary.source.path.clone(),
+            });
+        }
+
+        if let Some(readme) = &self.readme
+            && !readme.exists
+        {
+            return Err(Error::MissingSourceFile {
+                target: "README".into(),
+                path: readme.path.clone(),
             });
         }
 
@@ -222,7 +231,7 @@ pub enum Error {
         /// The missing manifest field.
         field: &'static str,
     },
-    /// A target source is missing from the file inventory.
+    /// A notable file is missing from the file inventory.
     #[error("{target} source file `{path}` is missing from the package")]
     MissingSourceFile {
         /// A human-readable target identifier.

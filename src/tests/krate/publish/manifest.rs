@@ -219,6 +219,38 @@ path = "src/bin/tool.rs"
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn missing_readme() {
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+readme = "README.md"
+"#;
+
+    let response = publish_manifest(manifest).await;
+
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"README source file `README.md` is missing from the package"}]}"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn readme_outside_package() {
+    let manifest = r#"[package]
+name = "foo"
+version = "1.0.0"
+description = "description"
+license = "MIT"
+readme = "../README.md"
+"#;
+
+    let response = publish_manifest(manifest).await;
+
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"README source file `../README.md` is missing from the package"}]}"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn name_mismatch() {
     let (_app, _anon, _cookie, token) = TestApp::full().with_token().await;
 
