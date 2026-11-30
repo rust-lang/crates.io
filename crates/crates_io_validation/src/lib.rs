@@ -203,7 +203,7 @@ pub fn validate_feature(name: &str) -> Result<(), InvalidFeature> {
         let dep = dep.trim_suffix('?');
         validate_dependency_name(dep)?;
         validate_feature_name(dep_feat)
-    } else if let Some((_, dep)) = name.split_once("dep:") {
+    } else if let Some(dep) = name.strip_prefix("dep:") {
         validate_dependency_name(dep)?;
         Ok(())
     } else {
@@ -343,6 +343,14 @@ mod tests {
         );
         assert_ok!(validate_feature("foo?/bar"));
         assert_ok!(validate_feature("dep:foo"));
+        assert_err_eq!(
+            validate_feature("!dep:foo"),
+            InvalidFeature::Start('!', "!dep:foo".into())
+        );
+        assert_err_eq!(
+            validate_feature("foo?dep:foo"),
+            InvalidFeature::Char('?', "foo?dep:foo".into())
+        );
         assert_err_eq!(
             validate_feature("dep:foo?/bar"),
             InvalidDependencyName::Char(':', "dep:foo".into()).into()
