@@ -116,6 +116,7 @@ async fn backfills_notable_files() {
         &app,
         cargo_toml,
         &[
+            ("CHANGELOG.md", b"# Changelog"),
             ("README.md", b"# Notable files"),
             ("build/custom.rs", b"fn main() {}"),
             ("src/lib.rs", b""),
@@ -145,6 +146,9 @@ async fn backfills_notable_files() {
       ],
       "readme": {
         "path": "README.md"
+      },
+      "changelog": {
+        "path": "CHANGELOG.md"
       }
     }
     "#);

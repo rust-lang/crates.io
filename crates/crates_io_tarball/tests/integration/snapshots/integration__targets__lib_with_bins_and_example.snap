@@ -157,6 +157,7 @@ TarballInfo {
             },
         ],
         readme: None,
+        changelog: None,
     },
     vcs_info: None,
 }

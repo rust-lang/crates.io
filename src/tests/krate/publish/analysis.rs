@@ -10,6 +10,8 @@ use serde_json::Value;
 const README_CONTENT: &str =
     "# Analysis Test Crate\n\nThis is a test crate for linecount analysis.";
 
+const CHANGELOG_CONTENT: &str = "# Changelog\n\n## 1.0.0\n\nInitial release.";
+
 const MAIN_RS_CONTENT: &str = r#"//! Main binary for analysis test crate
 //!
 //! This is a simple hello world program.
@@ -89,6 +91,7 @@ async fn test_crate_files_are_analyzed() {
     // Create a crate with multiple source files of different types
     let crate_to_publish = PublishBuilder::new("analysis_test", "1.0.0")
         .readme(README_CONTENT)
+        .add_file("analysis_test-1.0.0/CHANGELOG.md", CHANGELOG_CONTENT)
         .add_file("analysis_test-1.0.0/README.md", README_CONTENT)
         .add_file("analysis_test-1.0.0/src/main.rs", MAIN_RS_CONTENT)
         .add_file("analysis_test-1.0.0/src/lib.rs", LIB_RS_CONTENT)
@@ -118,6 +121,9 @@ async fn test_crate_files_are_analyzed() {
           "path": "src/main.rs"
         }
       ],
+      "changelog": {
+        "path": "CHANGELOG.md"
+      },
       "lib": {
         "name": "analysis_test",
         "path": "src/lib.rs"

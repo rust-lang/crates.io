@@ -7,6 +7,9 @@ use std::path::{Component, Path, PathBuf};
 /// README file names that Cargo detects when `package.readme` is unset.
 const DEFAULT_README_FILES: [&str; 3] = ["README.md", "README.txt", "README"];
 
+/// Changelog file name detected at the package root, ignoring ASCII case.
+const CHANGELOG_FILE: &str = "CHANGELOG.md";
+
 /// Metadata describing a package source file.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct SourceFile {
@@ -57,7 +60,8 @@ pub struct BinaryMetadata {
     pub name: String,
 }
 
-/// Notable files of a package, like its build script, targets, and README.
+/// Notable files of a package, like its build script, targets, README, and
+/// changelog.
 #[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
 pub struct NotableFiles {
     /// The package build script.
@@ -72,6 +76,9 @@ pub struct NotableFiles {
     /// The package README, if declared or detected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub readme: Option<SourceFile>,
+    /// The package changelog, if detected.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changelog: Option<SourceFile>,
 }
 
 /// The stored outcome of package notable files analysis.
@@ -163,11 +170,16 @@ impl NotableFiles {
                 .map(SourceFile::existing),
         };
 
+        let changelog = fs
+            .find_case_insensitive(CHANGELOG_FILE)
+            .map(SourceFile::existing);
+
         Ok(Self {
             build,
             lib,
             bins,
             readme,
+            changelog,
         })
     }
 

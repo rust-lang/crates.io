@@ -69,6 +69,7 @@ TarballInfo {
                 exists: false,
             },
         ),
+        changelog: None,
     },
     vcs_info: None,
 }

@@ -466,3 +466,32 @@ fn matches_readme_case_insensitively() {
     let readme = extract_readme(r#"readme = "readme.md""#, &files);
     assert_eq!(readme, json!({ "path": "readme.md" }));
 }
+
+fn extract_changelog(files: &[&str]) -> Value {
+    let manifest = r#"
+        [package]
+        name = "target-demo"
+        version = "1.0.0"
+        "#;
+
+    let metadata = extract(manifest, files).unwrap();
+    to_json(metadata.changelog)
+}
+
+#[test]
+fn detects_changelog() {
+    let files = ["Cargo.toml", "CHANGELOG.md"];
+    assert_eq!(extract_changelog(&files), json!({ "path": "CHANGELOG.md" }));
+
+    let files = ["Cargo.toml", "changelog.md"];
+    assert_eq!(extract_changelog(&files), json!({ "path": "changelog.md" }));
+
+    let files = ["Cargo.toml", "changelog.md", "Changelog.md"];
+    assert_eq!(extract_changelog(&files), json!({ "path": "Changelog.md" }));
+
+    let files = ["Cargo.toml", "docs/CHANGELOG.md"];
+    assert_eq!(extract_changelog(&files), Value::Null);
+
+    let files = ["Cargo.toml", "CHANGELOG", "CHANGES.md"];
+    assert_eq!(extract_changelog(&files), Value::Null);
+}
