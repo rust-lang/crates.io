@@ -209,7 +209,29 @@ async fn test_global_pax_header() {
         .build();
 
     let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
-    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 0: decode policy rejected input: global pax extended headers are not allowed");
+    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 0: global pax extension payload total 17 exceeds configured limit 0");
+
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+}
+
+#[tokio::test]
+async fn test_trailing_global_pax_header() {
+    let mut builder = TarballBuilder::ustar()
+        .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+        .add_file("foo-0.0.1/src/lib.rs", b"");
+
+    let records = b"17 comment=hello\n";
+    let mut header = tar::Header::new_ustar();
+    header.set_path("foo-0.0.1/hidden/metadata").unwrap();
+    header.set_entry_type(tar::EntryType::XGlobalHeader);
+    header.set_size(records.len() as u64);
+    header.set_cksum();
+    builder.as_mut().append(&header, &records[..]).unwrap();
+
+    let tarball = builder.build();
+
+    let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 1536: global pax extension payload total 17 exceeds configured limit 0");
 
     assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
 }

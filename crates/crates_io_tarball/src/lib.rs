@@ -71,7 +71,9 @@ impl TarballCompatibility {
     /// Strict mode uses the `tar-codec` defaults and also rejects global pax
     /// headers and pax `size` records that differ from the header `size`
     /// field. Older Cargo versions use the header size, so such archives
-    /// would extract different files with old and new Cargo versions.
+    /// would extract different files with old and new Cargo versions. The
+    /// global header size limit also covers trailing global headers, which
+    /// `allow_global_pax_extensions()` skips.
     ///
     /// Legacy mode accepts quirks of older tar writers, like unterminated
     /// names, base-256 IDs, unknown pax vendor records, contiguous files and
@@ -82,6 +84,7 @@ impl TarballCompatibility {
             Self::Strict => {
                 let pax_policy = PaxDecodePolicy::default()
                     .allow_global_pax_extensions(false)
+                    .max_global_extensions_size(0)
                     .cap_size_to_ustar(true);
 
                 DecodePolicy::default().pax_policy(pax_policy)
