@@ -263,7 +263,7 @@ readme = "./docs/README.md"
 
     let mut conn = app.db_conn().await;
     let metadata = versions::table
-        .select(versions::target_metadata)
+        .select(versions::notable_files)
         .first::<Option<VersionNotableFiles>>(&mut conn)
         .await
         .unwrap()

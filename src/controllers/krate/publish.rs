@@ -582,7 +582,7 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             .has_lib(tarball_info.manifest.lib.is_some())
             .maybe_lib_name(lib_name.as_deref())
             .bin_names(bin_names.as_slice())
-            .target_metadata(&notable_files)
+            .notable_files(&notable_files)
             .maybe_edition(edition)
             .maybe_description(description.as_deref())
             .maybe_homepage(homepage.as_deref())

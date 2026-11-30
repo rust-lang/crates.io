@@ -16,7 +16,7 @@ use serde::Deserialize;
 use crate::models::{Crate, PublicUser, TrustpubData};
 use crate::schema::{readme_renderings, users, versions};
 
-/// Notable files analysis stored in the `versions.target_metadata` JSONB column.
+/// Notable files analysis stored in the `versions.notable_files` JSONB column.
 #[derive(Clone, Debug, Eq, PartialEq, FromSqlRow, AsExpression)]
 #[diesel(sql_type = Jsonb)]
 pub struct VersionNotableFiles(pub NotableFilesAnalysis);
@@ -146,7 +146,7 @@ pub struct NewVersion<'a> {
     keywords: Option<&'a [&'a str]>,
     trustpub_data: Option<&'a TrustpubData>,
     linecounts: Option<serde_json::Value>,
-    target_metadata: Option<&'a VersionNotableFiles>,
+    notable_files: Option<&'a VersionNotableFiles>,
 }
 
 impl NewVersion<'_> {

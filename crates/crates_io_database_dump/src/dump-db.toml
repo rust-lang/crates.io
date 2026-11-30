@@ -323,6 +323,8 @@ trustpub_data = "private"
 linecounts = "private"
 zip_sha256 = "public"
 zip_json_sha256 = "public"
+# The following column is private for now, until we can guarantee a stable data schema.
+notable_files = "private"
 
 [versions_published_by.columns]
 version_id = "private"

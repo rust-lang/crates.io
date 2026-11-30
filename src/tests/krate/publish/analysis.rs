@@ -5,9 +5,12 @@ use crates_io::schema::versions;
 use diesel::QueryDsl;
 use diesel_async::RunQueryDsl;
 use insta::{assert_json_snapshot, assert_snapshot};
+use serde_json::Value;
 
 const README_CONTENT: &str =
     "# Analysis Test Crate\n\nThis is a test crate for linecount analysis.";
+
+const CHANGELOG_CONTENT: &str = "# Changelog\n\n## 1.0.0\n\nInitial release.";
 
 const MAIN_RS_CONTENT: &str = r#"//! Main binary for analysis test crate
 //!
@@ -88,6 +91,8 @@ async fn test_crate_files_are_analyzed() {
     // Create a crate with multiple source files of different types
     let crate_to_publish = PublishBuilder::new("analysis_test", "1.0.0")
         .readme(README_CONTENT)
+        .add_file("analysis_test-1.0.0/CHANGELOG.md", CHANGELOG_CONTENT)
+        .add_file("analysis_test-1.0.0/README.md", README_CONTENT)
         .add_file("analysis_test-1.0.0/src/main.rs", MAIN_RS_CONTENT)
         .add_file("analysis_test-1.0.0/src/lib.rs", LIB_RS_CONTENT)
         .add_file(
@@ -99,11 +104,33 @@ async fn test_crate_files_are_analyzed() {
     assert_snapshot!(response.status(), @"200 OK");
 
     let result = versions::table
-        .select(versions::linecounts)
+        .select((versions::linecounts, versions::notable_files))
         .first(&mut conn)
         .await;
 
-    let linecount_data: Option<serde_json::Value> = assert_ok!(result);
+    let (linecount_data, notable_files): (Option<Value>, Option<Value>) = assert_ok!(result);
     let linecount_data = assert_some!(linecount_data);
     assert_json_snapshot!(linecount_data);
+
+    let notable_files = assert_some!(notable_files);
+    assert_json_snapshot!(notable_files, @r#"
+    {
+      "bins": [
+        {
+          "name": "analysis_test",
+          "path": "src/main.rs"
+        }
+      ],
+      "changelog": {
+        "path": "CHANGELOG.md"
+      },
+      "lib": {
+        "name": "analysis_test",
+        "path": "src/lib.rs"
+      },
+      "readme": {
+        "path": "README.md"
+      }
+    }
+    "#);
 }
