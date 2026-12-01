@@ -52,13 +52,16 @@ export class VersionStore {
    * loaded or a request fails. Versions are loaded in semver order, so this also loads all higher tracks.
    */
   async loadThrough(name: string): Promise<void> {
-    while (this.#nextPage !== null && !this.#isPastReleaseTrack(name)) {
+    while (!this.isReleaseTrackLoaded(name)) {
       await this.#loadNextPage(PER_PAGE_ALL);
       if (this.error) return;
     }
   }
 
-  #isPastReleaseTrack(name: string): boolean {
+  /** Returns whether all versions of the release track `name` (`1`, `0.4`) are loaded. */
+  isReleaseTrackLoaded(name: string): boolean {
+    if (this.isComplete) return true;
+
     let lastVersion = this.versions.at(-1);
     return lastVersion !== undefined && compareReleaseTracks(releaseTrackName(lastVersion.num), name) < 0;
   }

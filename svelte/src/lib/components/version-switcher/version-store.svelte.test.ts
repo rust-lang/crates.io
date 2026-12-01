@@ -146,6 +146,51 @@ describe('VersionStore', () => {
     worker.events.removeAllListeners();
   });
 
+  test('knows whether all versions of a release track are loaded', async ({ worker }) => {
+    worker.use(...handlers);
+    let crate = await db.crate.create({ name: 'foo' });
+    await db.version.create({ crate, num: '0.1.0' });
+    for (let i = 0; i < 30; i++) {
+      await db.version.create({ crate, num: `1.0.${i}` });
+    }
+    await db.version.create({ crate, num: '2.0.0' });
+    await db.version.create({ crate, num: '2.0.0-beta.1' });
+
+    let store = new VersionStore('foo');
+    expect(store.isReleaseTrackLoaded('2')).toBe(false);
+
+    await store.loadMore();
+    expect(store.isReleaseTrackLoaded('2')).toBe(true);
+    expect(store.isReleaseTrackLoaded('1')).toBe(false);
+    expect(store.isReleaseTrackLoaded('0.1')).toBe(false);
+
+    await store.loadMore();
+    expect(store.isReleaseTrackLoaded('1')).toBe(true);
+    expect(store.isReleaseTrackLoaded('0.1')).toBe(true);
+  });
+
+  test('knows that a release track is not loaded while the last version is one of its pre-releases', async ({
+    worker,
+  }) => {
+    worker.use(...handlers);
+    let crate = await db.crate.create({ name: 'foo' });
+    await db.version.create({ crate, num: '1.0.0-alpha.1' });
+    await db.version.create({ crate, num: '1.0.0-rc.1' });
+    for (let i = 0; i < 24; i++) {
+      await db.version.create({ crate, num: `2.0.${i}` });
+    }
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+    expect(store.versions.at(-1)!.num).toBe('1.0.0-rc.1');
+    expect(store.isReleaseTrackLoaded('2')).toBe(true);
+    expect(store.isReleaseTrackLoaded('1')).toBe(false);
+
+    await store.loadThrough('1');
+    expect(store.versions.at(-1)!.num).toBe('1.0.0-alpha.1');
+    expect(store.isReleaseTrackLoaded('1')).toBe(true);
+  });
+
   test('stops loading a release track after a failed request', async ({ worker }) => {
     worker.use(...handlers);
     await createCrate(260);
