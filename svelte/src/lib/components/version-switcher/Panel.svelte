@@ -29,39 +29,63 @@
     observer.observe(loadingRow);
     return () => observer.disconnect();
   }
+
+  let showYanked = $state(false);
+  let visibleVersions = $derived(
+    showYanked ? versions : versions.filter(version => !version.yanked || version.num === currentNum),
+  );
 </script>
 
 <div class="panel">
-  <!-- Preloading on hover would load every version page that scrolls past the pointer. -->
-  <ul class="list" data-sveltekit-preload-data="tap">
-    {#each versions as version (version.num)}
-      <li>
-        <Row
-          {version}
-          href={versionHref(version.num)}
-          isCurrent={version.num === currentNum}
-          isDefault={version.num === defaultNum}
-          onClick={onSelect}
-        />
-      </li>
-    {/each}
-  </ul>
+  <div class="scroll">
+    <!-- Preloading on hover would load every version page that scrolls past the pointer. -->
+    <ul class="list" data-sveltekit-preload-data="tap">
+      {#each visibleVersions as version (version.num)}
+        <li>
+          <Row
+            {version}
+            href={versionHref(version.num)}
+            isCurrent={version.num === currentNum}
+            isDefault={version.num === defaultNum}
+            onClick={onSelect}
+          />
+        </li>
+      {/each}
+    </ul>
 
-  {#if error}
-    <div class="status" data-test-error>
-      Failed to load versions.
-      <button type="button" class="button-reset retry" onclick={onLoadMore}>Try again</button>
-    </div>
-  {:else if !isComplete}
-    <div class="status" {@attach loadWhenVisible} data-test-loading>
-      <LoadingSpinner label={null} /> <span class="loading-label">Loading…</span>
-    </div>
-  {/if}
+    {#if error}
+      <div class="status" data-test-error>
+        Failed to load versions.
+        <button type="button" class="button-reset retry" onclick={onLoadMore}>Try again</button>
+      </div>
+    {:else if !isComplete}
+      <!-- Create a new loading row for each page. If all new versions are hidden, the row stays in view, and only a new observer loads the next page. -->
+      {#key versions.length}
+        <div class="status" {@attach loadWhenVisible} data-test-loading>
+          <LoadingSpinner label={null} /> <span class="loading-label">Loading…</span>
+        </div>
+      {/key}
+    {/if}
+  </div>
+
+  <div class="footer">
+    <label class="toggle">
+      <input type="checkbox" bind:checked={showYanked} />
+      Show yanked
+    </label>
+  </div>
 </div>
 
 <style>
   /* Fills the remaining space of a flex column container, so the container can limit its height. */
   .panel {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+  }
+
+  .scroll {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -93,5 +117,25 @@
     color: var(--link-color);
     text-decoration: underline;
     cursor: pointer;
+  }
+
+  .footer {
+    display: flex;
+    align-items: center;
+    padding: 0 var(--space-xs);
+    border-top: 1px solid var(--gray-border);
+    font-size: 12px;
+  }
+
+  .toggle {
+    display: flex;
+    align-items: center;
+    gap: var(--space-3xs);
+    min-height: 32px;
+    cursor: pointer;
+
+    @media (max-width: 550px) {
+      min-height: 48px;
+    }
   }
 </style>
