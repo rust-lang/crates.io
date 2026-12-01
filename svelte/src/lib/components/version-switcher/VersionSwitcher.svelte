@@ -17,7 +17,17 @@
   import Panel from './Panel.svelte';
 
   interface Props {
-    store: Pick<VersionStore, 'isComplete' | 'error' | 'loadMore' | 'loadAll'> & { versions: VersionRowData[] };
+    store: Pick<
+      VersionStore,
+      | 'releaseTracks'
+      | 'total'
+      | 'isComplete'
+      | 'error'
+      | 'isReleaseTrackLoaded'
+      | 'loadMore'
+      | 'loadAll'
+      | 'loadThrough'
+    > & { versions: VersionRowData[] };
     crateName: string;
     currentNum: string;
     defaultNum?: string;
@@ -56,13 +66,17 @@
     {#key store}
       <Panel
         versions={store.versions}
+        releaseTracks={store.releaseTracks}
+        total={store.total}
         isComplete={store.isComplete}
+        isReleaseTrackLoaded={name => store.isReleaseTrackLoaded(name)}
         error={store.error}
         {currentNum}
         {defaultNum}
         {versionHref}
         onLoadMore={() => store.loadMore()}
         onLoadAll={() => store.loadAll()}
+        onLoadThrough={name => store.loadThrough(name)}
         focusSearch={!isNarrow.current}
         onSelect={() => (open = false)}
       />

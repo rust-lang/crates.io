@@ -31,6 +31,8 @@ describe('version-switcher/VersionSwitcher', () => {
   let dialog = page.getByRole('dialog', { name: 'foo versions' });
   let search = page.getByRole('searchbox', { name: 'Search versions' });
   let errorMessage = page.getByCSS('[data-test-error]');
+  let tracks = page.getByCSS('[data-test-track]');
+  let loading = page.getByCSS('[data-test-loading]');
 
   test('shows the versions in a popover on wide screens', async ({ worker }) => {
     worker.use(...handlers);
@@ -124,5 +126,50 @@ describe('version-switcher/VersionSwitcher', () => {
     await userEvent.type(search, '1.0.5');
     await expect.poll(() => rows.all()).toHaveLength(1);
     await expect.element(rows.nth(0)).toHaveAttribute('href', '#1.0.5');
+  });
+
+  test('shows the release tracks with the current track expanded', async ({ worker }) => {
+    worker.use(...handlers);
+    await page.viewport(1280, 800);
+    let nums = [
+      ...Array.from({ length: 14 }, (_, i) => `1.0.${i}`),
+      '1.1.0',
+      ...Array.from({ length: 15 }, (_, i) => `2.0.${i}`),
+    ];
+    let { store } = await renderSwitcher(nums);
+
+    await userEvent.click(trigger);
+    await expect.poll(() => tracks.all()).toHaveLength(2);
+    await expect.element(tracks.nth(0)).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(tracks.nth(1)).toHaveAttribute('aria-expanded', 'true');
+    // The first page ends in the middle of the `1.x` track.
+    await expect.poll(() => rows.all()).toHaveLength(15);
+    await expect.element(rows.nth(0)).toHaveAttribute('href', '#1.1.0');
+    await expect.element(loading).not.toBeInTheDocument();
+    expect(store.isComplete).toBe(true);
+  });
+
+  test('resumes loading all expanded tracks when a track is expanded after an error', async ({ worker }) => {
+    worker.use(...handlers);
+    await page.viewport(1280, 800);
+    let nums = [
+      ...Array.from({ length: 110 }, (_, i) => `1.0.${i}`),
+      '1.1.0',
+      ...Array.from({ length: 40 }, (_, i) => `2.0.${i}`),
+    ];
+    let { store } = await renderSwitcher(nums);
+
+    await userEvent.hover(trigger);
+    await expect.poll(() => store.versions).toHaveLength(25);
+
+    worker.use(http.get('/api/v1/crates/:name/versions', () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await userEvent.click(trigger);
+    await expect.element(errorMessage).toBeInTheDocument();
+
+    // The next page completes the `2.x` track, but not the `1.x` track.
+    await userEvent.click(tracks.nth(0));
+    await expect.poll(() => rows.all()).toHaveLength(151);
+    await expect.element(loading).not.toBeInTheDocument();
+    await expect.element(errorMessage).not.toBeInTheDocument();
   });
 });
