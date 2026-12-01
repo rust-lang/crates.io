@@ -124,3 +124,10 @@ test('returns user owners before team owners', async function () {
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  await db.crate.create({ name: 'foo-bar' });
+
+  let response = await fetch('/api/v1/crates/foo_bar/owners');
+  expect(response.status).toBe(200);
+});

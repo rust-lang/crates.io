@@ -1,6 +1,7 @@
 import { db } from '../../index.js';
 import { serializeInvite } from '../../serializers/invite.js';
 import { serializeUser } from '../../serializers/user.js';
+import { findCrateByName } from '../../utils/crates.js';
 import { notFoundError } from '../../utils/handlers.js';
 import { http } from '../../utils/openapi-http.js';
 import { getSession } from '../../utils/session.js';
@@ -20,7 +21,7 @@ export default http.get('/api/v1/crate_owner_invitations', ({ request, response 
 
   let invites;
   if (crateName) {
-    let crate = db.crate.findFirst(q => q.where({ name: crateName }));
+    let crate = findCrateByName(crateName);
     if (!crate) return response('4XX').json(notFoundError(), { status: 404 });
 
     let isOwner = db.crateOwnership.findFirst(q =>

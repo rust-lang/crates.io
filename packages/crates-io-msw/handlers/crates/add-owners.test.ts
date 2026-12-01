@@ -129,3 +129,20 @@ test('can add multiple owners', async function () {
   expect(invites[1].inviter.id).toBe(user.id);
   expect(invites[1].invitee.id).toBe(user3.id);
 });
+
+test('works for non-canonical names', async function () {
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.crateOwnership.create({ crate, user });
+
+  let user2 = await db.user.create({});
+
+  let body = JSON.stringify({ owners: [user2.login] });
+  let response = await fetch('/api/v1/crates/foo_bar/owners', { method: 'PUT', body });
+  expect(response.status).toBe(200);
+
+  let invites = db.crateOwnerInvitation.findMany(q => q.where({ crate: { id: crate.id } }));
+  expect(invites.length).toBe(1);
+});

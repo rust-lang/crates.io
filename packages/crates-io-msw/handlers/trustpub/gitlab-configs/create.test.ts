@@ -265,3 +265,26 @@ test('returns 403 if user email is not verified', async function () {
     }
   `);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.version.create({ crate });
+
+  let user = await db.user.create({ emailVerified: true });
+  await db.mswSession.create({ user });
+  await db.crateOwnership.create({ crate, user });
+
+  let response = await fetch('/api/v1/trusted_publishing/gitlab_configs', {
+    method: 'POST',
+    body: JSON.stringify({
+      gitlab_config: {
+        crate: 'foo_bar',
+        namespace: 'rust-lang',
+        project: 'crates.io',
+        workflow_filepath: '.gitlab-ci.yml',
+      },
+    }),
+  });
+  expect(response.status).toBe(200);
+  expect((await response.json()).gitlab_config.crate).toBe('foo-bar');
+});

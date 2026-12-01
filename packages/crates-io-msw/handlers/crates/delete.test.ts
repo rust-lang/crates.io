@@ -46,3 +46,16 @@ test('deletes crates', async function () {
 
   expect(db.crate.findFirst(q => q.where({ name: 'foo' }))).toBe(undefined);
 });
+
+test('works for non-canonical names', async function () {
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.crateOwnership.create({ crate, user });
+
+  let response = await fetch('/api/v1/crates/foo_bar', { method: 'DELETE' });
+  expect(response.status).toBe(204);
+
+  expect(db.crate.findFirst(q => q.where({ id: crate.id }))).toBe(undefined);
+});

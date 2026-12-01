@@ -482,3 +482,10 @@ test('include `release_tracks` meta for tracks without stable non-yanked version
     },
   });
 });
+
+test('works for non-canonical names', async function () {
+  await db.crate.create({ name: 'foo-bar' });
+
+  let response = await fetch('/api/v1/crates/foo_bar/versions');
+  expect(response.status).toBe(200);
+});

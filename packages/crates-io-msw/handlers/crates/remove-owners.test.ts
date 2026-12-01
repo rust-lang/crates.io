@@ -137,3 +137,21 @@ test('can remove multiple owners', async function () {
   let invites = db.crateOwnerInvitation.findMany(q => q.where({ crate: { id: crate.id } }));
   expect(invites.length).toBe(0);
 });
+
+test('works for non-canonical names', async function () {
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.crateOwnership.create({ crate, user });
+
+  let user2 = await db.user.create({});
+  await db.crateOwnership.create({ crate, user: user2 });
+
+  let body = JSON.stringify({ owners: [`crates.io:${user2.login}`] });
+  let response = await fetch('/api/v1/crates/foo_bar/owners', { method: 'DELETE', body });
+  expect(response.status).toBe(200);
+
+  let owners = db.crateOwnership.findMany(q => q.where({ crate: { id: crate.id } }));
+  expect(owners.map(o => o.user.id)).toEqual([user.id]);
+});

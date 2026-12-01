@@ -125,12 +125,17 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
     let crate = await msw.db.crate.create({ name: 'foo-bar' });
     await msw.db.version.create({ crate });
 
+    let user = await msw.db.user.create({ login: 'johnnydee' });
+    await msw.db.crateOwnership.create({ crate, user });
+
     await page.goto('/crates/foo_bar');
 
     await expect(page).toHaveURL('/crates/foo_bar');
     await expect(page).toHaveTitle('foo-bar - crates.io: Rust Package Registry');
 
     await expect(page.locator('[data-test-heading] [data-test-crate-name]')).toHaveText('foo-bar');
+    await expect(page.locator('[data-test-owners] [data-test-owner-link="johnnydee"]')).toBeVisible();
+    await expect(page.locator('[data-test-download-graph]')).toBeVisible();
   });
 
   test('navigating to the versions page', async ({ page, msw }) => {
