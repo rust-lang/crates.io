@@ -1,4 +1,5 @@
 import { expect, test } from '@/e2e/helper';
+import { http, HttpResponse } from 'msw';
 
 const SOURCE_FILES = {
   'Cargo.toml': '[package]\nname = "serde"\n',
@@ -87,6 +88,35 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await page.getByRole('treeitem', { name: 'long-b.rs' }).click();
     await expect(viewer).toContainText('// long file b');
     await expect.poll(() => viewer.evaluate(el => el.scrollTop)).toBe(0);
+  });
+
+  test('ignores a pending file load after switching versions', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+    await msw.db.version.create({ crate, num: '2.0.0', source_files: { 'src/lib.rs': '// serde v2' } });
+
+    let staleUrl = 'https://static.crates.io/crates/serde/serde-1.0.0.zip';
+    let staleResponse = Promise.withResolvers<Response>();
+    msw.worker.use(http.get(staleUrl, () => staleResponse.promise));
+
+    let staleRequestPromise = page.waitForRequest(staleUrl);
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    let staleRequest = await staleRequestPromise;
+
+    await page.locator('[data-test-version-switcher]').click();
+    await page.getByRole('link', { name: '2.0.0' }).click();
+
+    let viewer = page.locator('[data-test-code-viewer]');
+    await expect(page).toHaveURL('/crates/serde/2.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde v2');
+
+    staleResponse.resolve(new HttpResponse(null, { status: 500 }));
+    await staleRequest.response();
+    // Give the page a frame to process the stale response before asserting.
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+
+    await expect(page.locator('[data-test-load-error]')).toHaveCount(0);
+    await expect(viewer).toContainText('// serde v2');
   });
 
   test('selects code lines from GitHub-style URL hashes', async ({ page, msw }) => {
