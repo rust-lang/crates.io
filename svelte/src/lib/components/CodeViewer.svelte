@@ -27,6 +27,14 @@
   let view = $state.raw<CodeView>();
   let selectedRange = $derived(parseLineHash(lineHash));
 
+  let item = $derived(
+    content && {
+      id: `${content.path}@${content.cacheKey}`,
+      type: 'file' as const,
+      file: { name: content.path, contents: content.text, cacheKey: content.cacheKey },
+    },
+  );
+
   function options(): CodeViewOptions<undefined, undefined> {
     return {
       theme: THEMES,
@@ -99,24 +107,15 @@
   $effect(() => view?.setOptions(options()));
 
   $effect(() => {
-    let items = [];
-    if (content) {
-      let file = {
-        name: content.path,
-        contents: content.text,
-        cacheKey: content.cacheKey,
-      };
-      items.push({ id: content.path, type: 'file' as const, file });
-    }
-    view?.setItems(items);
+    view?.setItems(item ? [item] : []);
 
     // Render immediately to avoid `scrollTo()` resolution warnings
     view?.render(true);
 
-    if (content) {
+    if (item) {
       let range = untrack(() => selectedRange);
       if (range) {
-        view?.scrollTo({ type: 'range', id: content.path, range });
+        view?.scrollTo({ type: 'range', id: item.id, range });
       } else {
         view?.scrollTo({ type: 'position', position: 0, behavior: 'instant' });
       }
@@ -124,8 +123,8 @@
   });
 
   $effect(() => {
-    if (content && selectedRange) {
-      view?.setSelectedLines({ id: content.path, range: selectedRange }, { notify: false });
+    if (item && selectedRange) {
+      view?.setSelectedLines({ id: item.id, range: selectedRange }, { notify: false });
     } else {
       view?.clearSelectedLines({ notify: false });
     }
