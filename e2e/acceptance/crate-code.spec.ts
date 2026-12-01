@@ -18,6 +18,10 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect(page.locator('[data-test-code-viewer]')).toContainText('// serde crate root');
     await expect(page.getByRole('treeitem', { name: 'lib.rs', selected: true })).toBeVisible();
 
+    // The viewer shows plain text until the highlighting worker is ready
+    let highlightedToken = page.locator('[data-test-code-viewer] span').filter({ hasText: /^\s*answer\s*$/ });
+    await expect(highlightedToken).toBeVisible();
+
     await percy.snapshot();
     await expect(page).toMatchAriaSnapshot({ name: 'aria.yml' });
   });
