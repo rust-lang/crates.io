@@ -14,9 +14,9 @@
     defaultNum?: string;
     versionHref: (num: string) => ResolvedPathname;
     /** Called when the end of the list scrolls into view, or when the user retries after an error. */
-    onLoadMore: () => void;
+    onLoadMore: () => Promise<void>;
     /** Called when the user searches, or retries after an error while searching. */
-    onLoadAll: () => void;
+    onLoadAll: () => Promise<void>;
     /** Focuses the search field when the panel is shown. */
     focusSearch?: boolean;
     /** Called when a version link is clicked. */

@@ -27,8 +27,8 @@
     { isComplete: false, error: true },
   ];
 
-  const onLoadMore = action('onLoadMore');
-  const onLoadAll = action('onLoadAll');
+  const onLoadMore = async () => action('onLoadMore')();
+  const onLoadAll = async () => action('onLoadAll')();
 </script>
 
 <!-- This is using a single Story with multiple examples to reduce the amount of snapshots generated for visual regression testing -->
