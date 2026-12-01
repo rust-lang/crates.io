@@ -55,6 +55,7 @@
     align-items: baseline;
     gap: var(--space-2xs);
     padding: var(--space-3xs) var(--space-xs);
+    padding-left: var(--row-indent, var(--space-xs));
     color: inherit;
     font-variant-numeric: tabular-nums;
     text-decoration: none;
