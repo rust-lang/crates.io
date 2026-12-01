@@ -106,6 +106,27 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect(viewer).toContainText('// serde v2');
   });
 
+  test('shows the file tree of the new version after switching versions', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+    await msw.db.version.create({
+      crate,
+      num: '2.0.0',
+      source_files: { 'src/lib.rs': '// serde v2', 'src/ser.rs': '// serde serializer' },
+    });
+
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await expect(page.getByRole('treeitem', { name: 'de.rs' })).toBeVisible();
+
+    await page.locator('[data-test-version-switcher]').click();
+    await page.getByRole('link', { name: '2.0.0' }).click();
+
+    await expect(page).toHaveURL('/crates/serde/2.0.0/code/src/lib.rs');
+    await expect(page.getByRole('treeitem', { name: 'ser.rs' })).toBeVisible();
+    await expect(page.getByRole('treeitem', { name: 'de.rs' })).toHaveCount(0);
+    await expect(page.getByRole('treeitem', { name: 'lib.rs', selected: true })).toBeVisible();
+  });
+
   test('shows the file name for identical contents at another path', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'serde' });
     let sourceFiles = { 'LICENSE-APACHE': 'license text', 'LICENSE-MIT': 'license text' };

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte';
+  import { onMount, untrack } from 'svelte';
   import { FILE_TREE_ICONS } from '@crates-io/file-tree-icons';
   import { FileTree as PierreFileTree } from '@pierre/trees';
 
@@ -25,10 +25,9 @@
   onMount(() => {
     if (!container) return;
     tree = new PierreFileTree({
-      paths,
+      paths: [],
       icons: FILE_TREE_ICONS,
       initialExpansion: 'closed',
-      initialExpandedPaths: selectedPath ? ancestorDirectories(selectedPath) : [],
       flattenEmptyDirectories: true,
       search: true,
       stickyFolders: true,
@@ -41,6 +40,13 @@
     });
     tree.render({ containerWrapper: container });
     return () => tree?.cleanUp();
+  });
+
+  $effect(() => {
+    if (!tree) return;
+
+    let expandedPaths = untrack(() => (selectedPath ? ancestorDirectories(selectedPath) : []));
+    tree.resetPaths(paths, { initialExpandedPaths: expandedPaths });
   });
 
   $effect(() => {
