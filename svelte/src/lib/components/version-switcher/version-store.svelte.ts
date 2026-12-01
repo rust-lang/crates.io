@@ -2,7 +2,11 @@ import type { components } from '@crates-io/api-client';
 
 import { createClient } from '@crates-io/api-client';
 
+import { compareReleaseTracks } from './release-track';
+
 type Version = components['schemas']['Version'];
+type ReleaseTrackDetails = components['schemas']['ReleaseTrackDetails'];
+export type ReleaseTrack = ReleaseTrackDetails & { name: string };
 
 // A smaller first page fills the list sooner.
 const PER_PAGE_FIRST = 25;
@@ -16,6 +20,10 @@ export class VersionStore {
   #request: Promise<void> | null = null;
 
   versions: Version[] = $state.raw([]);
+  /** The release tracks of the crate, highest first. Loaded with the first page. */
+  releaseTracks: ReleaseTrack[] = $state.raw([]);
+  /** The number of versions of the crate, or `null` until the first page is loaded. */
+  total: number | null = $state(null);
   isLoading = $state(false);
   error = $state(false);
 
@@ -51,9 +59,13 @@ export class VersionStore {
     this.error = false;
     try {
       let client = createClient();
+      // `next_page` repeats the `include` parameter, but only the first page needs the release tracks.
       // eslint-disable-next-line svelte/prefer-svelte-reactivity
-      let params = Object.fromEntries(new URLSearchParams(nextPage)) as Record<string, string>;
-      let query = { ...params, per_page: perPage };
+      let searchParams = new URLSearchParams(nextPage);
+      searchParams.delete('include');
+      let params = Object.fromEntries(searchParams) as Record<string, string>;
+      let isFirstPage = this.versions.length === 0;
+      let query = { ...params, per_page: perPage, ...(isFirstPage && { include: 'release_tracks' }) };
       let response = await client.GET('/api/v1/crates/{name}/versions', {
         params: { path: { name: this.#crateName }, query },
       });
@@ -61,8 +73,12 @@ export class VersionStore {
       if (response.error) {
         this.error = true;
       } else {
-        this.versions = [...this.versions, ...response.data.versions];
-        this.#nextPage = response.data.meta.next_page ?? null;
+        let { versions, meta } = response.data;
+        this.versions = [...this.versions, ...versions];
+        this.#nextPage = meta.next_page ?? null;
+        // The API reports a total of 0 for empty pages.
+        if (isFirstPage) this.total = meta.total;
+        if (meta.release_tracks) this.releaseTracks = sortReleaseTracks(meta.release_tracks);
       }
     } catch {
       this.error = true;
@@ -70,4 +86,11 @@ export class VersionStore {
       this.isLoading = false;
     }
   }
+}
+
+// JS enumerates integer-like keys (`48`) before other keys (`0.152`), so the order of the API response is lost.
+function sortReleaseTracks(tracks: Record<string, ReleaseTrackDetails>): ReleaseTrack[] {
+  return Object.entries(tracks)
+    .map(([name, details]) => ({ name, ...details }))
+    .toSorted((a, b) => compareReleaseTracks(b.name, a.name));
 }
