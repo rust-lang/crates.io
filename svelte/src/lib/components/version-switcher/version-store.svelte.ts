@@ -2,7 +2,7 @@ import type { components } from '@crates-io/api-client';
 
 import { createClient } from '@crates-io/api-client';
 
-import { compareReleaseTracks } from './release-track';
+import { compareReleaseTracks, releaseTrackName } from './release-track';
 
 type Version = components['schemas']['Version'];
 type ReleaseTrackDetails = components['schemas']['ReleaseTrackDetails'];
@@ -45,6 +45,22 @@ export class VersionStore {
     do {
       await this.#loadNextPage(PER_PAGE_ALL);
     } while (this.#nextPage !== null && !this.error);
+  }
+
+  /**
+   * Loads pages with larger page sizes until all versions of the release track `name` (`1`, `0.4`) are
+   * loaded or a request fails. Versions are loaded in semver order, so this also loads all higher tracks.
+   */
+  async loadThrough(name: string): Promise<void> {
+    while (this.#nextPage !== null && !this.#isPastReleaseTrack(name)) {
+      await this.#loadNextPage(PER_PAGE_ALL);
+      if (this.error) return;
+    }
+  }
+
+  #isPastReleaseTrack(name: string): boolean {
+    let lastVersion = this.versions.at(-1);
+    return lastVersion !== undefined && compareReleaseTracks(releaseTrackName(lastVersion.num), name) < 0;
   }
 
   #loadNextPage(perPage: number): Promise<void> {
