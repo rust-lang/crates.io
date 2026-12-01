@@ -32,7 +32,8 @@
   let trigger = $state<HTMLButtonElement>();
 
   function preload() {
-    if (store.versions.length === 0) store.loadMore();
+    // The open panel loads the versions itself.
+    if (!open && store.versions.length === 0) store.loadMore();
   }
 </script>
 
@@ -51,18 +52,21 @@
 
 {#snippet panel()}
   <div class={['content', { popover: !isNarrow.current }]}>
-    <Panel
-      versions={store.versions}
-      isComplete={store.isComplete}
-      error={store.error}
-      {currentNum}
-      {defaultNum}
-      {versionHref}
-      onLoadMore={() => store.loadMore()}
-      onLoadAll={() => store.loadAll()}
-      focusSearch={!isNarrow.current}
-      onSelect={() => (open = false)}
-    />
+    <!-- `Panel` only starts loading when it is mounted. -->
+    {#key store}
+      <Panel
+        versions={store.versions}
+        isComplete={store.isComplete}
+        error={store.error}
+        {currentNum}
+        {defaultNum}
+        {versionHref}
+        onLoadMore={() => store.loadMore()}
+        onLoadAll={() => store.loadAll()}
+        focusSearch={!isNarrow.current}
+        onSelect={() => (open = false)}
+      />
+    {/key}
   </div>
 {/snippet}
 

@@ -22,9 +22,10 @@ async function renderPanel(props: Partial<ComponentProps<typeof Panel>> = {}) {
   document.body.append(target);
   onTestFinished(() => target.remove());
 
-  let onLoadMore = vi.fn();
-  let onLoadAll = vi.fn();
-  let { rerender } = await render(Panel, {
+  // Pending promises keep the panel from moving on to the next loading step.
+  let onLoadMore = vi.fn(() => new Promise<void>(() => {}));
+  let onLoadAll = vi.fn(() => new Promise<void>(() => {}));
+  let { rerender, unmount } = await render(Panel, {
     target,
     props: {
       versions: [],
@@ -37,7 +38,7 @@ async function renderPanel(props: Partial<ComponentProps<typeof Panel>> = {}) {
       ...props,
     },
   });
-  return { onLoadMore, onLoadAll, rerender };
+  return { onLoadMore, onLoadAll, rerender, unmount };
 }
 
 function nextFrame() {
@@ -74,42 +75,63 @@ describe('version-switcher/Panel', () => {
   });
 
   it('loads the first page right away', async () => {
-    let { onLoadMore } = await renderPanel();
+    let { onLoadMore, onLoadAll } = await renderPanel();
 
     await expect.element(loading).toHaveTextContent('Loading…');
     await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
+    expect(onLoadAll).not.toHaveBeenCalled();
   });
 
-  it('loads the next page when the end of the list scrolls into view', async () => {
-    let { onLoadMore } = await renderPanel({ versions: createVersions(50) });
+  it('loads all remaining pages without scrolling', async () => {
+    let { onLoadMore, onLoadAll } = await renderPanel({ versions: createVersions(50) });
 
-    // Intersection observer callbacks run before the next frame is rendered.
-    await nextFrame();
-    await nextFrame();
+    await expect.element(loading).toHaveTextContent('Loading…');
+    await expect.poll(() => onLoadAll).toHaveBeenCalledOnce();
     expect(onLoadMore).not.toHaveBeenCalled();
-
-    loading.element().scrollIntoView();
-    await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
   });
 
   it('stops loading once all versions are loaded', async () => {
-    let { onLoadMore } = await renderPanel({ versions: createVersions(3), isComplete: true });
+    let { onLoadMore, onLoadAll } = await renderPanel({ versions: createVersions(3), isComplete: true });
 
-    // Intersection observer callbacks run before the next frame is rendered.
-    await nextFrame();
     await nextFrame();
     expect(onLoadMore).not.toHaveBeenCalled();
+    expect(onLoadAll).not.toHaveBeenCalled();
   });
 
-  it('loads the next page when all versions of a page are yanked', async () => {
-    let firstPage = createVersions(3, { minor: 1 });
-    let { onLoadMore, rerender } = await renderPanel({ versions: firstPage });
+  it('loads all remaining pages once the first page arrives', async () => {
+    let firstPage = Promise.withResolvers<void>();
+    let onLoadMore = vi.fn(() => firstPage.promise);
+    let { onLoadAll } = await renderPanel({ onLoadMore });
+    await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
+    expect(onLoadAll).not.toHaveBeenCalled();
+
+    firstPage.resolve();
+    await expect.poll(() => onLoadAll).toHaveBeenCalledOnce();
+    expect(onLoadMore).toHaveBeenCalledOnce();
+  });
+
+  it('stops loading after the first page fails', async () => {
+    let firstPage = Promise.withResolvers<void>();
+    let onLoadMore = vi.fn(() => firstPage.promise);
+    let { onLoadAll, rerender } = await renderPanel({ onLoadMore });
     await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
 
-    // The panel hides all yanked versions, so the loading row stays in view.
-    let yankedPage = createVersions(50, { yanked: true });
-    await rerender({ versions: [...firstPage, ...yankedPage] });
-    await expect.poll(() => onLoadMore).toHaveBeenCalledTimes(2);
+    await rerender({ error: true });
+    firstPage.resolve();
+    await expect.element(errorMessage).toBeInTheDocument();
+    expect(onLoadAll).not.toHaveBeenCalled();
+  });
+
+  it('stops loading when it is closed before the first page arrives', async () => {
+    let firstPage = Promise.withResolvers<void>();
+    let onLoadMore = vi.fn(() => firstPage.promise);
+    let { onLoadAll, unmount } = await renderPanel({ onLoadMore });
+    await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
+
+    await unmount();
+    firstPage.resolve();
+    await nextFrame();
+    expect(onLoadAll).not.toHaveBeenCalled();
   });
 
   it('hides yanked versions unless "Show yanked" is checked', async () => {
@@ -129,14 +151,23 @@ describe('version-switcher/Panel', () => {
   });
 
   it('offers to try again after an error', async () => {
-    let { onLoadMore } = await renderPanel({ versions: createVersions(3), error: true });
+    let { onLoadMore, onLoadAll } = await renderPanel({ versions: createVersions(3), error: true });
 
     await expect.element(errorMessage).toHaveTextContent('Failed to load versions. Try again');
     await expect.element(loading).not.toBeInTheDocument();
+    expect(onLoadAll).not.toHaveBeenCalled();
+
+    await page.getByRole('button', { name: 'Try again' }).click();
+    expect(onLoadAll).toHaveBeenCalledOnce();
     expect(onLoadMore).not.toHaveBeenCalled();
+  });
+
+  it('retries the first page after an error', async () => {
+    let { onLoadMore, onLoadAll } = await renderPanel({ error: true });
 
     await page.getByRole('button', { name: 'Try again' }).click();
     expect(onLoadMore).toHaveBeenCalledOnce();
+    expect(onLoadAll).not.toHaveBeenCalled();
   });
 
   it('filters the versions by the search query', async () => {
@@ -153,8 +184,7 @@ describe('version-switcher/Panel', () => {
   });
 
   it('loads all versions while searching', async () => {
-    let { onLoadMore, onLoadAll } = await renderPanel({ versions: createVersions(3) });
-    await expect.poll(() => onLoadMore).toHaveBeenCalledOnce();
+    let { onLoadAll } = await renderPanel({ versions: createVersions(3) });
 
     await search.fill('1.0');
     expect(onLoadAll).toHaveBeenCalled();

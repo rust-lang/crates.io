@@ -2,6 +2,8 @@
   import type { ResolvedPathname } from '$app/types';
   import type { VersionRowData } from './Row.svelte';
 
+  import { onMount } from 'svelte';
+
   import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
   import { filterVersions } from './filter-versions';
   import Row from './Row.svelte';
@@ -13,9 +15,9 @@
     currentNum: string;
     defaultNum?: string;
     versionHref: (num: string) => ResolvedPathname;
-    /** Called when the end of the list scrolls into view, or when the user retries after an error. */
+    /** Called to load the first page, and when the user retries after the first page failed. */
     onLoadMore: () => Promise<void>;
-    /** Called when the user searches, or retries after an error while searching. */
+    /** Called to load the remaining pages after the first, when the user searches, and when the user retries. */
     onLoadAll: () => Promise<void>;
     /** Focuses the search field when the panel is shown. */
     focusSearch?: boolean;
@@ -36,15 +38,20 @@
     onSelect,
   }: Props = $props();
 
-  function loadWhenVisible(loadingRow: HTMLElement) {
-    let options = { root: loadingRow.parentElement, rootMargin: '100px' };
-    let observer = new IntersectionObserver(entries => {
-      let isVisible = entries.some(entry => entry.isIntersecting);
-      if (isVisible) onLoadMore();
-    }, options);
-    observer.observe(loadingRow);
-    return () => observer.disconnect();
+  let isDestroyed = false;
+
+  async function load() {
+    if (versions.length === 0) {
+      await onLoadMore();
+      if (error || isDestroyed) return;
+    }
+    await onLoadAll();
   }
+
+  onMount(() => {
+    if (!isComplete && !error) load();
+    return () => (isDestroyed = true);
+  });
 
   let showYanked = $state(false);
   let filteredVersions = $derived(
@@ -99,9 +106,7 @@
     {#if error}
       <div class="status" data-test-error>
         Failed to load versions.
-        <button type="button" class="button-reset retry" onclick={isSearching ? onLoadAll : onLoadMore}>
-          Try again
-        </button>
+        <button type="button" class="button-reset retry" onclick={load}>Try again</button>
       </div>
     {:else if isSearching}
       {#if !isComplete}
@@ -110,12 +115,9 @@
         <div class="status" data-test-search-status>No matching versions</div>
       {/if}
     {:else if !isComplete}
-      <!-- Create a new loading row for each page. If all new versions are hidden, the row stays in view, and only a new observer loads the next page. -->
-      {#key versions.length}
-        <div class="status" {@attach loadWhenVisible} data-test-loading>
-          <LoadingSpinner label={null} /> <span class="loading-label">Loading…</span>
-        </div>
-      {/key}
+      <div class="status" data-test-loading>
+        <LoadingSpinner label={null} /> <span class="loading-label">Loading…</span>
+      </div>
     {/if}
   </div>
 
