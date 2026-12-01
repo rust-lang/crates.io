@@ -90,6 +90,35 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect.poll(() => viewer.evaluate(el => el.scrollTop)).toBe(0);
   });
 
+  test('shows the file of the new version after switching versions', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+    await msw.db.version.create({ crate, num: '2.0.0', source_files: { 'src/lib.rs': '// serde v2' } });
+
+    let viewer = page.locator('[data-test-code-viewer]');
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde crate root');
+
+    await page.locator('[data-test-version-switcher]').click();
+    await page.getByRole('link', { name: '2.0.0' }).click();
+
+    await expect(page).toHaveURL('/crates/serde/2.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde v2');
+  });
+
+  test('shows the file name for identical contents at another path', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    let sourceFiles = { 'LICENSE-APACHE': 'license text', 'LICENSE-MIT': 'license text' };
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: sourceFiles });
+
+    let viewer = page.locator('[data-test-code-viewer]');
+    await page.goto('/crates/serde/1.0.0/code/LICENSE-APACHE');
+    await expect(viewer).toContainText('LICENSE-APACHE');
+
+    await page.getByRole('treeitem', { name: 'LICENSE-MIT' }).click();
+    await expect(viewer).toContainText('LICENSE-MIT');
+  });
+
   test('ignores a pending file load after switching versions', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'serde' });
     await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });

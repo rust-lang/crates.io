@@ -29,7 +29,7 @@
 
   let item = $derived(
     content && {
-      id: content.path,
+      id: `${content.path}@${content.cacheKey}`,
       type: 'file' as const,
       file: { name: content.path, contents: content.text, cacheKey: content.cacheKey },
     },
