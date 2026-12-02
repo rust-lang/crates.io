@@ -5,18 +5,11 @@ use insta::assert_snapshot;
 
 #[tokio::test]
 async fn test_parent_component() {
-    let mut builder = TarballBuilder::new().add_file("foo-0.0.1/Cargo.toml", MANIFEST);
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+        .add_file_with_raw_path("foo-0.0.1/../outside", b"")
+        .build();
 
-    let mut header = tar::Header::new_gnu();
-    let path = b"foo-0.0.1/../outside";
-    // `tar::Header::set_path()` rejects parent components, so construct the
-    // untrusted path from raw bytes.
-    header.as_mut_bytes()[..path.len()].copy_from_slice(path);
-    header.set_size(0);
-    header.set_cksum();
-    builder.as_mut().append(&header, b"".as_slice()).unwrap();
-
-    let tarball = builder.build();
     let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
     assert_snapshot!(err, @"invalid path found: foo-0.0.1/../outside");
 }
