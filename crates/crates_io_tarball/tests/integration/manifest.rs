@@ -120,23 +120,23 @@ async fn test_multiple_manifests() {
 
     let files = ["cargo.toml", "Cargo.toml"];
     assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
-    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @"ok: Cargo.toml");
 
     let files = ["Cargo.toml", "Cargo.Toml"];
     assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
-    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @"ok: Cargo.toml");
 
     let files = ["Cargo.toml", "cargo.toml", "CARGO.TOML"];
     assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
-    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @"ok: Cargo.toml");
 
     let files = ["cargo.toml", "Cargo.Toml"];
     assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/cargo.toml"]"#);
-    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"Cargo.toml manifest is incorrectly cased: "Cargo.Toml""#);
 
     let files = ["CARGO.TOML", "Cargo.Toml"];
     assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.Toml"]"#);
-    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.Toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"Cargo.toml manifest is incorrectly cased: "CARGO.TOML""#);
 }
 
 #[tokio::test]
