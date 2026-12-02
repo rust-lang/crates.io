@@ -1,5 +1,5 @@
 ---
-source: crates/crates_io_tarball/src/lib.rs
+source: crates/crates_io_tarball/tests/integration/vcs_info.rs
 expression: tarball_info
 ---
 TarballInfo {
@@ -24,11 +24,7 @@ TarballInfo {
                 categories: None,
                 license: None,
                 license_file: None,
-                repository: Some(
-                    Local(
-                        "https://github.com/foo/bar",
-                    ),
-                ),
+                repository: None,
                 rust_version: None,
                 autolib: None,
                 autobins: None,
@@ -54,5 +50,9 @@ TarballInfo {
         lib: None,
         bins: [],
     },
-    vcs_info: None,
+    vcs_info: Some(
+        CargoVcsInfo {
+            path_in_vcs: "path/in/vcs",
+        },
+    ),
 }

@@ -1,5 +1,5 @@
 ---
-source: crates/crates_io_tarball/src/lib.rs
+source: crates/crates_io_tarball/tests/integration/vcs_info.rs
 expression: tarball_info
 ---
 TarballInfo {
@@ -50,5 +50,9 @@ TarballInfo {
         lib: None,
         bins: [],
     },
-    vcs_info: None,
+    vcs_info: Some(
+        CargoVcsInfo {
+            path_in_vcs: "",
+        },
+    ),
 }

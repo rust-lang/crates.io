@@ -1,5 +1,5 @@
 ---
-source: crates/crates_io_tarball/src/lib.rs
+source: crates/crates_io_tarball/tests/integration/targets.rs
 expression: tarball_info
 ---
 TarballInfo {
