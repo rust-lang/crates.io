@@ -1,5 +1,5 @@
 ---
-source: crates/crates_io_tarball/src/lib.rs
+source: crates/crates_io_tarball/tests/integration/manifest.rs
 expression: tarball_info
 ---
 TarballInfo {
@@ -19,13 +19,27 @@ TarballInfo {
                 description: None,
                 homepage: None,
                 documentation: None,
-                readme: None,
+                readme: Some(
+                    Local(
+                        String(
+                            "README.md",
+                        ),
+                    ),
+                ),
                 keywords: None,
                 categories: None,
                 license: None,
                 license_file: None,
-                repository: None,
-                rust_version: None,
+                repository: Some(
+                    Local(
+                        "https://github.com/foo/bar",
+                    ),
+                ),
+                rust_version: Some(
+                    Local(
+                        "1.59",
+                    ),
+                ),
                 autolib: None,
                 autobins: None,
                 autoexamples: None,
@@ -50,9 +64,5 @@ TarballInfo {
         lib: None,
         bins: [],
     },
-    vcs_info: Some(
-        CargoVcsInfo {
-            path_in_vcs: "",
-        },
-    ),
+    vcs_info: None,
 }

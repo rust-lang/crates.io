@@ -1887,6 +1887,7 @@ dependencies = [
  "claims",
  "clap",
  "crates_io_cargo_toml",
+ "crates_io_tarball",
  "flate2",
  "futures-util",
  "indicatif",

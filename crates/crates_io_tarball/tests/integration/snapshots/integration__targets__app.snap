@@ -1,5 +1,5 @@
 ---
-source: crates/crates_io_tarball/src/lib.rs
+source: crates/crates_io_tarball/tests/integration/targets.rs
 expression: tarball_info
 ---
 TarballInfo {
@@ -19,13 +19,7 @@ TarballInfo {
                 description: None,
                 homepage: None,
                 documentation: None,
-                readme: Some(
-                    Local(
-                        Bool(
-                            false,
-                        ),
-                    ),
-                ),
+                readme: None,
                 keywords: None,
                 categories: None,
                 license: None,
@@ -44,7 +38,26 @@ TarballInfo {
         build_dependencies: None,
         target: None,
         features: None,
-        bin: [],
+        bin: [
+            Product {
+                path: Some(
+                    "src/main.rs",
+                ),
+                name: Some(
+                    "foo",
+                ),
+                test: true,
+                doctest: true,
+                bench: true,
+                doc: true,
+                plugin: false,
+                proc_macro: false,
+                harness: true,
+                edition: None,
+                required_features: [],
+                crate_type: None,
+            },
+        ],
         bench: [],
         test: [],
         example: [],
@@ -54,7 +67,15 @@ TarballInfo {
     target_metadata: TargetMetadata {
         build: None,
         lib: None,
-        bins: [],
+        bins: [
+            BinaryMetadata {
+                source: SourceFile {
+                    path: "src/main.rs",
+                    exists: true,
+                },
+                name: "foo",
+            },
+        ],
     },
     vcs_info: None,
 }
