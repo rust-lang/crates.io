@@ -35,5 +35,5 @@ async fn workspace_inheritance_with_target_dep() {
         "[package]\nname = \"foo\"\nversion = \"1.0.0\"\ndescription = \"foo\"\nlicense = \"MIT\"\n\n[target.'cfg(unix)'.dependencies]\nserde.workspace = true\n",
     )).await;
     assert_snapshot!(response.status(), @"400 Bad Request");
-    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"wildcard (`*`) dependency constraints are not allowed on crates.io. Crate with this problem: `serde` See https://doc.rust-lang.org/cargo/faq.html#can-libraries-use--as-a-version-for-their-dependencies for more information"}]}"#);
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"failed to parse `Cargo.toml` manifest file\n\nvalue from workspace hasn't been set"}]}"#);
 }

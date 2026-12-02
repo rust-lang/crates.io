@@ -1021,9 +1021,9 @@ mod tests {
         assert_snapshot!(process("dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
         assert_snapshot!(process("dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
         assert_snapshot!(process("build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
-        assert_snapshot!(process("target.'cfg(unix)'.dependencies").await, @"ok");
-        assert_snapshot!(process("target.'cfg(unix)'.dev-dependencies").await, @"ok");
-        assert_snapshot!(process("target.'cfg(unix)'.build-dependencies").await, @"ok");
+        assert_snapshot!(process("target.'cfg(unix)'.dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+        assert_snapshot!(process("target.'cfg(unix)'.dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+        assert_snapshot!(process("target.'cfg(unix)'.build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
     }
 
     #[tokio::test]
