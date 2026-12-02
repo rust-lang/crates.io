@@ -75,8 +75,11 @@ async fn test_lowercase_manifest() {
         .add_file("foo-0.0.1/cargo.toml", manifest)
         .build();
 
-    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
     assert_debug_snapshot!(tarball_info);
+
+    let result = process_tarball("foo-0.0.1", &*tarball, STRICT).await;
+    assert_snapshot!(describe_result(result), @"ok");
 }
 
 #[tokio::test]
