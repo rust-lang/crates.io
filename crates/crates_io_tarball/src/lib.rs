@@ -34,6 +34,14 @@ const DEFAULT_BUF_SIZE: usize = 128 * 1024;
 /// file name it can be mistaken for a byte order mark.
 const UNSUPPORTED_PATH_CHARS: [char; 3] = ['\\', ':', '\u{feff}'];
 
+/// Maximum length in bytes of a single path component. This matches
+/// `NAME_MAX` on Linux and macOS, and such names also fit the 255 UTF-16 code
+/// unit limit of NTFS.
+const MAX_PATH_COMPONENT_LEN: usize = 255;
+
+/// Maximum length in bytes of an entry path, including the package directory.
+const MAX_PATH_LEN: usize = 511;
+
 /// Validation rules and resource limits applied while processing a crate tarball.
 #[derive(Clone, Copy, Debug)]
 pub struct TarballPolicy {
@@ -129,6 +137,13 @@ pub enum TarballError {
     InvalidPath(String),
     #[error("path contains unsupported character {character:?}: {path:?}")]
     UnsupportedPathCharacter { path: String, character: char },
+    #[error(
+        "path component exceeds the maximum length of {max} bytes: {0}",
+        max = MAX_PATH_COMPONENT_LEN
+    )]
+    PathComponentTooLong(String),
+    #[error("path exceeds the maximum length of {max} bytes: {0}", max = MAX_PATH_LEN)]
+    PathTooLong(String),
     #[error("uploaded tarball is invalid: {0}")]
     Decode(DecodeError),
     #[error("unexpected tar entry type {entry_type} found: {path}")]
@@ -233,6 +248,8 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         if !is_canonical {
             return Err(TarballError::InvalidPath(entry_path.display().to_string()));
         }
+
+        check_path_length(path_str)?;
 
         if let Some(character) = path_str
             .chars()
@@ -381,6 +398,20 @@ fn is_canonical_dir_path(path: &str) -> bool {
 /// Files must name something below the package root.
 fn is_canonical_file_path(path: &str) -> bool {
     path.contains('/') && has_canonical_names(path)
+}
+
+/// Rejects overly long path components and paths.
+fn check_path_length(path: &str) -> Result<(), TarballError> {
+    let longest_name = path.split('/').map(str::len).max().unwrap_or_default();
+    if longest_name > MAX_PATH_COMPONENT_LEN {
+        return Err(TarballError::PathComponentTooLong(path.into()));
+    }
+
+    if path.len() > MAX_PATH_LEN {
+        return Err(TarballError::PathTooLong(path.into()));
+    }
+
+    Ok(())
 }
 
 /// Reads a metadata file payload into memory after checking its declared size.

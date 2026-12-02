@@ -1101,6 +1101,8 @@ impl From<TarballError> for BoxedAppError {
             }
             TarballError::InvalidPath(path) => bad_request(format!("invalid path found: {path}")),
             error @ (TarballError::UnsupportedPathCharacter { .. }
+            | TarballError::PathComponentTooLong(_)
+            | TarballError::PathTooLong(_)
             | TarballError::Decode(_)
             | TarballError::UnexpectedEntry { .. }
             | TarballError::TrailingData

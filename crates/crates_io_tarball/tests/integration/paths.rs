@@ -188,8 +188,9 @@ async fn test_path_length_limits() {
     assert_eq!(process(dir(&max_name)).await, "ok");
 
     let long_name = format!("foo-0.0.1/{}", "a".repeat(256));
-    assert_eq!(process(file(&long_name)).await, "ok");
-    assert_eq!(process(dir(&long_name)).await, "ok");
+    let error = format!("path component exceeds the maximum length of 255 bytes: {long_name}");
+    assert_eq!(process(file(&long_name)).await, error);
+    assert_eq!(process(dir(&long_name)).await, error);
 
     let max_path = format!("foo-0.0.1/{}/{}/c", "a".repeat(255), "b".repeat(243));
     assert_eq!(max_path.len(), 511);
@@ -198,6 +199,7 @@ async fn test_path_length_limits() {
 
     let long_path = format!("foo-0.0.1/{}/{}/c", "a".repeat(255), "b".repeat(244));
     assert_eq!(long_path.len(), 512);
-    assert_eq!(process(file(&long_path)).await, "ok");
-    assert_eq!(process(dir(&long_path)).await, "ok");
+    let error = format!("path exceeds the maximum length of 511 bytes: {long_path}");
+    assert_eq!(process(file(&long_path)).await, error);
+    assert_eq!(process(dir(&long_path)).await, error);
 }
