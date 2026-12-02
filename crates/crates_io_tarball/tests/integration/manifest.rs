@@ -98,25 +98,45 @@ async fn test_incorrect_manifest_casing() {
 
 #[tokio::test]
 async fn test_multiple_manifests() {
-    let process = async |files: Vec<_>| {
+    let process = async |files: &[&str], policy| {
         let tarball = files
             .iter()
             .fold(TarballBuilder::new(), |builder, file| {
-                builder.add_file(&format!("foo-0.0.1/{file}"), MANIFEST)
+                let manifest = format!(
+                    "[package]\nname = \"foo\"\nversion = \"0.0.1\"\ndescription = \"{file}\"\n"
+                );
+                builder.add_file(&format!("foo-0.0.1/{file}"), manifest.as_bytes())
             })
             .build();
 
-        process_tarball("foo-0.0.1", &*tarball, STRICT).await
+        match process_tarball("foo-0.0.1", &*tarball, policy).await {
+            Ok(info) => {
+                let description = info.manifest.package.unwrap().description.unwrap();
+                format!("ok: {}", description.as_local().unwrap())
+            }
+            Err(error) => error.to_string(),
+        }
     };
 
-    let err = assert_err!(process(vec!["cargo.toml", "Cargo.toml"]).await);
-    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    let files = ["cargo.toml", "Cargo.toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
 
-    let err = assert_err!(process(vec!["Cargo.toml", "Cargo.Toml"]).await);
-    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
+    let files = ["Cargo.toml", "Cargo.Toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
 
-    let err = assert_err!(process(vec!["Cargo.toml", "cargo.toml", "CARGO.TOML"]).await);
-    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    let files = ["Cargo.toml", "cargo.toml", "CARGO.TOML"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+
+    let files = ["cargo.toml", "Cargo.Toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/cargo.toml"]"#);
+
+    let files = ["CARGO.TOML", "Cargo.Toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.Toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.Toml"]"#);
 }
 
 #[tokio::test]
