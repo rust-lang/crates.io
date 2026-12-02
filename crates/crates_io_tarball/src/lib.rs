@@ -13,7 +13,7 @@ pub use crate::vcs_info::CargoVcsInfo;
 use crates_io_cargo_toml::target_metadata::{self, TargetMetadata};
 pub use crates_io_cargo_toml::{Manifest, StringOrBool};
 use std::collections::BTreeMap;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use tar_codec::{
     Archive, DecodeError, DecodePolicy, Member, MemberPayload, PaxDecodePolicy,
@@ -201,24 +201,25 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
             }
         }
 
+        let path_str = &member.metadata().path;
+
         // Verify that all entries actually start with `$name-$vers/`.
         // Historically Cargo didn't verify this on extraction so you could
         // upload a tarball that contains both `foo-0.1.0/` source code as well
         // as `bar-0.1.0/` source code, and this could overwrite other crates in
         // the registry!
-        let entry_path = PathBuf::from(&member.metadata().path);
+        let entry_path = PathBuf::from(path_str);
         let Ok(in_pkg_path) = entry_path.strip_prefix(pkg_root) else {
             return Err(TarballError::InvalidPath(entry_path.display().to_string()));
         };
 
-        // Reject any paths that contain `..` components. This is a security
-        // measure to prevent directory traversal attacks, where an attacker
-        // could craft a tarball that extracts files outside the
-        // intended directory.
-        if in_pkg_path
-            .components()
-            .any(|component| component == Component::ParentDir)
-        {
+        // Cargo never writes `.`, `..` or empty components. `..` could also
+        // escape the package directory during extraction.
+        let is_canonical = match member {
+            Member::Directory { .. } => is_canonical_dir_path(path_str),
+            _ => is_canonical_file_path(path_str),
+        };
+        if !is_canonical {
             return Err(TarballError::InvalidPath(entry_path.display().to_string()));
         }
 
@@ -316,6 +317,21 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         target_metadata,
         vcs_info,
     })
+}
+
+/// Returns whether no component of `path` is empty, `.` or `..`.
+fn has_canonical_names(path: &str) -> bool {
+    path.split('/').all(|name| !matches!(name, "" | "." | ".."))
+}
+
+/// Directories may end with `/` and may name the package root itself.
+fn is_canonical_dir_path(path: &str) -> bool {
+    has_canonical_names(path.strip_suffix('/').unwrap_or(path))
+}
+
+/// Files must name something below the package root.
+fn is_canonical_file_path(path: &str) -> bool {
+    path.contains('/') && has_canonical_names(path)
 }
 
 /// Rejects a file whose pax `size` record differs from its header `size`
