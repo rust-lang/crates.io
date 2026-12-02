@@ -48,32 +48,32 @@ async fn test_non_canonical_paths() {
     };
 
     let path = "foo-0.0.1/./src/lib.rs";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/./src/lib.rs");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/./src/lib.rs");
 
     let path = "foo-0.0.1/src/.";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/src/.");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/src/.");
 
     let path = "foo-0.0.1//src/lib.rs";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1//src/lib.rs");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1//src/lib.rs");
 
     let path = "foo-0.0.1/src//lib.rs";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/src//lib.rs");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/src//lib.rs");
 
     let path = "foo-0.0.1/src/lib.rs/";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/src/lib.rs/");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/src/lib.rs/");
 
     let path = "foo-0.0.1/";
-    assert_snapshot!(process(path, STRICT).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
-    assert_snapshot!(process(path, LEGACY).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/");
 
     let path = "foo-0.0.1";
-    assert_snapshot!(process(path, STRICT).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
-    assert_snapshot!(process(path, LEGACY).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1");
 
     let path = "./foo-0.0.1/src/lib.rs";
     assert_snapshot!(process(path, STRICT).await, @"invalid path found: ./foo-0.0.1/src/lib.rs");
@@ -101,20 +101,20 @@ async fn test_non_canonical_dir_paths() {
     }
 
     let path = "foo-0.0.1/./src/";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/./src/");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/./src/");
 
     let path = "foo-0.0.1/src/.";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/src/.");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/src/.");
 
     let path = "foo-0.0.1//src/";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1//src/");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1//src/");
 
     let path = "foo-0.0.1/src//";
-    assert_snapshot!(process(path, STRICT).await, @"ok");
-    assert_snapshot!(process(path, LEGACY).await, @"ok");
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/src//");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/src//");
 
     let path = "foo-0.0.1/../src/";
     assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/../src/");
