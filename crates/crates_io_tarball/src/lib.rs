@@ -1006,6 +1006,27 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn process_tarball_test_inherited_dependencies() {
+        let process = async |table| {
+            let manifest = format!(
+                "[package]\nname = \"foo\"\nversion = \"0.0.1\"\n\n[{table}]\nserde.workspace = true\n"
+            );
+            let tarball = TarballBuilder::new()
+                .add_file("foo-0.0.1/Cargo.toml", manifest.as_bytes())
+                .build();
+
+            describe_result(process_tarball("foo-0.0.1", &*tarball, STRICT).await)
+        };
+
+        assert_snapshot!(process("dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+        assert_snapshot!(process("dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+        assert_snapshot!(process("build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+        assert_snapshot!(process("target.'cfg(unix)'.dependencies").await, @"ok");
+        assert_snapshot!(process("target.'cfg(unix)'.dev-dependencies").await, @"ok");
+        assert_snapshot!(process("target.'cfg(unix)'.build-dependencies").await, @"ok");
+    }
+
+    #[tokio::test]
     async fn process_tarball_test_size_malformed() {
         // There are two cases here: one where the size value is invalid UTF-8,
         // and another where it's just not a number.
