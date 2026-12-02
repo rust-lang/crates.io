@@ -55,6 +55,14 @@ impl TarballBuilder {
         self.append_with_raw_path(header, path, content)
     }
 
+    /// Adds a directory entry whose header `name` field holds `path`
+    /// verbatim, like `add_file_with_raw_path()`.
+    pub fn add_dir_with_raw_path(self, path: &str) -> Self {
+        let mut header = self.header.clone();
+        header.set_entry_type(tar::EntryType::Directory);
+        self.append_with_raw_path(header, path, b"")
+    }
+
     fn append_with_raw_path(mut self, mut header: tar::Header, path: &str, content: &[u8]) -> Self {
         header.as_old_mut().name[..path.len()].copy_from_slice(path.as_bytes());
         header.set_size(content.len() as u64);

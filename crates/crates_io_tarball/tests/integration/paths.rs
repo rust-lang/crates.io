@@ -1,4 +1,4 @@
-use crate::utils::{MANIFEST, STRICT};
+use crate::utils::{LEGACY, MANIFEST, STRICT, describe_result};
 use claims::assert_err;
 use crates_io_tarball::{TarballBuilder, process_tarball};
 use insta::assert_snapshot;
@@ -34,4 +34,101 @@ async fn test_non_utf8_path() {
 
     let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
     assert_snapshot!(err, @"uploaded tarball is invalid: at byte 1024: path is not valid UTF-8");
+}
+
+#[tokio::test]
+async fn test_non_canonical_paths() {
+    let process = async |path: &str, policy| {
+        let tarball = TarballBuilder::new()
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .add_file_with_raw_path(path, b"")
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, policy).await)
+    };
+
+    let path = "foo-0.0.1/./src/lib.rs";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src/.";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1//src/lib.rs";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src//lib.rs";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src/lib.rs/";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/";
+    assert_snapshot!(process(path, STRICT).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
+    assert_snapshot!(process(path, LEGACY).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
+
+    let path = "foo-0.0.1";
+    assert_snapshot!(process(path, STRICT).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
+    assert_snapshot!(process(path, LEGACY).await, @"Cargo.toml target metadata is invalid: target path `` resolves to the package root");
+
+    let path = "./foo-0.0.1/src/lib.rs";
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: ./foo-0.0.1/src/lib.rs");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: ./foo-0.0.1/src/lib.rs");
+
+    let path = "/foo-0.0.1/src/lib.rs";
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: /foo-0.0.1/src/lib.rs");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: /foo-0.0.1/src/lib.rs");
+}
+
+#[tokio::test]
+async fn test_non_canonical_dir_paths() {
+    let process = async |path: &str, policy| {
+        let tarball = TarballBuilder::new()
+            .add_dir_with_raw_path(path)
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, policy).await)
+    };
+
+    for path in ["foo-0.0.1/", "foo-0.0.1", "foo-0.0.1/src/", "foo-0.0.1/src"] {
+        assert_eq!(process(path, STRICT).await, "ok", "{path}");
+        assert_eq!(process(path, LEGACY).await, "ok", "{path}");
+    }
+
+    let path = "foo-0.0.1/./src/";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src/.";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1//src/";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src//";
+    assert_snapshot!(process(path, STRICT).await, @"ok");
+    assert_snapshot!(process(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/../src/";
+    assert_snapshot!(process(path, STRICT).await, @"invalid path found: foo-0.0.1/../src/");
+    assert_snapshot!(process(path, LEGACY).await, @"invalid path found: foo-0.0.1/../src/");
+}
+
+#[tokio::test]
+async fn test_nul_in_path() {
+    let tarball = TarballBuilder::ustar()
+        .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+        .add_pax_extensions([("path", b"foo-0.0.1/src/li\0b.rs".as_slice())])
+        .add_file("foo-0.0.1/src/lib.rs", b"")
+        .build();
+
+    let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 2048: effective member path contains a NUL byte");
 }
