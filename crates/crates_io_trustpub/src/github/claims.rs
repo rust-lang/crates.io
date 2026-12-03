@@ -70,7 +70,8 @@ fn validation(audience: &str, algorithm: Algorithm) -> Validation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_keys::{DECODING_KEY, encode_for_testing};
+    use crate::test_keys::{DECODING_KEY, encode_for_testing, encode_with_algorithm};
+    use claims::assert_ok;
     use insta::{assert_compact_debug_snapshot, assert_json_snapshot};
     use serde_json::json;
     use std::time::SystemTime;
@@ -443,6 +444,64 @@ mod tests {
 
         let error = GitHubClaims::decode(&jwt, AUDIENCE, &DECODING_KEY).unwrap_err();
         assert_compact_debug_snapshot!(error, @"Error(ImmatureSignature)");
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_header_algorithm_mismatch() -> anyhow::Result<()> {
+        let now = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
+
+        let claims = json!({
+          "jti": "example-id",
+          "aud": AUDIENCE,
+          "repository": "octo-org/octo-repo",
+          "repository_owner_id": "65",
+          "event_name": "workflow_dispatch",
+          "run_id": "example-run-id",
+          "sha": "example-sha",
+          "workflow_ref": "octo-org/octo-automation/.github/workflows/oidc.yml@refs/heads/main",
+          "iss": "https://token.actions.githubusercontent.com",
+          "exp": now + 30,
+          "iat": now,
+        });
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS512)?;
+
+        let error = GitHubClaims::decode(&jwt, AUDIENCE, &DECODING_KEY).unwrap_err();
+        assert_compact_debug_snapshot!(error, @"Error(InvalidAlgorithm)");
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_with_rs512_key() -> anyhow::Result<()> {
+        let key = OidcKey {
+            algorithm: Algorithm::RS512,
+            ..DECODING_KEY.clone()
+        };
+
+        let now = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
+
+        let claims = json!({
+          "jti": "example-id",
+          "aud": AUDIENCE,
+          "repository": "octo-org/octo-repo",
+          "repository_owner_id": "65",
+          "event_name": "workflow_dispatch",
+          "run_id": "example-run-id",
+          "sha": "example-sha",
+          "workflow_ref": "octo-org/octo-automation/.github/workflows/oidc.yml@refs/heads/main",
+          "iss": "https://token.actions.githubusercontent.com",
+          "exp": now + 30,
+          "iat": now,
+        });
+
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS512)?;
+        assert_ok!(GitHubClaims::decode(&jwt, AUDIENCE, &key));
+
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS256)?;
+        let error = GitHubClaims::decode(&jwt, AUDIENCE, &key).unwrap_err();
+        assert_compact_debug_snapshot!(error, @"Error(InvalidAlgorithm)");
 
         Ok(())
     }
