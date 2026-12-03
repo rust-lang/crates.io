@@ -3,9 +3,9 @@ pub mod load_jwks;
 
 use async_trait::async_trait;
 pub use r#impl::RealOidcKeyStore;
-use jsonwebtoken::errors::Error;
+use jsonwebtoken::errors::{Error, ErrorKind};
 use jsonwebtoken::jwk::Jwk;
-use jsonwebtoken::{Algorithm, DecodingKey};
+use jsonwebtoken::{Algorithm, AlgorithmFamily, DecodingKey};
 
 /// An OIDC public key together with the signature algorithm it may be
 /// used with.
@@ -16,9 +16,22 @@ pub struct OidcKey {
 }
 
 impl OidcKey {
+    /// Creates an [`OidcKey`] from a JWK, bound to the algorithm declared in
+    /// its `alg` parameter (see RFC 8725, section 3.1).
+    ///
+    /// Keys without an `alg`, with a symmetric algorithm, or with an
+    /// algorithm that does not match the key type are rejected.
     pub fn from_jwk(jwk: &Jwk) -> Result<Self, Error> {
+        let key_algorithm = jwk.common.key_algorithm;
+        let key_algorithm = key_algorithm.ok_or(ErrorKind::MissingAlgorithm)?;
+        let algorithm = Algorithm::try_from(key_algorithm)?;
+
         let key = DecodingKey::from_jwk(jwk)?;
-        let algorithm = Algorithm::RS256;
+        let family = algorithm.family();
+        if family == AlgorithmFamily::Hmac || family != key.family() {
+            return Err(ErrorKind::InvalidAlgorithm.into());
+        }
+
         Ok(Self { key, algorithm })
     }
 }

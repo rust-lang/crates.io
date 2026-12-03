@@ -35,9 +35,9 @@ impl Cache {
 
     /// Updates the key cache with a new JWK Set, replacing all existing keys.
     ///
-    /// This method clears the current cache and populates it with decoding keys
-    /// from the provided JWK Set. Keys without a key ID and keys that cannot be
-    /// turned into a decoding key, for example because of an unsupported
+    /// This method clears the current cache and populates it with keys from
+    /// the provided JWK Set. Keys without a key ID and keys that
+    /// [`OidcKey::from_jwk()`] rejects, for example because of an unsupported
     /// algorithm, are skipped with a warning.
     /// The cache's last update timestamp is set to the current time.
     fn update(&mut self, jwks: &JwkSet) {
@@ -210,13 +210,10 @@ mod tests {
         let mut cache = Cache::default();
         cache.update(&jwks);
         let expected = [
-            ("eddsa", Algorithm::RS256),
-            ("es256", Algorithm::RS256),
-            ("hs256", Algorithm::RS256),
+            ("eddsa", Algorithm::EdDSA),
+            ("es256", Algorithm::ES256),
             ("rs256", Algorithm::RS256),
-            ("rs512", Algorithm::RS256),
-            ("rsa-with-ec-alg", Algorithm::RS256),
-            ("rsa-without-alg", Algorithm::RS256),
+            ("rs512", Algorithm::RS512),
         ];
         assert_eq!(cached_algorithms(&cache), expected);
     }
