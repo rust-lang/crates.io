@@ -232,9 +232,9 @@ dependencies = [
 
 [[package]]
 name = "archive-trait"
-version = "0.0.17"
+version = "0.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "24ed9d753c6bf6ad6855ea6295df8aa0828bc9ee091633b49fe240402b3eb664"
+checksum = "53f50fcbc4079db999da03e10f4f1aa2661d77de78b49e816573107d7d2354ee"
 dependencies = [
  "thiserror 2.0.21",
  "tokio",
@@ -1897,7 +1897,7 @@ dependencies = [
  "serde_json",
  "tar",
  "tar-codec",
- "tar-framing",
+ "tar-framing 0.0.17",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
@@ -6898,12 +6898,12 @@ dependencies = [
 
 [[package]]
 name = "tar-codec"
-version = "0.0.17"
+version = "0.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4cac8b1341c7c68ea322a9c155ccdb09d32b1526be8da22c20b8cb3323814c98"
+checksum = "57e49f65fba3d570e68ef8130a09ed553e6ab88d2596488e0a6d8e2fb0fc679f"
 dependencies = [
  "archive-trait",
- "tar-framing",
+ "tar-framing 0.0.18",
  "thiserror 2.0.21",
  "tokio",
 ]
@@ -6913,6 +6913,16 @@ name = "tar-framing"
 version = "0.0.17"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c07c818ffdfc87f607073f986b6167218bc9e05d54ecec4d50299a949e09feb1"
+dependencies = [
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
+name = "tar-framing"
+version = "0.0.18"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "33e7456b6adc17327405b2c68a8725b129ce4c540f04cfa56a4ba69a04268566"
 dependencies = [
  "thiserror 2.0.21",
  "tokio",

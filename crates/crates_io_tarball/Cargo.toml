@@ -15,7 +15,7 @@ crates_io_cargo_toml = { path = "../crates_io_cargo_toml" }
 flate2 = { version = "=1.1.11", optional = true }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
-tar-codec = { version = "=0.0.17", default-features = false }
+tar-codec = { version = "=0.0.18", default-features = false }
 tar-framing = "=0.0.17"
 tar = { version = "=0.4.46", optional = true, default-features = false }
 thiserror = "=2.0.21"
