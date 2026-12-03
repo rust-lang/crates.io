@@ -108,6 +108,7 @@ impl OidcKeyStore for RealOidcKeyStore {
 mod tests {
     use super::*;
     use claims::assert_some;
+    use jsonwebtoken::Algorithm;
     use serde_json::{Value, json};
 
     fn rsa_key(key_id: &str) -> Value {
@@ -132,6 +133,39 @@ mod tests {
         })
     }
 
+    /// The ECDSA P-256 example key from RFC 7515 Appendix A.3.
+    fn ec_key(key_id: &str) -> Value {
+        json!({
+            "kty": "EC",
+            "alg": "ES256",
+            "kid": key_id,
+            "crv": "P-256",
+            "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+            "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+        })
+    }
+
+    /// The Ed25519 example key from RFC 8037 Appendix A.2.
+    fn ed_key(key_id: &str) -> Value {
+        json!({
+            "kty": "OKP",
+            "alg": "EdDSA",
+            "kid": key_id,
+            "crv": "Ed25519",
+            "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+        })
+    }
+
+    /// The HMAC example key from RFC 7515 Appendix A.1.
+    fn hmac_key(key_id: &str) -> Value {
+        json!({
+            "kty": "oct",
+            "alg": "HS256",
+            "kid": key_id,
+            "k": "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
+        })
+    }
+
     fn jwks(keys: Vec<Value>) -> JwkSet {
         serde_json::from_value(json!({ "keys": keys })).unwrap()
     }
@@ -140,6 +174,51 @@ mod tests {
         let mut key_ids: Vec<_> = cache.keys.keys().map(String::as_str).collect();
         key_ids.sort_unstable();
         key_ids
+    }
+
+    fn cached_algorithms(cache: &Cache) -> Vec<(&str, Algorithm)> {
+        let mut algorithms: Vec<_> = cache
+            .keys
+            .iter()
+            .map(|(key_id, key)| (key_id.as_str(), key.algorithm))
+            .collect();
+        algorithms.sort_unstable_by_key(|(key_id, _)| *key_id);
+        algorithms
+    }
+
+    #[test]
+    fn test_update_key_algorithms() {
+        let mut rs512 = rsa_key("rs512");
+        rs512["alg"] = json!("RS512");
+
+        let mut rsa_without_alg = rsa_key("rsa-without-alg");
+        rsa_without_alg.as_object_mut().unwrap().remove("alg");
+
+        let mut rsa_with_ec_alg = rsa_key("rsa-with-ec-alg");
+        rsa_with_ec_alg["alg"] = json!("ES256");
+
+        let jwks = jwks(vec![
+            rsa_key("rs256"),
+            rs512,
+            rsa_without_alg,
+            rsa_with_ec_alg,
+            ec_key("es256"),
+            ed_key("eddsa"),
+            hmac_key("hs256"),
+        ]);
+
+        let mut cache = Cache::default();
+        cache.update(&jwks);
+        let expected = [
+            ("eddsa", Algorithm::RS256),
+            ("es256", Algorithm::RS256),
+            ("hs256", Algorithm::RS256),
+            ("rs256", Algorithm::RS256),
+            ("rs512", Algorithm::RS256),
+            ("rsa-with-ec-alg", Algorithm::RS256),
+            ("rsa-without-alg", Algorithm::RS256),
+        ];
+        assert_eq!(cached_algorithms(&cache), expected);
     }
 
     #[test]

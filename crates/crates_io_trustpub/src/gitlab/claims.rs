@@ -69,7 +69,7 @@ fn validation(audience: &str, algorithm: Algorithm) -> Validation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_keys::{DECODING_KEY, encode_for_testing};
+    use crate::test_keys::{DECODING_KEY, encode_for_testing, encode_with_algorithm};
     use insta::{assert_compact_debug_snapshot, assert_json_snapshot};
     use serde_json::json;
     use std::time::SystemTime;
@@ -449,6 +449,31 @@ mod tests {
 
         let error = GitLabClaims::decode(&jwt, AUDIENCE, &DECODING_KEY).unwrap_err();
         assert_compact_debug_snapshot!(error, @"Error(ImmatureSignature)");
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_header_algorithm_mismatch() -> anyhow::Result<()> {
+        let now = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
+
+        let claims = json!({
+            "namespace_id": "72",
+            "project_path": "my-group/my-project",
+            "job_id": "302",
+            "environment": "test-environment2",
+            "sha": "714a629c0b401fdce83e847fc9589983fc6f46bc",
+            "ci_config_ref_uri": "gitlab.example.com/my-group/my-project//.gitlab-ci.yml@refs/heads/main",
+            "jti": "235b3a54-b797-45c7-ae9a-f72d7bc6ef5b",
+            "iss": "https://gitlab.com",
+            "iat": now,
+            "exp": now + 60 * 60,
+            "aud": AUDIENCE
+        });
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS512)?;
+
+        let error = GitLabClaims::decode(&jwt, AUDIENCE, &DECODING_KEY).unwrap_err();
+        assert_compact_debug_snapshot!(error, @"Error(InvalidAlgorithm)");
 
         Ok(())
     }

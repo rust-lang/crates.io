@@ -61,8 +61,17 @@ pub(crate) static DECODING_KEY: LazyLock<OidcKey> = LazyLock::new(|| {
 });
 
 pub fn encode_for_testing(claims: &impl Serialize) -> Result<String, Error> {
+    encode_with_algorithm(claims, Algorithm::RS256)
+}
+
+/// Encodes a token with the test RSA key, declaring `algorithm` in the
+/// token header.
+pub(crate) fn encode_with_algorithm(
+    claims: &impl Serialize,
+    algorithm: Algorithm,
+) -> Result<String, Error> {
     let header = jsonwebtoken::Header {
-        alg: Algorithm::RS256,
+        alg: algorithm,
         kid: Some(KEY_ID.into()),
         ..Default::default()
     };
