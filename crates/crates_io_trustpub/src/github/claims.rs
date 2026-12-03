@@ -1,9 +1,10 @@
 use crate::github::GITHUB_ISSUER_URL;
 use crate::github::workflows::extract_workflow_filename;
+use crate::keystore::OidcKey;
 use chrono::serde::ts_seconds;
 use chrono::{DateTime, Utc};
 use jsonwebtoken::errors::{Error, ErrorKind};
-use jsonwebtoken::{Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, Validation};
 
 /// Claims extracted from a GitHub Actions OIDC token.
 ///
@@ -32,10 +33,10 @@ pub struct GitHubClaims {
 
 impl GitHubClaims {
     /// Decodes and validates a JWT token, returning the relevant claims if valid.
-    pub fn decode(token: &str, audience: &str, key: &DecodingKey) -> Result<Self, Error> {
-        let validation = validation(audience);
+    pub fn decode(token: &str, audience: &str, key: &OidcKey) -> Result<Self, Error> {
+        let validation = validation(audience, key.algorithm);
 
-        let claims: Self = jsonwebtoken::decode(token, key, &validation)?.claims;
+        let claims: Self = jsonwebtoken::decode(token, &key.key, &validation)?.claims;
 
         let leeway = chrono::TimeDelta::seconds(validation.leeway as i64);
         if claims.iat > Utc::now() + leeway {
@@ -52,8 +53,8 @@ impl GitHubClaims {
     }
 }
 
-fn validation(audience: &str) -> Validation {
-    let mut validation = Validation::new(Algorithm::RS256);
+fn validation(audience: &str, algorithm: Algorithm) -> Validation {
+    let mut validation = Validation::new(algorithm);
     validation.leeway = crate::JWT_LEEWAY.num_seconds() as u64;
     validation.required_spec_claims.insert("iss".into());
     validation.required_spec_claims.insert("exp".into());

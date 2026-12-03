@@ -12,7 +12,7 @@ use crates_io_trustpub::JWT_LEEWAY;
 use crates_io_trustpub::access_token::AccessToken;
 use crates_io_trustpub::github::{GITHUB_ISSUER_URL, GitHubClaims};
 use crates_io_trustpub::gitlab::{GITLAB_ISSUER_URL, GitLabClaims};
-use crates_io_trustpub::keystore::DecodingKey;
+use crates_io_trustpub::keystore::OidcKey;
 use crates_io_trustpub::unverified::UnverifiedClaims;
 use diesel::prelude::*;
 use diesel::result::DatabaseErrorKind::UniqueViolation;
@@ -97,7 +97,7 @@ async fn insert_jti(conn: &mut AsyncPgConnection, jti: &str, exp: DateTime<Utc>)
 async fn handle_github_token(
     ctx: &ServerContext,
     unverified_jwt: &str,
-    key: &DecodingKey,
+    key: &OidcKey,
 ) -> AppResult<Json<json::ExchangeResponse>> {
     let audience = &ctx.config.trustpub_audience;
     let signed_claims = GitHubClaims::decode(unverified_jwt, audience, key).map_err(|err| {
@@ -248,7 +248,7 @@ async fn handle_github_token_inner(
 async fn handle_gitlab_token(
     ctx: &ServerContext,
     unverified_jwt: &str,
-    key: &DecodingKey,
+    key: &OidcKey,
 ) -> AppResult<Json<json::ExchangeResponse>> {
     let audience = &ctx.config.trustpub_audience;
     let signed_claims = GitLabClaims::decode(unverified_jwt, audience, key).map_err(|err| {
