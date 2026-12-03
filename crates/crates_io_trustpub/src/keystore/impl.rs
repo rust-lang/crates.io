@@ -1,7 +1,6 @@
-use super::OidcKeyStore;
 use super::load_jwks::load_jwks;
+use super::{OidcKey, OidcKeyStore};
 use async_trait::async_trait;
-use jsonwebtoken::DecodingKey;
 use jsonwebtoken::jwk::JwkSet;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -21,7 +20,7 @@ pub struct RealOidcKeyStore {
 
 #[derive(Default)]
 struct Cache {
-    keys: HashMap<String, DecodingKey>,
+    keys: HashMap<String, OidcKey>,
     last_update: Option<Instant>,
 }
 
@@ -45,9 +44,9 @@ impl Cache {
         self.keys.clear();
         for key in &jwks.keys {
             if let Some(key_id) = &key.common.key_id {
-                match DecodingKey::from_jwk(key) {
-                    Ok(decoding_key) => {
-                        self.keys.insert(key_id.clone(), decoding_key);
+                match OidcKey::from_jwk(key) {
+                    Ok(oidc_key) => {
+                        self.keys.insert(key_id.clone(), oidc_key);
                     }
                     Err(err) => warn!("Skipping unusable OIDC key {key_id}: {err}"),
                 }
@@ -79,7 +78,7 @@ impl RealOidcKeyStore {
 
 #[async_trait]
 impl OidcKeyStore for RealOidcKeyStore {
-    async fn get_oidc_key(&self, key_id: &str) -> anyhow::Result<Option<DecodingKey>> {
+    async fn get_oidc_key(&self, key_id: &str) -> anyhow::Result<Option<OidcKey>> {
         // First, try to get the key with just a read lock.
         let cache = self.cache.read().await;
         if let Some(key) = cache.keys.get(key_id) {

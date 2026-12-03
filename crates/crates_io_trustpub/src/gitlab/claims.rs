@@ -1,9 +1,10 @@
 use crate::gitlab::GITLAB_ISSUER_URL;
 use crate::gitlab::workflows::extract_workflow_filepath;
+use crate::keystore::OidcKey;
 use jiff::fmt::serde::timestamp::second;
 use jiff::{SignedDuration, Timestamp};
 use jsonwebtoken::errors::{Error, ErrorKind};
-use jsonwebtoken::{Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, Validation};
 
 /// Claims extracted from a GitLab CI OIDC token.
 ///
@@ -31,10 +32,10 @@ pub struct GitLabClaims {
 
 impl GitLabClaims {
     /// Decodes and validates a JWT token, returning the relevant claims if valid.
-    pub fn decode(token: &str, audience: &str, key: &DecodingKey) -> Result<Self, Error> {
-        let validation = validation(audience);
+    pub fn decode(token: &str, audience: &str, key: &OidcKey) -> Result<Self, Error> {
+        let validation = validation(audience, key.algorithm);
 
-        let claims: Self = jsonwebtoken::decode(token, key, &validation)?.claims;
+        let claims: Self = jsonwebtoken::decode(token, &key.decoding_key, &validation)?.claims;
 
         let leeway = SignedDuration::from_secs(validation.leeway as i64);
         if claims.iat > Timestamp::now() + leeway {
@@ -51,8 +52,8 @@ impl GitLabClaims {
     }
 }
 
-fn validation(audience: &str) -> Validation {
-    let mut validation = Validation::new(Algorithm::RS256);
+fn validation(audience: &str, algorithm: Algorithm) -> Validation {
+    let mut validation = Validation::new(algorithm);
     validation.leeway = crate::JWT_LEEWAY.as_secs() as u64;
     validation.required_spec_claims.insert("iss".into());
     validation.required_spec_claims.insert("exp".into());
