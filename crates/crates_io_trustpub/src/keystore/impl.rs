@@ -100,3 +100,72 @@ impl OidcKeyStore for RealOidcKeyStore {
         Ok(cache.keys.get(key_id).cloned())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use claims::{assert_err, assert_none, assert_ok, assert_some};
+    use serde_json::{Value, json};
+
+    fn rsa_key(key_id: &str) -> Value {
+        json!({
+            "kty": "RSA",
+            "alg": "RS256",
+            "use": "sig",
+            "kid": key_id,
+            "e": "AQAB",
+            "n": "hu2WuyS2Iza1itnQ5dR4NpZAcQSUkeCnzFUPD8jf4c-hhsE6J3Ui01FYfQcynwpZ8XE4apr-msCmVYL9mVfRQVLTsq6JsmaJnS0ZmGMwPBS4F5l8aiaorfI0CAG6Qxh89qkXYeDyE8hD5Tom_oXYW0CDjytu8Zjx13ECd4EKB6Igg5F24Q4M7WDOgQSp0hmkD51vNaeKVhLBZH4bJgyg5tOxCP5feiEF2xpRE52uNfnbVZs_N5y-Aye4yVMbgJR_Ih-sPuGjIYw5io-8uJt_eHHqtCFm6bSme0_3sKSrG0s0deFLrwbSzXgK0puVqlJnpsYlo3k6NeeQ6XPLZzBugQ",
+        })
+    }
+
+    /// An ML-DSA key as specified in RFC 9964, which `jsonwebtoken` can
+    /// parse but not turn into a `DecodingKey`.
+    fn ml_dsa_key(key_id: &str) -> Value {
+        json!({
+            "kty": "AKP",
+            "alg": "ML-DSA-44",
+            "kid": key_id,
+            "pub": "unused",
+        })
+    }
+
+    fn jwks(keys: Vec<Value>) -> JwkSet {
+        serde_json::from_value(json!({ "keys": keys })).unwrap()
+    }
+
+    fn cached_key_ids(cache: &Cache) -> Vec<&str> {
+        let mut key_ids: Vec<_> = cache.keys.keys().map(String::as_str).collect();
+        key_ids.sort_unstable();
+        key_ids
+    }
+
+    #[test]
+    fn test_update_with_unusable_key() {
+        let jwks = jwks(vec![rsa_key("a"), ml_dsa_key("mldsa"), rsa_key("b")]);
+
+        let mut cache = Cache::default();
+        assert_err!(cache.update(&jwks));
+        assert_eq!(cached_key_ids(&cache), ["a"]);
+        assert_none!(cache.last_update);
+    }
+
+    #[test]
+    fn test_update_with_only_unusable_keys() {
+        let jwks = jwks(vec![ml_dsa_key("mldsa")]);
+
+        let mut cache = Cache::default();
+        assert_err!(cache.update(&jwks));
+        assert!(cache.keys.is_empty());
+        assert_none!(cache.last_update);
+    }
+
+    #[test]
+    fn test_update_with_empty_key_set() {
+        let jwks = jwks(vec![]);
+
+        let mut cache = Cache::default();
+        assert_ok!(cache.update(&jwks));
+        assert!(cache.keys.is_empty());
+        assert_some!(cache.last_update);
+    }
+}
