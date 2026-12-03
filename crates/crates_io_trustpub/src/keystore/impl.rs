@@ -37,22 +37,26 @@ impl Cache {
     /// Updates the key cache with a new JWK Set, replacing all existing keys.
     ///
     /// This method clears the current cache and populates it with decoding keys
-    /// from the provided JWK Set. Keys without a key ID are skipped with a warning.
+    /// from the provided JWK Set. Keys without a key ID and keys that cannot be
+    /// turned into a decoding key, for example because of an unsupported
+    /// algorithm, are skipped with a warning.
     /// The cache's last update timestamp is set to the current time.
-    fn update(&mut self, jwks: &JwkSet) -> anyhow::Result<()> {
+    fn update(&mut self, jwks: &JwkSet) {
         self.keys.clear();
         for key in &jwks.keys {
             if let Some(key_id) = &key.common.key_id {
-                let decoding_key = DecodingKey::from_jwk(key)?;
-                self.keys.insert(key_id.clone(), decoding_key);
+                match DecodingKey::from_jwk(key) {
+                    Ok(decoding_key) => {
+                        self.keys.insert(key_id.clone(), decoding_key);
+                    }
+                    Err(err) => warn!("Skipping unusable OIDC key {key_id}: {err}"),
+                }
             } else {
                 warn!("OIDC key without a key ID found, skipping.");
             }
         }
 
         self.last_update = Some(Instant::now());
-
-        Ok(())
     }
 }
 
@@ -95,7 +99,7 @@ impl OidcKeyStore for RealOidcKeyStore {
 
         // Load the keys from the OIDC provider.
         let jwks = load_jwks(&self.client, &self.issuer_uri).await?;
-        cache.update(&jwks)?;
+        cache.update(&jwks);
 
         Ok(cache.keys.get(key_id).cloned())
     }
@@ -104,7 +108,7 @@ impl OidcKeyStore for RealOidcKeyStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use claims::{assert_err, assert_none, assert_ok, assert_some};
+    use claims::assert_some;
     use serde_json::{Value, json};
 
     fn rsa_key(key_id: &str) -> Value {
@@ -144,9 +148,9 @@ mod tests {
         let jwks = jwks(vec![rsa_key("a"), ml_dsa_key("mldsa"), rsa_key("b")]);
 
         let mut cache = Cache::default();
-        assert_err!(cache.update(&jwks));
-        assert_eq!(cached_key_ids(&cache), ["a"]);
-        assert_none!(cache.last_update);
+        cache.update(&jwks);
+        assert_eq!(cached_key_ids(&cache), ["a", "b"]);
+        assert_some!(cache.last_update);
     }
 
     #[test]
@@ -154,9 +158,9 @@ mod tests {
         let jwks = jwks(vec![ml_dsa_key("mldsa")]);
 
         let mut cache = Cache::default();
-        assert_err!(cache.update(&jwks));
+        cache.update(&jwks);
         assert!(cache.keys.is_empty());
-        assert_none!(cache.last_update);
+        assert_some!(cache.last_update);
     }
 
     #[test]
@@ -164,7 +168,7 @@ mod tests {
         let jwks = jwks(vec![]);
 
         let mut cache = Cache::default();
-        assert_ok!(cache.update(&jwks));
+        cache.update(&jwks);
         assert!(cache.keys.is_empty());
         assert_some!(cache.last_update);
     }
