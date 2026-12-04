@@ -185,3 +185,16 @@ async fn test_duplicate_files() {
 
     assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
 }
+
+#[tokio::test]
+async fn test_duplicate_directories() {
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+        .add_dir("foo-0.0.1/src")
+        .add_dir_with_raw_path("foo-0.0.1/src/")
+        .add_file("foo-0.0.1/src/lib.rs", b"")
+        .build();
+
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+}
