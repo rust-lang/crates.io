@@ -10,5 +10,5 @@ publish = false
 workspace = true
 
 [dependencies]
-http = "=1.5.0"
+http = "=1.6.0"
 ipnetwork = "=0.21.1"
