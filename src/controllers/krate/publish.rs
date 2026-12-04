@@ -1100,7 +1100,6 @@ impl From<TarballError> for BoxedAppError {
             }
             TarballError::InvalidPath(path) => bad_request(format!("invalid path found: {path}")),
             error @ (TarballError::Decode(_)
-            | TarballError::SizeMismatch { .. }
             | TarballError::UnexpectedEntry { .. }
             | TarballError::TrailingData
             | TarballError::MetadataFileTooLarge { .. }) => bad_request(error.to_string()),

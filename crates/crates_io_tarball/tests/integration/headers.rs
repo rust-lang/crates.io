@@ -253,7 +253,7 @@ async fn test_size_mismatch() {
         .build();
 
     let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
-    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 1024: pax size 2048 does not match header size 41");
+    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 1024: decode policy rejected input: pax size 2048 does not match header size 41");
 }
 
 #[tokio::test]
@@ -270,7 +270,7 @@ async fn test_size_mismatch_with_larger_header_size() {
     let tarball = builder.build();
 
     let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
-    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 1024: pax size 41 does not match header size 1024");
+    assert_snapshot!(err, @"uploaded tarball is invalid: at byte 1024: decode policy rejected input: pax size 41 does not match header size 1024");
 }
 
 /// The reader skips the unread payload of the first file in more than one
