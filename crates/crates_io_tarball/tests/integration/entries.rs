@@ -235,11 +235,11 @@ async fn test_file_directory_conflicts() {
         results.push_str(&format!("{paths:?}: {}\n", describe_result(result)));
     }
     assert_snapshot!(results, @r#"
-    ["src/lib.rs", "src/lib.rs/bar"]: ok
-    ["src/lib.rs/bar", "src/lib.rs"]: ok
-    ["src/lib.rs", "src/lib.rs/"]: ok
-    ["src/lib.rs/", "src/lib.rs"]: ok
-    ["src/foo", "src/foo.rs", "src/foo/bar"]: ok
+    ["src/lib.rs", "src/lib.rs/bar"]: path is used as both file and directory: foo-0.0.1/src/lib.rs
+    ["src/lib.rs/bar", "src/lib.rs"]: path is used as both file and directory: foo-0.0.1/src/lib.rs
+    ["src/lib.rs", "src/lib.rs/"]: path is used as both file and directory: foo-0.0.1/src/lib.rs
+    ["src/lib.rs/", "src/lib.rs"]: path is used as both file and directory: foo-0.0.1/src/lib.rs
+    ["src/foo", "src/foo.rs", "src/foo/bar"]: path is used as both file and directory: foo-0.0.1/src/foo
     ["src/foo", "src/foo-bar", "src/foo.rs"]: ok
     ["src/", "src/lib.rs"]: ok
     "#);
