@@ -1,4 +1,4 @@
-use crate::utils::{MANIFEST, STRICT, describe_result};
+use crate::utils::{LEGACY, MANIFEST, STRICT, describe_result};
 use claims::{assert_err, assert_ok};
 use crates_io_tarball::{TarballBuilder, process_tarball};
 use insta::{assert_debug_snapshot, assert_snapshot};
@@ -138,4 +138,23 @@ async fn test_inherited_dependencies() {
     assert_snapshot!(process("target.'cfg(unix)'.dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
     assert_snapshot!(process("target.'cfg(unix)'.dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
     assert_snapshot!(process("target.'cfg(unix)'.build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+}
+
+#[tokio::test]
+async fn test_duplicate_manifest() {
+    let manifest = |description: &str| {
+        format!("[package]\nname = \"foo\"\nversion = \"0.0.1\"\ndescription = \"{description}\"\n")
+    };
+
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", manifest("first").as_bytes())
+        .add_file("foo-0.0.1/Cargo.toml", manifest("second").as_bytes())
+        .build();
+
+    let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_snapshot!(err, @"duplicate path found: foo-0.0.1/Cargo.toml");
+
+    let info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+    let description = info.manifest.package.unwrap().description.unwrap();
+    assert_snapshot!(description.as_local().unwrap(), @"second");
 }
