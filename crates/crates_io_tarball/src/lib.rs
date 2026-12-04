@@ -7,7 +7,8 @@ use crate::manifest::validate_manifest;
 pub use crate::vcs_info::CargoVcsInfo;
 use crates_io_cargo_toml::target_metadata::{self, TargetMetadata};
 pub use crates_io_cargo_toml::{Manifest, StringOrBool};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ops::Bound::{Excluded, Included, Unbounded};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use tar_codec::{
@@ -71,7 +72,9 @@ impl TarballCompatibility {
     /// Strict mode uses the `tar-codec` defaults and also rejects global pax
     /// headers and pax `size` records that differ from the header `size`
     /// field. Older Cargo versions use the header size, so such archives
-    /// would extract different files with old and new Cargo versions.
+    /// would extract different files with old and new Cargo versions. The
+    /// global header size limit also covers trailing global headers, which
+    /// `allow_global_pax_extensions()` skips.
     ///
     /// Legacy mode accepts quirks of older tar writers, like unterminated
     /// names, base-256 IDs, unknown pax vendor records, contiguous files and
@@ -82,6 +85,7 @@ impl TarballCompatibility {
             Self::Strict => {
                 let pax_policy = PaxDecodePolicy::default()
                     .allow_global_pax_extensions(false)
+                    .max_global_extensions_size(0)
                     .cap_size_to_ustar(true);
 
                 DecodePolicy::default().pax_policy(pax_policy)
@@ -127,6 +131,10 @@ pub enum TarballError {
     TrailingData,
     #[error("uploaded tarball contains more than {max} entries")]
     TooManyEntries { max: usize },
+    #[error("duplicate path found: {0}")]
+    DuplicatePath(PathBuf),
+    #[error("path is used as both file and directory: {0}")]
+    FileDirectoryConflict(PathBuf),
     #[error("metadata file `{path}` exceeds the maximum size of {max} bytes")]
     MetadataFileTooLarge { path: String, max: u64 },
     #[error("Cargo.toml manifest is missing")]
@@ -182,7 +190,8 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
     let pkg_root = Path::new(&pkg_name);
 
     let mut vcs_info = None;
-    let mut files = Vec::new();
+    let mut directories = BTreeSet::new();
+    let mut files = BTreeSet::new();
     let mut manifests = BTreeMap::new();
     let mut num_entries = 0;
 
@@ -220,7 +229,12 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         // types have special or implementation-dependent extraction behavior.
         let (size, payload) = match member {
             Member::File { size, payload, .. } => (size, payload),
-            Member::Directory { .. } => continue,
+            Member::Directory { .. } => {
+                if !directories.insert(in_pkg_path.to_path_buf()) {
+                    policy.enforce_rule(pkg_name, TarballError::DuplicatePath(entry_path))?;
+                }
+                continue;
+            }
             Member::SymbolicLink { .. } => {
                 return Err(TarballError::unexpected_entry(&entry_path, "Symlink"));
             }
@@ -237,7 +251,11 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
             }
         };
 
-        files.push(in_pkg_path.to_path_buf());
+        // Cargo keeps the last copy of a file, but other tar readers may keep
+        // the first one.
+        if !files.insert(in_pkg_path.to_path_buf()) {
+            policy.enforce_rule(pkg_name, TarballError::DuplicatePath(entry_path.clone()))?;
+        }
 
         // Let's go hunting for the VCS info and crate manifest. The only valid place for these is
         // in the package root in the tarball.
@@ -293,6 +311,11 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         return Err(TarballError::IncorrectlyCasedManifest(file.into()));
     }
 
+    if let Some(file) = find_file_directory_conflict(&directories, &files) {
+        let error = TarballError::FileDirectoryConflict(pkg_root.join(file));
+        policy.enforce_rule(pkg_name, error)?;
+    }
+
     let target_metadata =
         TargetMetadata::extract(&mut manifest, files).map_err(|error| match error {
             target_metadata::Error::Manifest(error) => TarballError::InvalidManifest(error),
@@ -303,6 +326,25 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         manifest,
         target_metadata,
         vcs_info,
+    })
+}
+
+/// Returns a file that another file or directory entry is nested under, like
+/// `src/lib.rs` in a tarball that also contains `src/lib.rs/foo`, or a file
+/// that also appears as a directory entry.
+///
+/// Such tarballs cannot be extracted to a filesystem.
+fn find_file_directory_conflict<'a>(
+    dirs: &BTreeSet<PathBuf>,
+    files: &'a BTreeSet<PathBuf>,
+) -> Option<&'a Path> {
+    // `Path` orders by components, so the paths nested under a file sort
+    // directly after it.
+    files.iter().map(PathBuf::as_path).find(|&file| {
+        let conflicts = |path: &PathBuf| path.starts_with(file);
+        let next_dir = dirs.range::<Path, _>((Included(file), Unbounded)).next();
+        let next_file = files.range::<Path, _>((Excluded(file), Unbounded)).next();
+        next_dir.is_some_and(conflicts) || next_file.is_some_and(conflicts)
     })
 }
 
