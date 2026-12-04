@@ -187,6 +187,7 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
     let pkg_root = Path::new(&pkg_name);
 
     let mut vcs_info = None;
+    let mut directories = BTreeSet::new();
     let mut files = BTreeSet::new();
     let mut manifests = BTreeMap::new();
     let mut num_entries = 0;
@@ -225,7 +226,12 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         // types have special or implementation-dependent extraction behavior.
         let (size, payload) = match member {
             Member::File { size, payload, .. } => (size, payload),
-            Member::Directory { .. } => continue,
+            Member::Directory { .. } => {
+                if !directories.insert(in_pkg_path.to_path_buf()) {
+                    policy.enforce_rule(pkg_name, TarballError::DuplicatePath(entry_path))?;
+                }
+                continue;
+            }
             Member::SymbolicLink { .. } => {
                 return Err(TarballError::unexpected_entry(&entry_path, "Symlink"));
             }

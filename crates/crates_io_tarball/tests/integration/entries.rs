@@ -195,6 +195,8 @@ async fn test_duplicate_directories() {
         .add_file("foo-0.0.1/src/lib.rs", b"")
         .build();
 
-    assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_snapshot!(err, @"duplicate path found: foo-0.0.1/src/");
+
     assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
 }
