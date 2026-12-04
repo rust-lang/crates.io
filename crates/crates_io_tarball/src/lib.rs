@@ -7,7 +7,7 @@ use crate::manifest::validate_manifest;
 pub use crate::vcs_info::CargoVcsInfo;
 use crates_io_cargo_toml::target_metadata::{self, TargetMetadata};
 pub use crates_io_cargo_toml::{Manifest, StringOrBool};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use tar_codec::{
@@ -130,6 +130,8 @@ pub enum TarballError {
     TrailingData,
     #[error("uploaded tarball contains more than {max} entries")]
     TooManyEntries { max: usize },
+    #[error("duplicate path found: {0}")]
+    DuplicatePath(PathBuf),
     #[error("metadata file `{path}` exceeds the maximum size of {max} bytes")]
     MetadataFileTooLarge { path: String, max: u64 },
     #[error("Cargo.toml manifest is missing")]
@@ -185,7 +187,7 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
     let pkg_root = Path::new(&pkg_name);
 
     let mut vcs_info = None;
-    let mut files = Vec::new();
+    let mut files = BTreeSet::new();
     let mut manifests = BTreeMap::new();
     let mut num_entries = 0;
 
@@ -240,7 +242,11 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
             }
         };
 
-        files.push(in_pkg_path.to_path_buf());
+        // Cargo keeps the last copy of a file, but other tar readers may keep
+        // the first one.
+        if !files.insert(in_pkg_path.to_path_buf()) {
+            policy.enforce_rule(pkg_name, TarballError::DuplicatePath(entry_path.clone()))?;
+        }
 
         // Let's go hunting for the VCS info and crate manifest. The only valid place for these is
         // in the package root in the tarball.

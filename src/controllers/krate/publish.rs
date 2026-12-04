@@ -1102,6 +1102,7 @@ impl From<TarballError> for BoxedAppError {
             error @ (TarballError::Decode(_)
             | TarballError::UnexpectedEntry { .. }
             | TarballError::TrailingData
+            | TarballError::DuplicatePath(_)
             | TarballError::MetadataFileTooLarge { .. }) => bad_request(error.to_string()),
             TarballError::MissingManifest => {
                 bad_request("uploaded tarball is missing a `Cargo.toml` manifest file")
