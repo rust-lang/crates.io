@@ -200,3 +200,50 @@ async fn test_duplicate_directories() {
 
     assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
 }
+
+/// Builds a tarball with a manifest and the given entries. Paths ending in
+/// `/` become directory entries.
+fn tarball_with_paths(paths: &[&str]) -> Vec<u8> {
+    let builder = TarballBuilder::new().add_file("foo-0.0.1/Cargo.toml", MANIFEST);
+    let builder = paths.iter().fold(builder, |builder, path| {
+        let path = format!("foo-0.0.1/{path}");
+        if path.ends_with('/') {
+            builder.add_dir_with_raw_path(&path)
+        } else {
+            builder.add_file(&path, b"")
+        }
+    });
+    builder.build()
+}
+
+#[tokio::test]
+async fn test_file_directory_conflicts() {
+    let cases: &[&[&str]] = &[
+        &["src/lib.rs", "src/lib.rs/bar"],
+        &["src/lib.rs/bar", "src/lib.rs"],
+        &["src/lib.rs", "src/lib.rs/"],
+        &["src/lib.rs/", "src/lib.rs"],
+        &["src/foo", "src/foo.rs", "src/foo/bar"],
+        &["src/foo", "src/foo-bar", "src/foo.rs"],
+        &["src/", "src/lib.rs"],
+    ];
+
+    let mut results = String::new();
+    for paths in cases {
+        let tarball = tarball_with_paths(paths);
+        let result = process_tarball("foo-0.0.1", &*tarball, STRICT).await;
+        results.push_str(&format!("{paths:?}: {}\n", describe_result(result)));
+    }
+    assert_snapshot!(results, @r#"
+    ["src/lib.rs", "src/lib.rs/bar"]: ok
+    ["src/lib.rs/bar", "src/lib.rs"]: ok
+    ["src/lib.rs", "src/lib.rs/"]: ok
+    ["src/lib.rs/", "src/lib.rs"]: ok
+    ["src/foo", "src/foo.rs", "src/foo/bar"]: ok
+    ["src/foo", "src/foo-bar", "src/foo.rs"]: ok
+    ["src/", "src/lib.rs"]: ok
+    "#);
+
+    let tarball = tarball_with_paths(&["src/lib.rs", "src/lib.rs/bar"]);
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+}
