@@ -44,7 +44,7 @@ async fn test_unexpected_entry_types() {
     }
     assert_snapshot!(results, @"
     'Z': uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 90
-    '7': ok
+    '7': uploaded tarball is invalid: at byte 1024: decode policy rejected input: contiguous files (typeflag '7') are not allowed
     'S': uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 83
     '1': unexpected tar entry type Link found: foo-0.0.1/bar
     '2': unexpected tar entry type Symlink found: foo-0.0.1/bar

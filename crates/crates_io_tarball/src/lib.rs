@@ -77,9 +77,9 @@ impl TarballCompatibility {
     ///
     /// Strict mode uses the `tar-codec` defaults and also rejects global pax
     /// headers. Legacy mode accepts quirks of older tar writers, like
-    /// unterminated names, base-256 IDs, unknown pax vendor records and data
-    /// after the end-of-archive marker. Neither mode accepts repeated pax
-    /// keywords, which readers resolve differently.
+    /// unterminated names, base-256 IDs, unknown pax vendor records, contiguous
+    /// files and data after the end-of-archive marker. Neither mode accepts
+    /// repeated pax keywords, which readers resolve differently.
     pub fn decode_policy(self) -> DecodePolicy {
         match self {
             Self::Strict => {
@@ -92,6 +92,7 @@ impl TarballCompatibility {
                     .allow_base256_uid_and_gid(true);
 
                 DecodePolicy::default()
+                    .allow_contiguous_files(true)
                     .trailing_data_policy(TrailingDataPolicy::Ignore)
                     .allow_header_uname_and_gname_without_terminator(true)
                     .allow_gnu_extensions_without_terminator(true)
