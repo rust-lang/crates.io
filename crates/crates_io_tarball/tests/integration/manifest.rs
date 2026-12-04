@@ -79,7 +79,7 @@ async fn test_lowercase_manifest() {
     assert_debug_snapshot!(tarball_info);
 
     let result = process_tarball("foo-0.0.1", &*tarball, STRICT).await;
-    assert_snapshot!(describe_result(result), @"ok");
+    assert_snapshot!(describe_result(result), @r#"Cargo.toml manifest is incorrectly cased: "cargo.toml""#);
 }
 
 #[tokio::test]
