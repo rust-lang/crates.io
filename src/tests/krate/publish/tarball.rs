@@ -24,6 +24,34 @@ async fn new_krate_wrong_files() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn new_krate_duplicate_files() {
+    let (app, _, user) = TestApp::full().with_user().await;
+
+    let builder = PublishBuilder::new("foo", "1.0.0")
+        .add_file("foo-1.0.0/src/lib.rs", "")
+        .add_file("foo-1.0.0/src/lib.rs", "");
+
+    let response = user.publish_crate(builder).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"duplicate path found: foo-1.0.0/src/lib.rs"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_file_directory_conflict() {
+    let (app, _, user) = TestApp::full().with_user().await;
+
+    let builder = PublishBuilder::new("foo", "1.0.0")
+        .add_file("foo-1.0.0/src/lib.rs", "")
+        .add_file("foo-1.0.0/src/lib.rs/bar", "");
+
+    let response = user.publish_crate(builder).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"path is used as both file and directory: foo-1.0.0/src/lib.rs"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tarball_entry_limit_applies_to_new_versions() {
     let (_app, _, _, token) = TestApp::full()
         .with_config(|config| config.publish_limits.tarball_entries = 2)
