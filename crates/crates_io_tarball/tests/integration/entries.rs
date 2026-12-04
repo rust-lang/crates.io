@@ -55,6 +55,12 @@ async fn test_unexpected_entry_types() {
 }
 
 #[tokio::test]
+async fn test_contiguous_file_in_legacy_mode() {
+    let tarball = tarball_with_entry_type(tar::EntryType::contiguous());
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+}
+
+#[tokio::test]
 async fn test_directory_with_payload() {
     // The directory payload holds the header of a binary target, which
     // readers that honor the directory size skip over.
