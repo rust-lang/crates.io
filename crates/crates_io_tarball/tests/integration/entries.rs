@@ -171,3 +171,15 @@ async fn test_metadata_size_limit() {
     };
     assert_ok!(process_tarball("foo-0.0.1", &*tarball, policy).await);
 }
+
+#[tokio::test]
+async fn test_duplicate_files() {
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+        .add_file("foo-0.0.1/src/lib.rs", b"")
+        .add_file("foo-0.0.1/src/lib.rs", b"")
+        .build();
+
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+}
