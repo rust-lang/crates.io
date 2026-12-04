@@ -44,7 +44,7 @@ async fn test_unexpected_entry_types() {
     }
     assert_snapshot!(results, @"
     'Z': uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 90
-    '7': ok
+    '7': uploaded tarball is invalid: at byte 1024: decode policy rejected input: contiguous files (typeflag '7') are not allowed
     'S': uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 83
     '1': unexpected tar entry type Link found: foo-0.0.1/bar
     '2': unexpected tar entry type Symlink found: foo-0.0.1/bar
@@ -52,6 +52,12 @@ async fn test_unexpected_entry_types() {
     '4': unexpected tar entry type Block found: foo-0.0.1/bar
     '6': unexpected tar entry type Fifo found: foo-0.0.1/bar
     ");
+}
+
+#[tokio::test]
+async fn test_contiguous_file_in_legacy_mode() {
+    let tarball = tarball_with_entry_type(tar::EntryType::contiguous());
+    assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
 }
 
 #[tokio::test]

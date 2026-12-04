@@ -1,12 +1,7 @@
 #![doc = include_str!("../README.md")]
 
-#[cfg(test)]
-#[macro_use]
-extern crate claims;
-
 #[cfg(any(feature = "builder", test))]
 pub use crate::builder::TarballBuilder;
-use crate::last_block_reader::{LastBlock, LastBlockReader};
 use crate::limit_reader::LimitErrorReader;
 use crate::manifest::validate_manifest;
 pub use crate::vcs_info::CargoVcsInfo;
@@ -19,14 +14,12 @@ use tar_codec::{
     Archive, DecodeError, DecodePolicy, Member, MemberPayload, PaxDecodePolicy,
     PaxVendorExtensionPolicy, SpecialKind, TarArchive, TrailingDataPolicy,
 };
-use tar_framing::header::{IDENTITY_RANGE, SIZE_RANGE, USTAR_IDENTITY};
 use tar_framing::{FrameError, FrameErrorInner};
 use tokio::io::{AsyncReadExt, BufReader};
 use tracing::{instrument, warn};
 
 #[cfg(any(feature = "builder", test))]
 mod builder;
-mod last_block_reader;
 mod limit_reader;
 mod manifest;
 mod vcs_info;
@@ -76,14 +69,21 @@ impl TarballCompatibility {
     /// Returns the `tar-codec` decoding rules for this mode.
     ///
     /// Strict mode uses the `tar-codec` defaults and also rejects global pax
-    /// headers. Legacy mode accepts quirks of older tar writers, like
-    /// unterminated names, base-256 IDs, unknown pax vendor records and data
-    /// after the end-of-archive marker. Neither mode accepts repeated pax
+    /// headers and pax `size` records that differ from the header `size`
+    /// field. Older Cargo versions use the header size, so such archives
+    /// would extract different files with old and new Cargo versions.
+    ///
+    /// Legacy mode accepts quirks of older tar writers, like unterminated
+    /// names, base-256 IDs, unknown pax vendor records, contiguous files and
+    /// data after the end-of-archive marker. Neither mode accepts repeated pax
     /// keywords, which readers resolve differently.
     pub fn decode_policy(self) -> DecodePolicy {
         match self {
             Self::Strict => {
-                let pax_policy = PaxDecodePolicy::default().allow_global_pax_extensions(false);
+                let pax_policy = PaxDecodePolicy::default()
+                    .allow_global_pax_extensions(false)
+                    .cap_size_to_ustar(true);
+
                 DecodePolicy::default().pax_policy(pax_policy)
             }
             Self::Legacy => {
@@ -92,6 +92,7 @@ impl TarballCompatibility {
                     .allow_base256_uid_and_gid(true);
 
                 DecodePolicy::default()
+                    .allow_contiguous_files(true)
                     .trailing_data_policy(TrailingDataPolicy::Ignore)
                     .allow_header_uname_and_gname_without_terminator(true)
                     .allow_gnu_extensions_without_terminator(true)
@@ -117,14 +118,6 @@ pub enum TarballError {
     InvalidPath(String),
     #[error("uploaded tarball is invalid: {0}")]
     Decode(DecodeError),
-    #[error(
-        "uploaded tarball is invalid: at byte {position}: pax size {pax_size} does not match header size {header_size}"
-    )]
-    SizeMismatch {
-        position: u64,
-        pax_size: u64,
-        header_size: u64,
-    },
     #[error("unexpected tar entry type {entry_type} found: {path}")]
     UnexpectedEntry {
         path: String,
@@ -183,8 +176,8 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
     // which point we say the decompressed source is "too large".
     let mut decoder = LimitErrorReader::new(decoder, policy.unpack_size);
 
-    let (reader, last_block) = LastBlockReader::new(&mut decoder);
-    let mut archive = TarArchive::new(reader).with_policy(policy.compatibility.decode_policy());
+    let mut archive =
+        TarArchive::new(&mut decoder).with_policy(policy.compatibility.decode_policy());
 
     let pkg_root = Path::new(&pkg_name);
 
@@ -221,12 +214,6 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         };
         if !is_canonical {
             return Err(TarballError::InvalidPath(entry_path.display().to_string()));
-        }
-
-        if policy.compatibility == TarballCompatibility::Strict
-            && let Member::File { size, .. } = &member
-        {
-            check_header_size(&last_block, member.metadata().position, *size)?;
         }
 
         // Crate packages only need regular files and directories. Other entry
@@ -332,39 +319,6 @@ fn is_canonical_dir_path(path: &str) -> bool {
 /// Files must name something below the package root.
 fn is_canonical_file_path(path: &str) -> bool {
     path.contains('/') && has_canonical_names(path)
-}
-
-/// Rejects a file whose pax `size` record differs from its header `size`
-/// field.
-///
-/// See the [`last_block_reader`] module for why this check is needed and how
-/// it finds the header.
-fn check_header_size(last_block: &LastBlock, position: u64, size: u64) -> Result<(), TarballError> {
-    let Some(header) = last_block.get(position) else {
-        let message = format!("tar header at byte {position} is not the last block read");
-        return Err(std::io::Error::other(message).into());
-    };
-
-    // GNU headers cannot be combined with pax records.
-    if header[IDENTITY_RANGE] != *USTAR_IDENTITY {
-        return Ok(());
-    }
-
-    let digits = std::str::from_utf8(&header[SIZE_RANGE]).unwrap_or_default();
-    let Ok(header_size) = u64::from_str_radix(digits.trim_end_matches(['\0', ' ']), 8) else {
-        let message = format!("tar header at byte {position} has an invalid size field");
-        return Err(std::io::Error::other(message).into());
-    };
-
-    if header_size != size {
-        return Err(TarballError::SizeMismatch {
-            position,
-            pax_size: size,
-            header_size,
-        });
-    }
-
-    Ok(())
 }
 
 /// Reads a metadata file payload into memory after checking its declared size.
