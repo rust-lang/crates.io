@@ -34,7 +34,12 @@ pub fn remove_blocked_urls(url: Option<String>) -> Option<String> {
     }
 }
 
+/// Returns `true` if `domain` matches a blocked host or any of its subdomains.
+///
+/// Trailing dots (DNS root labels) are stripped before matching.
 fn domain_is_blocked(domain: &str) -> bool {
+    let domain = domain.trim_end_matches('.');
+
     DOMAIN_BLOCKLIST
         .iter()
         .any(|blocked| &domain == blocked || domain_is_subdomain(domain, blocked))
@@ -97,5 +102,77 @@ mod tests {
         let input = Some(String::from("http://foorust-ci.org/"));
         let result = remove_blocked_urls(input);
         assert_some_eq!(result, "http://foorust-ci.org/");
+    }
+
+    #[test]
+    fn domain_blocked_url_trailing_dot() {
+        assert_eq!(
+            remove_blocked_urls(Some(String::from(
+                "http://rust-ci.org./crate/crate-0.1/doc/crate-0.1",
+            ))),
+            None
+        );
+        assert_eq!(
+            remove_blocked_urls(Some(String::from("https://rust-ci.org.:8080/path?q=1"))),
+            None
+        );
+        assert_eq!(
+            remove_blocked_urls(Some(String::from("http://RUST-CI.ORG./crate/crate-0.1"))),
+            None
+        );
+    }
+
+    #[test]
+    fn domain_blocked_subdomain_trailing_dot() {
+        assert_eq!(
+            remove_blocked_urls(Some(String::from(
+                "http://www.rust-ci.org./crate/crate-0.1/doc/crate-0.1",
+            ))),
+            None
+        );
+        assert_eq!(
+            remove_blocked_urls(Some(String::from("http://a.b.rust-ci.org./"))),
+            None
+        );
+    }
+
+    #[test]
+    fn domain_blocked_multiple_trailing_dots() {
+        assert!(domain_is_blocked("rust-ci.org.."));
+        assert!(domain_is_blocked("www.rust-ci.org..."));
+        assert_eq!(
+            remove_blocked_urls(Some(String::from("http://rust-ci.org../foo"))),
+            None
+        );
+        assert_eq!(
+            remove_blocked_urls(Some(String::from("http://www.rust-ci.org.../foo"))),
+            None
+        );
+    }
+
+    #[test]
+    fn domain_blocked_bare_dot_host() {
+        assert!(!domain_is_blocked("."));
+        assert!(!domain_is_blocked("..."));
+        assert_some_eq!(
+            remove_blocked_urls(Some(String::from("http://./"))),
+            "http://./"
+        );
+    }
+
+    #[test]
+    fn domain_blocked_non_subdomain_trailing_dot() {
+        assert_some_eq!(
+            remove_blocked_urls(Some(String::from("http://foorust-ci.org./"))),
+            "http://foorust-ci.org./"
+        );
+        assert_some_eq!(
+            remove_blocked_urls(Some(String::from("http://rust-ci.organists.com./"))),
+            "http://rust-ci.organists.com./"
+        );
+        assert_some_eq!(
+            remove_blocked_urls(Some(String::from("https://crates.io./"))),
+            "https://crates.io./"
+        );
     }
 }
