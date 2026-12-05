@@ -41,7 +41,7 @@
     "@msw/playwright": "0.7.0",
     "@percy/cli": "1.33.1",
     "@percy/playwright": "1.1.2",
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@sinonjs/fake-timers": "15.5.0",
     "@sveltejs/load-config": "0.2.3",
     "@types/node": "26.6.11",
