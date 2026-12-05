@@ -17,7 +17,7 @@
   import Panel from './Panel.svelte';
 
   interface Props {
-    store: Pick<VersionStore, 'isComplete' | 'error' | 'loadMore'> & { versions: VersionRowData[] };
+    store: Pick<VersionStore, 'isComplete' | 'error' | 'loadMore' | 'loadAll'> & { versions: VersionRowData[] };
     crateName: string;
     currentNum: string;
     defaultNum?: string;
@@ -59,6 +59,8 @@
       {defaultNum}
       {versionHref}
       onLoadMore={() => store.loadMore()}
+      onLoadAll={() => store.loadAll()}
+      focusSearch={!isNarrow.current}
       onSelect={() => (open = false)}
     />
   </div>

@@ -28,6 +28,7 @@
   ];
 
   const onLoadMore = action('onLoadMore');
+  const onLoadAll = action('onLoadAll');
 </script>
 
 <!-- This is using a single Story with multiple examples to reduce the amount of snapshots generated for visual regression testing -->
@@ -35,7 +36,15 @@
   <div class="examples">
     {#each STATES as state, i (i)}
       <div class="frame">
-        <Panel versions={VERSIONS} {...state} currentNum="1.2.3" defaultNum="1.3.0" {versionHref} {onLoadMore} />
+        <Panel
+          versions={VERSIONS}
+          {...state}
+          currentNum="1.2.3"
+          defaultNum="1.3.0"
+          {versionHref}
+          {onLoadMore}
+          {onLoadAll}
+        />
       </div>
     {/each}
   </div>
@@ -52,7 +61,7 @@
     display: flex;
     flex-direction: column;
     width: 360px;
-    height: 240px;
+    height: 288px;
     background: var(--surface);
   }
 </style>

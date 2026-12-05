@@ -3,6 +3,7 @@
   import type { VersionRowData } from './Row.svelte';
 
   import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+  import { filterVersions } from './filter-versions';
   import Row from './Row.svelte';
 
   interface Props {
@@ -14,11 +15,26 @@
     versionHref: (num: string) => ResolvedPathname;
     /** Called when the end of the list scrolls into view, or when the user retries after an error. */
     onLoadMore: () => void;
+    /** Called when the user searches, or retries after an error while searching. */
+    onLoadAll: () => void;
+    /** Focuses the search field when the panel is shown. */
+    focusSearch?: boolean;
     /** Called when a version link is clicked. */
     onSelect?: () => void;
   }
 
-  let { versions, isComplete, error, currentNum, defaultNum, versionHref, onLoadMore, onSelect }: Props = $props();
+  let {
+    versions,
+    isComplete,
+    error,
+    currentNum,
+    defaultNum,
+    versionHref,
+    onLoadMore,
+    onLoadAll,
+    focusSearch = false,
+    onSelect,
+  }: Props = $props();
 
   function loadWhenVisible(loadingRow: HTMLElement) {
     let options = { root: loadingRow.parentElement, rootMargin: '100px' };
@@ -31,12 +47,39 @@
   }
 
   let showYanked = $state(false);
-  let visibleVersions = $derived(
+  let filteredVersions = $derived(
     showYanked ? versions : versions.filter(version => !version.yanked || version.num === currentNum),
   );
+
+  let query = $state('');
+  let isSearching = $derived(query.trim() !== '');
+  let visibleVersions = $derived(filterVersions(filteredVersions, query));
+
+  // A popover renders its content before it is shown, and hidden elements can't be focused yet.
+  function focusOnShow(input: HTMLInputElement) {
+    if (!focusSearch) return;
+
+    let frame = requestAnimationFrame(() => input.focus());
+    return () => cancelAnimationFrame(frame);
+  }
+
+  function search() {
+    if (isSearching) onLoadAll();
+  }
 </script>
 
 <div class="panel">
+  <input
+    type="search"
+    class="search"
+    placeholder="Search versions, e.g. 1.3, ^0.2 or rc"
+    aria-label="Search versions"
+    autocomplete="off"
+    bind:value={query}
+    oninput={search}
+    {@attach focusOnShow}
+  />
+
   <div class="scroll">
     <!-- Preloading on hover would load every version page that scrolls past the pointer. -->
     <ul class="list" data-sveltekit-preload-data="tap">
@@ -56,8 +99,16 @@
     {#if error}
       <div class="status" data-test-error>
         Failed to load versions.
-        <button type="button" class="button-reset retry" onclick={onLoadMore}>Try again</button>
+        <button type="button" class="button-reset retry" onclick={isSearching ? onLoadAll : onLoadMore}>
+          Try again
+        </button>
       </div>
+    {:else if isSearching}
+      {#if !isComplete}
+        <div class="status" data-test-search-status><LoadingSpinner label={null} /> Searching…</div>
+      {:else if visibleVersions.length === 0}
+        <div class="status" data-test-search-status>No matching versions</div>
+      {/if}
     {:else if !isComplete}
       <!-- Create a new loading row for each page. If all new versions are hidden, the row stays in view, and only a new observer loads the next page. -->
       {#key versions.length}
@@ -83,6 +134,12 @@
     flex-direction: column;
     flex: 1;
     min-height: 0;
+  }
+
+  .search {
+    margin: var(--space-2xs);
+    padding: var(--space-3xs) var(--space-2xs);
+    font-size: 14px;
   }
 
   .scroll {

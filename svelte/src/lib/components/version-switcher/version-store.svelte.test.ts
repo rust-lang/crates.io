@@ -94,4 +94,38 @@ describe('VersionStore', () => {
     expect(store.isComplete).toBe(true);
     expect(store.versions).toHaveLength(60);
   });
+
+  test('loads all remaining pages with 100 versions each', async ({ worker }) => {
+    worker.use(...handlers);
+    await createCrate(260);
+
+    let perPage: (string | null)[] = [];
+    worker.events.on('request:start', ({ request }) => perPage.push(new URL(request.url).searchParams.get('per_page')));
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+    await store.loadAll();
+    expect(perPage).toEqual(['25', '100', '100', '100']);
+    expect(store.versions.map(v => v.num)).toEqual(expectedNums(259, 0));
+    expect(store.isComplete).toBe(true);
+
+    worker.events.removeAllListeners();
+  });
+
+  test('stops loading all pages after a failed request', async ({ worker }) => {
+    worker.use(...handlers);
+    await createCrate(260);
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+
+    worker.use(http.get('/api/v1/crates/:name/versions', () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await store.loadAll();
+    expect(store.error).toBe(true);
+    expect(store.versions).toHaveLength(25);
+
+    await store.loadAll();
+    expect(store.error).toBe(false);
+    expect(store.versions).toHaveLength(260);
+  });
 });
