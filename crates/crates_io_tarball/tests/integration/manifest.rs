@@ -1,4 +1,4 @@
-use crate::utils::{MANIFEST, STRICT, describe_result};
+use crate::utils::{LEGACY, MANIFEST, STRICT, describe_result};
 use claims::{assert_err, assert_ok};
 use crates_io_tarball::{TarballBuilder, process_tarball};
 use insta::{assert_debug_snapshot, assert_snapshot};
@@ -75,8 +75,11 @@ async fn test_lowercase_manifest() {
         .add_file("foo-0.0.1/cargo.toml", manifest)
         .build();
 
-    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
     assert_debug_snapshot!(tarball_info);
+
+    let result = process_tarball("foo-0.0.1", &*tarball, STRICT).await;
+    assert_snapshot!(describe_result(result), @r#"Cargo.toml manifest is incorrectly cased: "cargo.toml""#);
 }
 
 #[tokio::test]
@@ -98,25 +101,45 @@ async fn test_incorrect_manifest_casing() {
 
 #[tokio::test]
 async fn test_multiple_manifests() {
-    let process = async |files: Vec<_>| {
+    let process = async |files: &[&str], policy| {
         let tarball = files
             .iter()
             .fold(TarballBuilder::new(), |builder, file| {
-                builder.add_file(&format!("foo-0.0.1/{file}"), MANIFEST)
+                let manifest = format!(
+                    "[package]\nname = \"foo\"\nversion = \"0.0.1\"\ndescription = \"{file}\"\n"
+                );
+                builder.add_file(&format!("foo-0.0.1/{file}"), manifest.as_bytes())
             })
             .build();
 
-        process_tarball("foo-0.0.1", &*tarball, STRICT).await
+        match process_tarball("foo-0.0.1", &*tarball, policy).await {
+            Ok(info) => {
+                let description = info.manifest.package.unwrap().description.unwrap();
+                format!("ok: {}", description.as_local().unwrap())
+            }
+            Err(error) => error.to_string(),
+        }
     };
 
-    let err = assert_err!(process(vec!["cargo.toml", "Cargo.toml"]).await);
-    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    let files = ["cargo.toml", "Cargo.toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @"ok: Cargo.toml");
 
-    let err = assert_err!(process(vec!["Cargo.toml", "Cargo.Toml"]).await);
-    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
+    let files = ["Cargo.toml", "Cargo.Toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @"ok: Cargo.toml");
 
-    let err = assert_err!(process(vec!["Cargo.toml", "cargo.toml", "CARGO.TOML"]).await);
-    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    let files = ["Cargo.toml", "cargo.toml", "CARGO.TOML"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @"ok: Cargo.toml");
+
+    let files = ["cargo.toml", "Cargo.Toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/cargo.toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"Cargo.toml manifest is incorrectly cased: "Cargo.Toml""#);
+
+    let files = ["CARGO.TOML", "Cargo.Toml"];
+    assert_snapshot!(process(&files, STRICT).await, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.Toml"]"#);
+    assert_snapshot!(process(&files, LEGACY).await, @r#"Cargo.toml manifest is incorrectly cased: "CARGO.TOML""#);
 }
 
 #[tokio::test]
@@ -138,4 +161,23 @@ async fn test_inherited_dependencies() {
     assert_snapshot!(process("target.'cfg(unix)'.dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
     assert_snapshot!(process("target.'cfg(unix)'.dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
     assert_snapshot!(process("target.'cfg(unix)'.build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+}
+
+#[tokio::test]
+async fn test_duplicate_manifest() {
+    let manifest = |description: &str| {
+        format!("[package]\nname = \"foo\"\nversion = \"0.0.1\"\ndescription = \"{description}\"\n")
+    };
+
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", manifest("first").as_bytes())
+        .add_file("foo-0.0.1/Cargo.toml", manifest("second").as_bytes())
+        .build();
+
+    let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_snapshot!(err, @"duplicate path found: foo-0.0.1/Cargo.toml");
+
+    let info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+    let description = info.manifest.package.unwrap().description.unwrap();
+    assert_snapshot!(description.as_local().unwrap(), @"second");
 }
