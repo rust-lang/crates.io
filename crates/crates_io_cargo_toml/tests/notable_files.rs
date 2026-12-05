@@ -1,14 +1,14 @@
 use crates_io_cargo_toml::{
     Manifest,
-    target_metadata::{Error, SourceFile, TargetMetadata, TargetMetadataAnalysis},
+    notable_files::{Error, NotableFiles, NotableFilesAnalysis, SourceFile},
 };
 use serde_json::{Value, json};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
 
-fn extract(manifest: &str, files: &[&str]) -> Result<TargetMetadata, Error> {
+fn extract(manifest: &str, files: &[&str]) -> Result<NotableFiles, Error> {
     let mut manifest = Manifest::from_str(manifest).unwrap();
-    TargetMetadata::extract(&mut manifest, files.iter().copied())
+    NotableFiles::extract(&mut manifest, files.iter().copied())
 }
 
 fn extract_error(manifest: &str) -> String {
@@ -24,14 +24,14 @@ fn from_json<T: serde::de::DeserializeOwned>(value: Value) -> T {
 }
 
 #[test]
-fn serializes_compact_target_metadata() {
+fn serializes_compact_notable_files() {
     let expected = json!({ "build": { "path": "build.rs" } });
-    let metadata: TargetMetadata = from_json(expected.clone());
+    let metadata: NotableFiles = from_json(expected.clone());
 
     assert!(metadata.build.as_ref().unwrap().exists);
     assert_eq!(to_json(metadata), expected);
-    let empty: TargetMetadata = from_json(json!({}));
-    assert_eq!(empty, TargetMetadata::default());
+    let empty: NotableFiles = from_json(json!({}));
+    assert_eq!(empty, NotableFiles::default());
 
     let missing = json!({
         "path": "custom/build.rs",
@@ -42,19 +42,19 @@ fn serializes_compact_target_metadata() {
 }
 
 #[test]
-fn serializes_target_metadata_analysis() {
+fn serializes_notable_files_analysis() {
     let error_json = json!({ "status": "error" });
-    let error: TargetMetadataAnalysis = from_json(error_json.clone());
+    let error: NotableFilesAnalysis = from_json(error_json.clone());
     assert_eq!(to_json(error), error_json);
 
     let build_only_json = json!({ "build": { "path": "build.rs" } });
-    let build_only: TargetMetadataAnalysis = from_json(build_only_json.clone());
+    let build_only: NotableFilesAnalysis = from_json(build_only_json.clone());
     assert_eq!(to_json(build_only), build_only_json);
 
-    let empty_success = TargetMetadataAnalysis::Success(TargetMetadata::default());
+    let empty_success = NotableFilesAnalysis::Success(NotableFiles::default());
     assert_eq!(to_json(&empty_success), json!({}));
     for json in [json!({ "status": "unknown" }), json!({ "unknown": true })] {
-        assert_eq!(from_json::<TargetMetadataAnalysis>(json), empty_success);
+        assert_eq!(from_json::<NotableFilesAnalysis>(json), empty_success);
     }
 }
 
@@ -376,4 +376,122 @@ fn rejects_unresolved_targets() {
     let error = extract_error(manifest);
 
     insta::assert_snapshot!(error, @"binary `tool` target is missing its `path` field");
+}
+
+fn extract_readme(readme: &str, files: &[&str]) -> Value {
+    let manifest = format!(
+        r#"
+        [package]
+        name = "target-demo"
+        version = "1.0.0"
+        {readme}
+        "#
+    );
+
+    let metadata = extract(&manifest, files).unwrap();
+    to_json(metadata.readme)
+}
+
+#[test]
+fn extracts_declared_readme() {
+    let files = ["Cargo.toml", "docs/README.md"];
+    let readme = extract_readme(r#"readme = "./docs/README.md""#, &files);
+    assert_eq!(readme, json!({ "path": "docs/README.md" }));
+
+    let readme = extract_readme(r#"readme = "docs/missing.md""#, &files);
+    let expected = json!({ "path": "docs/missing.md", "exists": false });
+    assert_eq!(readme, expected);
+}
+
+#[test]
+fn preserves_readme_outside_the_package() {
+    let files = ["Cargo.toml", "README.md"];
+
+    let readme = extract_readme(r#"readme = "../README.md""#, &files);
+    let expected = json!({ "path": "../README.md", "exists": false });
+    assert_eq!(readme, expected);
+
+    let readme = extract_readme(r#"readme = "/README.md""#, &files);
+    let expected = json!({ "path": "/README.md", "exists": false });
+    assert_eq!(readme, expected);
+
+    let readme = extract_readme(r#"readme = ".""#, &files);
+    let expected = json!({ "path": ".", "exists": false });
+    assert_eq!(readme, expected);
+}
+
+#[test]
+fn uses_readme_md_for_enabled_readme() {
+    let readme = extract_readme("readme = true", &["Cargo.toml", "README.md", "README"]);
+    assert_eq!(readme, json!({ "path": "README.md" }));
+
+    let readme = extract_readme("readme = true", &["Cargo.toml", "README"]);
+    assert_eq!(readme, json!({ "path": "README.md", "exists": false }));
+}
+
+#[test]
+fn respects_disabled_readme() {
+    let readme = extract_readme("readme = false", &["Cargo.toml", "README.md"]);
+    assert_eq!(readme, Value::Null);
+}
+
+#[test]
+fn detects_default_readme() {
+    let files = ["Cargo.toml", "README", "README.txt", "README.md"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "README.md" }));
+
+    let files = ["Cargo.toml", "README", "README.txt"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "README.txt" }));
+
+    let files = ["Cargo.toml", "README"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "README" }));
+
+    let files = ["Cargo.toml", "readme.txt", "Readme.md"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "Readme.md" }));
+
+    let files = ["Cargo.toml", "docs/README.md"];
+    assert_eq!(extract_readme("", &files), Value::Null);
+}
+
+#[test]
+fn matches_readme_case_insensitively() {
+    let files = ["Cargo.toml", "docs/readme.md"];
+    let readme = extract_readme(r#"readme = "docs/README.md""#, &files);
+    assert_eq!(readme, json!({ "path": "docs/readme.md" }));
+
+    let readme = extract_readme("readme = true", &["Cargo.toml", "Readme.md"]);
+    assert_eq!(readme, json!({ "path": "Readme.md" }));
+
+    let files = ["Cargo.toml", "README.md", "readme.md"];
+    let readme = extract_readme(r#"readme = "readme.md""#, &files);
+    assert_eq!(readme, json!({ "path": "readme.md" }));
+}
+
+fn extract_changelog(files: &[&str]) -> Value {
+    let manifest = r#"
+        [package]
+        name = "target-demo"
+        version = "1.0.0"
+        "#;
+
+    let metadata = extract(manifest, files).unwrap();
+    to_json(metadata.changelog)
+}
+
+#[test]
+fn detects_changelog() {
+    let files = ["Cargo.toml", "CHANGELOG.md"];
+    assert_eq!(extract_changelog(&files), json!({ "path": "CHANGELOG.md" }));
+
+    let files = ["Cargo.toml", "changelog.md"];
+    assert_eq!(extract_changelog(&files), json!({ "path": "changelog.md" }));
+
+    let files = ["Cargo.toml", "changelog.md", "Changelog.md"];
+    assert_eq!(extract_changelog(&files), json!({ "path": "Changelog.md" }));
+
+    let files = ["Cargo.toml", "docs/CHANGELOG.md"];
+    assert_eq!(extract_changelog(&files), Value::Null);
+
+    let files = ["Cargo.toml", "CHANGELOG", "CHANGES.md"];
+    assert_eq!(extract_changelog(&files), Value::Null);
 }

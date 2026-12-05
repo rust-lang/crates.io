@@ -33,7 +33,7 @@ impl RunnerExt for Runner<WorkerContext> {
         self.register_job_type::<jobs::AnalyzeCrateFile>()
             .register_job_type::<jobs::ArchiveIndexBranch>()
             .register_job_type::<jobs::ArchiveVersionDownloads>()
-            .register_job_type::<jobs::BackfillTargetMetadata>()
+            .register_job_type::<jobs::BackfillNotableFiles>()
             .register_job_type::<jobs::BuildCrateZip>()
             .register_job_type::<jobs::BulkSyncToGitIndex>()
             .register_job_type::<jobs::CheckTyposquat>()

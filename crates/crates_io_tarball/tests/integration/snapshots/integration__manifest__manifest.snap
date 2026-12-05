@@ -59,10 +59,17 @@ TarballInfo {
         patch: None,
         lib: None,
     },
-    target_metadata: TargetMetadata {
+    notable_files: NotableFiles {
         build: None,
         lib: None,
         bins: [],
+        readme: Some(
+            SourceFile {
+                path: "README.md",
+                exists: false,
+            },
+        ),
+        changelog: None,
     },
     vcs_info: None,
 }

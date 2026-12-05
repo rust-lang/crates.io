@@ -1,5 +1,5 @@
 mod archive_index_branch;
-mod backfill_target_metadata;
+mod backfill_notable_files;
 mod build_crate_zip;
 mod delete_archived_index_branch;
 mod generate_og_image;
