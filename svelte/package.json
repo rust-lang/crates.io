@@ -68,7 +68,7 @@
     "@vitest/coverage-v8": "5.1.2",
     "chromatic": "18.15.3",
     "msw": "3.0.8",
-    "playwright": "1.65.1",
+    "playwright": "1.65.2",
     "storybook": "10.6.10",
     "svelte": "5.59.2",
     "svelte-check": "4.7.9",
