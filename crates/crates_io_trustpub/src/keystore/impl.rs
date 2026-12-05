@@ -1,7 +1,6 @@
-use super::OidcKeyStore;
 use super::load_jwks::load_jwks;
+use super::{OidcKey, OidcKeyStore};
 use async_trait::async_trait;
-use jsonwebtoken::DecodingKey;
 use jsonwebtoken::jwk::JwkSet;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -21,7 +20,7 @@ pub struct RealOidcKeyStore {
 
 #[derive(Default)]
 struct Cache {
-    keys: HashMap<String, DecodingKey>,
+    keys: HashMap<String, OidcKey>,
     last_update: Option<Instant>,
 }
 
@@ -36,18 +35,18 @@ impl Cache {
 
     /// Updates the key cache with a new JWK Set, replacing all existing keys.
     ///
-    /// This method clears the current cache and populates it with decoding keys
-    /// from the provided JWK Set. Keys without a key ID and keys that cannot be
-    /// turned into a decoding key, for example because of an unsupported
+    /// This method clears the current cache and populates it with keys from
+    /// the provided JWK Set. Keys without a key ID and keys that
+    /// [`OidcKey::from_jwk()`] rejects, for example because of an unsupported
     /// algorithm, are skipped with a warning.
     /// The cache's last update timestamp is set to the current time.
     fn update(&mut self, jwks: &JwkSet) {
         self.keys.clear();
         for key in &jwks.keys {
             if let Some(key_id) = &key.common.key_id {
-                match DecodingKey::from_jwk(key) {
-                    Ok(decoding_key) => {
-                        self.keys.insert(key_id.clone(), decoding_key);
+                match OidcKey::from_jwk(key) {
+                    Ok(oidc_key) => {
+                        self.keys.insert(key_id.clone(), oidc_key);
                     }
                     Err(err) => warn!("Skipping unusable OIDC key {key_id}: {err}"),
                 }
@@ -79,7 +78,7 @@ impl RealOidcKeyStore {
 
 #[async_trait]
 impl OidcKeyStore for RealOidcKeyStore {
-    async fn get_oidc_key(&self, key_id: &str) -> anyhow::Result<Option<DecodingKey>> {
+    async fn get_oidc_key(&self, key_id: &str) -> anyhow::Result<Option<OidcKey>> {
         // First, try to get the key with just a read lock.
         let cache = self.cache.read().await;
         if let Some(key) = cache.keys.get(key_id) {
@@ -109,6 +108,7 @@ impl OidcKeyStore for RealOidcKeyStore {
 mod tests {
     use super::*;
     use claims::assert_some;
+    use jsonwebtoken::Algorithm;
     use serde_json::{Value, json};
 
     fn rsa_key(key_id: &str) -> Value {
@@ -133,6 +133,39 @@ mod tests {
         })
     }
 
+    /// The ECDSA P-256 example key from RFC 7515 Appendix A.3.
+    fn ec_key(key_id: &str) -> Value {
+        json!({
+            "kty": "EC",
+            "alg": "ES256",
+            "kid": key_id,
+            "crv": "P-256",
+            "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU",
+            "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0",
+        })
+    }
+
+    /// The Ed25519 example key from RFC 8037 Appendix A.2.
+    fn ed_key(key_id: &str) -> Value {
+        json!({
+            "kty": "OKP",
+            "alg": "EdDSA",
+            "kid": key_id,
+            "crv": "Ed25519",
+            "x": "11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo",
+        })
+    }
+
+    /// The HMAC example key from RFC 7515 Appendix A.1.
+    fn hmac_key(key_id: &str) -> Value {
+        json!({
+            "kty": "oct",
+            "alg": "HS256",
+            "kid": key_id,
+            "k": "AyM1SysPpbyDfgZld3umj1qzKObwVMkoqQ-EstJQLr_T-1qS0gZH75aKtMN3Yj0iPS4hcgUuTwjAzZr1Z9CAow",
+        })
+    }
+
     fn jwks(keys: Vec<Value>) -> JwkSet {
         serde_json::from_value(json!({ "keys": keys })).unwrap()
     }
@@ -141,6 +174,48 @@ mod tests {
         let mut key_ids: Vec<_> = cache.keys.keys().map(String::as_str).collect();
         key_ids.sort_unstable();
         key_ids
+    }
+
+    fn cached_algorithms(cache: &Cache) -> Vec<(&str, Algorithm)> {
+        let mut algorithms: Vec<_> = cache
+            .keys
+            .iter()
+            .map(|(key_id, key)| (key_id.as_str(), key.algorithm))
+            .collect();
+        algorithms.sort_unstable_by_key(|(key_id, _)| *key_id);
+        algorithms
+    }
+
+    #[test]
+    fn test_update_key_algorithms() {
+        let mut rs512 = rsa_key("rs512");
+        rs512["alg"] = json!("RS512");
+
+        let mut rsa_without_alg = rsa_key("rsa-without-alg");
+        rsa_without_alg.as_object_mut().unwrap().remove("alg");
+
+        let mut rsa_with_ec_alg = rsa_key("rsa-with-ec-alg");
+        rsa_with_ec_alg["alg"] = json!("ES256");
+
+        let jwks = jwks(vec![
+            rsa_key("rs256"),
+            rs512,
+            rsa_without_alg,
+            rsa_with_ec_alg,
+            ec_key("es256"),
+            ed_key("eddsa"),
+            hmac_key("hs256"),
+        ]);
+
+        let mut cache = Cache::default();
+        cache.update(&jwks);
+        let expected = [
+            ("eddsa", Algorithm::EdDSA),
+            ("es256", Algorithm::ES256),
+            ("rs256", Algorithm::RS256),
+            ("rs512", Algorithm::RS512),
+        ];
+        assert_eq!(cached_algorithms(&cache), expected);
     }
 
     #[test]
