@@ -77,7 +77,7 @@ impl Drop for TestAppInner {
             if let Some(runner) = &self.runner {
                 block_in_place(move || {
                     Handle::current().block_on(async {
-                        let handle = runner.start();
+                        let mut handle = runner.start();
                         handle.wait_for_shutdown().await;
                     })
                 });
@@ -264,7 +264,7 @@ impl TestApp {
         let runner = &self.0.runner;
         let runner = runner.as_ref().expect("Index has not been initialized");
 
-        let handle = runner.start();
+        let mut handle = runner.start();
         handle.wait_for_shutdown().await;
 
         runner.check_for_failed_jobs().await

@@ -85,7 +85,7 @@ pub fn run(config: SharedConfig) -> anyhow::Result<()> {
     Ok(())
 }
 
-async fn shutdown_signal() {
+pub async fn shutdown_signal() {
     let interrupt = async {
         signal(SignalKind::interrupt())
             .expect("failed to install signal handler")

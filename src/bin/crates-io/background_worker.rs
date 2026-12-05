@@ -1,8 +1,9 @@
 //! Runs enqueued background jobs
 //!
-//! This binary will loop until interrupted. It will run all jobs in the
-//! background queue, waiting for a Postgres `NOTIFY` (or polling once per
-//! second as a fallback) whenever the queue is empty. If we
+//! This binary will loop until it receives `SIGINT` or `SIGTERM`, after which
+//! it stops claiming jobs and gives running jobs a grace period to finish. It
+//! will run all jobs in the background queue, waiting for a Postgres `NOTIFY`
+//! (or polling once per second as a fallback) whenever the queue is empty. If we
 //! are unable to spawn workers to run jobs (either because we couldn't connect
 //! to the DB, an error occurred while loading, or we just never heard back from
 //! the worker thread), we will rebuild the runner and try again up to 5 times.
@@ -11,6 +12,7 @@
 //! Usage:
 //!      cargo run -- background-worker
 
+use crate::server::shutdown_signal;
 use anyhow::{Context, anyhow};
 use crates_io::Emails;
 use crates_io::cloudfront::CloudFront;
@@ -41,6 +43,10 @@ use std::time::Duration;
 use url::Url;
 
 const DEFAULT_POOL_SIZE: usize = 10;
+
+/// Heroku sends `SIGKILL` 30 seconds after `SIGTERM`, so this leaves some time
+/// to abort the remaining jobs and flush telemetry.
+const SHUTDOWN_GRACE_PERIOD: Duration = Duration::from_secs(20);
 
 pub fn run(mut config: SharedConfig) -> anyhow::Result<()> {
     info!("Booting runner");
@@ -151,15 +157,28 @@ pub fn run(mut config: SharedConfig) -> anyhow::Result<()> {
         })
         .register_crates_io_job_types();
 
-    runtime.block_on(async {
-        let handle = runner.start();
+    let result = runtime.block_on(async {
+        let mut handle = runner.start();
         crates_io::metrics::collector::spawn(ctx.deadpool.clone(), ctx.metrics.clone());
 
         info!("Runner booted, running jobs");
-        handle.wait_for_shutdown().await
+        tokio::select! {
+            _ = handle.wait_for_shutdown() => {
+                Err(anyhow!("All background workers stopped unexpectedly"))
+            }
+            _ = shutdown_signal() => {
+                handle.shutdown(SHUTDOWN_GRACE_PERIOD).await;
+                Ok(())
+            }
+        }
     });
 
-    Ok(())
+    // Dropping the runtime would wait for `spawn_blocking()` work of aborted
+    // jobs, which can take longer than the time left until `SIGKILL`.
+    runtime.shutdown_background();
+
+    info!("Runner has shut down");
+    result
 }
 
 /// Builds the GitHub App client used to authenticate the archive index

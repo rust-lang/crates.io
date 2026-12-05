@@ -84,7 +84,7 @@ async fn jobs_are_locked_when_fetched() -> anyhow::Result<()> {
     assert!(job_exists(job_id, &mut conn).await?);
     assert!(!job_is_locked(job_id, &mut conn).await?);
 
-    let runner = runner.start();
+    let mut runner = runner.start();
     test_context.job_started_barrier.wait().await;
 
     assert!(job_exists(job_id, &mut conn).await?);
@@ -128,7 +128,7 @@ async fn jobs_are_deleted_when_successfully_run() -> anyhow::Result<()> {
     TestJob.enqueue(&conn).await?;
     assert_eq!(remaining_jobs(&mut conn).await?, 1);
 
-    let runner = runner.start();
+    let mut runner = runner.start();
     runner.wait_for_shutdown().await;
     assert_eq!(remaining_jobs(&mut conn).await?, 0);
 
@@ -168,7 +168,7 @@ async fn failed_jobs_do_not_release_lock_before_updating_retry_time() -> anyhow:
 
     TestJob.enqueue(&conn).await?;
 
-    let runner = runner.start();
+    let mut runner = runner.start();
     test_context.job_started_barrier.wait().await;
 
     // `SKIP LOCKED` is intentionally omitted here, so we block until
@@ -219,7 +219,7 @@ async fn panicking_in_jobs_updates_retry_counter() -> anyhow::Result<()> {
 
     let job_id = assert_some!(TestJob.enqueue(&conn).await?);
 
-    let runner = runner.start();
+    let mut runner = runner.start();
     runner.wait_for_shutdown().await;
 
     let tries = background_jobs::table
@@ -293,7 +293,7 @@ async fn jobs_can_be_deduplicated() -> anyhow::Result<()> {
     assert_compact_json_snapshot!(all_jobs(&mut conn).await?, @r#"[["test", {"value": "foo"}]]"#);
 
     // Start processing the first job
-    let runner = runner.start();
+    let mut runner = runner.start();
     test_context.job_started_barrier.wait().await;
 
     // Enqueue the same job again, which should NOT be deduplicated,
@@ -449,6 +449,219 @@ async fn workers_wake_up_on_notification() -> anyhow::Result<()> {
     timeout(Duration::from_secs(5), test_context.job_ran.notified())
         .await
         .map_err(|_| anyhow::anyhow!("worker was not woken by the notification"))?;
+
+    Ok(())
+}
+
+/// A shutdown should let a running job finish within the grace period, but
+/// prevent the worker from claiming any further jobs.
+#[tokio::test]
+async fn shutdown_lets_running_jobs_finish() -> anyhow::Result<()> {
+    #[derive(Clone)]
+    struct TestContext {
+        runs: Arc<AtomicU8>,
+        job_started_barrier: Arc<Barrier>,
+        shutdown_started_barrier: Arc<Barrier>,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct TestJob;
+
+    impl BackgroundJob for TestJob {
+        const JOB_NAME: &'static str = "test";
+        type Context = TestContext;
+
+        async fn run(self, ctx: Self::Context) -> anyhow::Result<()> {
+            ctx.runs.fetch_add(1, Ordering::SeqCst);
+            ctx.job_started_barrier.wait().await;
+            ctx.shutdown_started_barrier.wait().await;
+            Ok(())
+        }
+    }
+
+    let test_database = TestDatabase::new();
+
+    let test_context = TestContext {
+        runs: Arc::new(AtomicU8::new(0)),
+        job_started_barrier: Arc::new(Barrier::new(2)),
+        shutdown_started_barrier: Arc::new(Barrier::new(2)),
+    };
+
+    let pool = pool(test_database.url())?;
+    let mut conn = pool.get().await?;
+
+    let runner = Runner::new(pool, test_context.clone()).register_job_type::<TestJob>();
+
+    let first_job_id = assert_some!(TestJob.enqueue(&conn).await?);
+    let second_job_id = assert_some!(TestJob.enqueue(&conn).await?);
+
+    let handle = runner.start();
+    test_context.job_started_barrier.wait().await;
+
+    // The biased `join!` polls the shutdown first, so the job is only released after
+    // the shutdown has started.
+    timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            biased;
+            handle.shutdown(Duration::from_secs(5)),
+            test_context.shutdown_started_barrier.wait(),
+        )
+    })
+    .await?;
+
+    assert_eq!(test_context.runs.load(Ordering::SeqCst), 1);
+    assert!(!job_exists(first_job_id, &mut conn).await?);
+    assert!(job_exists(second_job_id, &mut conn).await?);
+
+    Ok(())
+}
+
+/// A job that is still running when the grace period ends should be aborted
+/// without being counted as a failure.
+#[tokio::test]
+async fn shutdown_aborts_jobs_after_grace_period() -> anyhow::Result<()> {
+    #[derive(Clone)]
+    struct TestContext {
+        job_started_barrier: Arc<Barrier>,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct TestJob;
+
+    impl BackgroundJob for TestJob {
+        const JOB_NAME: &'static str = "test";
+        type Context = TestContext;
+
+        async fn run(self, ctx: Self::Context) -> anyhow::Result<()> {
+            ctx.job_started_barrier.wait().await;
+            std::future::pending().await
+        }
+    }
+
+    let test_database = TestDatabase::new();
+
+    let test_context = TestContext {
+        job_started_barrier: Arc::new(Barrier::new(2)),
+    };
+
+    let pool = pool(test_database.url())?;
+    let mut conn = pool.get().await?;
+
+    let runner = Runner::new(pool.clone(), test_context.clone()).register_job_type::<TestJob>();
+
+    let job_id = assert_some!(TestJob.enqueue(&conn).await?);
+
+    let handle = runner.start();
+    test_context.job_started_barrier.wait().await;
+
+    timeout(
+        Duration::from_secs(5),
+        handle.shutdown(Duration::from_millis(100)),
+    )
+    .await?;
+
+    // Closing the pool drops the aborted job's connection, like the process
+    // exiting would, which rolls back its transaction and releases the lock.
+    pool.close();
+
+    // `SKIP LOCKED` is intentionally omitted here, so this waits for the lock.
+    let retries = background_jobs::table
+        .find(job_id)
+        .select(background_jobs::retries)
+        .for_update()
+        .first::<i32>(&mut conn);
+    let retries = timeout(Duration::from_secs(5), retries).await??;
+    assert_eq!(retries, 0);
+
+    Ok(())
+}
+
+/// A worker that is waiting for a database connection when the shutdown
+/// starts should not run the job it finds afterwards.
+#[tokio::test]
+async fn shutdown_prevents_claiming_jobs_in_flight() -> anyhow::Result<()> {
+    #[derive(Clone)]
+    struct TestContext {
+        runs: Arc<AtomicU8>,
+    }
+
+    #[derive(Serialize, Deserialize)]
+    struct TestJob;
+
+    impl BackgroundJob for TestJob {
+        const JOB_NAME: &'static str = "test";
+        type Context = TestContext;
+
+        async fn run(self, ctx: Self::Context) -> anyhow::Result<()> {
+            ctx.runs.fetch_add(1, Ordering::SeqCst);
+            Ok(())
+        }
+    }
+
+    let test_database = TestDatabase::new();
+
+    let test_context = TestContext {
+        runs: Arc::new(AtomicU8::new(0)),
+    };
+
+    let pool = pool(test_database.url())?;
+    let mut conn = pool.get().await?;
+
+    let runner = Runner::new(pool.clone(), test_context.clone())
+        .register_job_type::<TestJob>()
+        .shutdown_when_queue_empty();
+
+    let job_id = assert_some!(TestJob.enqueue(&conn).await?);
+
+    // Exhaust the pool, so that the worker waits for a connection.
+    let mut held_connections = Vec::new();
+    while pool.status().available > 0 || pool.status().size < pool.status().max_size {
+        held_connections.push(pool.get().await?);
+    }
+
+    let handle = runner.start();
+    while pool.status().waiting == 0 {
+        tokio::task::yield_now().await;
+    }
+
+    // The biased `join!` polls the shutdown first, so the connections are only released
+    // after the shutdown has started.
+    timeout(Duration::from_secs(5), async {
+        tokio::join!(biased; handle.shutdown(Duration::from_secs(5)), async {
+            drop(held_connections)
+        })
+    })
+    .await?;
+
+    assert_eq!(test_context.runs.load(Ordering::SeqCst), 0);
+    assert!(job_exists(job_id, &mut conn).await?);
+
+    Ok(())
+}
+
+/// Idle workers should stop right away instead of waiting for the grace
+/// period or the next poll.
+#[tokio::test]
+async fn shutdown_stops_idle_workers_immediately() -> anyhow::Result<()> {
+    let test_database = TestDatabase::new();
+    let pool = pool(test_database.url())?;
+
+    let runner = Runner::new(pool.clone(), ())
+        .configure_default_queue(|queue| queue.poll_interval(Duration::from_secs(3600)));
+
+    let handle = runner.start();
+
+    // The worker returns its connection to the pool after its first lookup
+    // and then waits for a notification or the next poll.
+    while pool.status().available == 0 {
+        tokio::task::yield_now().await;
+    }
+
+    timeout(
+        Duration::from_secs(1),
+        handle.shutdown(Duration::from_secs(3600)),
+    )
+    .await?;
 
     Ok(())
 }
