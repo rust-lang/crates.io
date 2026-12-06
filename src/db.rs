@@ -51,10 +51,9 @@ pub fn connection_url(config: &DbPoolConfig) -> String {
     }
 
     // Configure the time it takes for diesel to return an error when there is full packet loss
-    // between the application and the database. Unlike libpq, `tokio-postgres` parses this
-    // parameter in whole seconds, so round up to avoid passing `0`, which means "system default".
-    let tcp_timeout_secs = config.tcp_timeout.as_millis().div_ceil(1000);
-    maybe_append_url_param(&mut url, "tcp_user_timeout", &tcp_timeout_secs.to_string());
+    // between the application and the database.
+    let tcp_timeout_ms = config.tcp_timeout.as_millis();
+    maybe_append_url_param(&mut url, "tcp_user_timeout", &tcp_timeout_ms.to_string());
 
     url.into()
 }
@@ -163,15 +162,16 @@ mod tests {
         }
     }
 
-    #[test]
-    fn connection_url_passes_tcp_user_timeout_in_seconds() {
-        let url = connection_url(&pool_config(Duration::from_secs(15)));
-        assert_eq!(url, "postgres://localhost/crates?tcp_user_timeout=15");
+    #[track_caller]
+    fn assert_tcp_user_timeout(tcp_timeout: Duration) {
+        let url = connection_url(&pool_config(tcp_timeout));
+        let config = url.parse::<tokio_postgres::Config>().unwrap();
+        assert_eq!(config.get_tcp_user_timeout(), Some(&tcp_timeout));
     }
 
     #[test]
-    fn connection_url_rounds_tcp_user_timeout_up_to_whole_seconds() {
-        let url = connection_url(&pool_config(Duration::from_millis(500)));
-        assert_eq!(url, "postgres://localhost/crates?tcp_user_timeout=1");
+    fn connection_url_preserves_tcp_timeout() {
+        assert_tcp_user_timeout(Duration::from_secs(15));
+        assert_tcp_user_timeout(Duration::from_millis(500));
     }
 }

@@ -159,7 +159,7 @@ tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 tikv-jemallocator = { version = "=0.7.0", features = ['unprefixed_malloc_on_supported_platforms', 'profiling'] }
 tokio = { workspace = true }
-tokio-postgres = "=0.7.18"
+tokio-postgres = "=0.7.19"
 tokio-util = "=0.7.20"
 toml = "=1.2.3"
 tower = "=0.5.3"
