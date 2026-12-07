@@ -1,8 +1,8 @@
 import { createClient } from '@crates-io/api-client';
-import { error } from '@sveltejs/kit';
 
-import { loadNativeReplacements } from '$lib/data/native-replacements';
-import { loadCrateDescriptions } from '$lib/utils/crate-descriptions';
+import { loadNativeReplacements } from '#lib/data/native-replacements.ts';
+import { loadApi } from '#lib/utils/api.ts';
+import { loadCrateDescriptions } from '#lib/utils/crate-descriptions.ts';
 
 export async function load({ fetch, params }) {
   let client = createClient({ fetch });
@@ -24,23 +24,10 @@ export async function load({ fetch, params }) {
 }
 
 async function loadDependencies(client: ReturnType<typeof createClient>, name: string, version: string) {
-  let response;
-  try {
-    response = await client.GET('/api/v1/crates/{name}/{version}/dependencies', {
-      params: { path: { name, version } },
-    });
-  } catch {
-    loadDependenciesError(name, 504);
-  }
+  let { dependencies } = await loadApi(
+    client.GET('/api/v1/crates/{name}/{version}/dependencies', { params: { path: { name, version } } }),
+    { message: `${name}: Failed to load dependencies` },
+  );
 
-  let status = response.response.status;
-  if (response.error) {
-    loadDependenciesError(name, status);
-  }
-
-  return response.data.dependencies;
-}
-
-function loadDependenciesError(name: string, status: number): never {
-  error(status, { message: `${name}: Failed to load dependencies`, tryAgain: true });
+  return dependencies;
 }

@@ -1,4 +1,5 @@
 import { expect, test } from '@/e2e/helper';
+import { http, HttpResponse } from 'msw';
 
 const SOURCE_FILES = {
   'Cargo.toml': '[package]\nname = "serde"\n',
@@ -17,6 +18,10 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect(page).toHaveURL('/crates/serde/1.0.0/code/src/lib.rs');
     await expect(page.locator('[data-test-code-viewer]')).toContainText('// serde crate root');
     await expect(page.getByRole('treeitem', { name: 'lib.rs', selected: true })).toBeVisible();
+
+    // The viewer shows plain text until the highlighting worker is ready
+    let highlightedToken = page.locator('[data-test-code-viewer] span').filter({ hasText: /^\s*answer\s*$/ });
+    await expect(highlightedToken).toBeVisible();
 
     await percy.snapshot();
     await expect(page).toMatchAriaSnapshot({ name: 'aria.yml' });
@@ -85,6 +90,85 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect.poll(() => viewer.evaluate(el => el.scrollTop)).toBe(0);
   });
 
+  test('shows the file of the new version after switching versions', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+    await msw.db.version.create({ crate, num: '2.0.0', source_files: { 'src/lib.rs': '// serde v2' } });
+
+    let viewer = page.locator('[data-test-code-viewer]');
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde crate root');
+
+    await page.locator('[data-test-version-switcher]').click();
+    await page.getByRole('link', { name: '2.0.0' }).click();
+
+    await expect(page).toHaveURL('/crates/serde/2.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde v2');
+  });
+
+  test('shows the file tree of the new version after switching versions', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+    await msw.db.version.create({
+      crate,
+      num: '2.0.0',
+      source_files: { 'src/lib.rs': '// serde v2', 'src/ser.rs': '// serde serializer' },
+    });
+
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await expect(page.getByRole('treeitem', { name: 'de.rs' })).toBeVisible();
+
+    await page.locator('[data-test-version-switcher]').click();
+    await page.getByRole('link', { name: '2.0.0' }).click();
+
+    await expect(page).toHaveURL('/crates/serde/2.0.0/code/src/lib.rs');
+    await expect(page.getByRole('treeitem', { name: 'ser.rs' })).toBeVisible();
+    await expect(page.getByRole('treeitem', { name: 'de.rs' })).toHaveCount(0);
+    await expect(page.getByRole('treeitem', { name: 'lib.rs', selected: true })).toBeVisible();
+  });
+
+  test('shows the file name for identical contents at another path', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    let sourceFiles = { 'LICENSE-APACHE': 'license text', 'LICENSE-MIT': 'license text' };
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: sourceFiles });
+
+    let viewer = page.locator('[data-test-code-viewer]');
+    await page.goto('/crates/serde/1.0.0/code/LICENSE-APACHE');
+    await expect(viewer).toContainText('LICENSE-APACHE');
+
+    await page.getByRole('treeitem', { name: 'LICENSE-MIT' }).click();
+    await expect(viewer).toContainText('LICENSE-MIT');
+  });
+
+  test('ignores a pending file load after switching versions', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+    await msw.db.version.create({ crate, num: '2.0.0', source_files: { 'src/lib.rs': '// serde v2' } });
+
+    let staleUrl = 'https://static.crates.io/crates/serde/serde-1.0.0.zip';
+    let staleResponse = Promise.withResolvers<Response>();
+    msw.worker.use(http.get(staleUrl, () => staleResponse.promise));
+
+    let staleRequestPromise = page.waitForRequest(staleUrl);
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    let staleRequest = await staleRequestPromise;
+
+    await page.locator('[data-test-version-switcher]').click();
+    await page.getByRole('link', { name: '2.0.0' }).click();
+
+    let viewer = page.locator('[data-test-code-viewer]');
+    await expect(page).toHaveURL('/crates/serde/2.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde v2');
+
+    staleResponse.resolve(new HttpResponse(null, { status: 500 }));
+    await staleRequest.response();
+    // Give the page a frame to process the stale response before asserting.
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+
+    await expect(page.locator('[data-test-load-error]')).toHaveCount(0);
+    await expect(viewer).toContainText('// serde v2');
+  });
+
   test('selects code lines from GitHub-style URL hashes', async ({ page, msw }) => {
     let sourceFiles = {
       ...SOURCE_FILES,
@@ -150,6 +234,23 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect(page).toHaveURL('/crates/serde/1.0.0/code/src/lib.rs#L1-L5');
     await expectSelectedLines([1, 2, 3, 4, 5]);
     await expect(page.locator('[data-test-code-viewer]')).toContainText('// line 1');
+  });
+
+  test('opens the code search panel with the find shortcut from anywhere on the page', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+
+    let viewer = page.locator('[data-test-code-viewer]');
+
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await expect(viewer).toContainText('// serde crate root');
+
+    await page.keyboard.press('ControlOrMeta+f');
+    let searchInput = viewer.getByPlaceholder('Search');
+    await expect(searchInput).toBeFocused();
+
+    await searchInput.fill('answer');
+    await expect(viewer).toContainText('1/1');
   });
 
   test('shows a message for binary files', async ({ page, msw }) => {

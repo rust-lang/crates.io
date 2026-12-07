@@ -3,29 +3,27 @@
   import { navigating, page } from '$app/state';
   import { createClient } from '@crates-io/api-client';
 
-  import favicon from '$lib/assets/cargo.png?w=48&format=png&quality=80&imagetools';
-  import appleTouchIcon from '$lib/assets/cargo.png?w=180&format=png&quality=80&imagetools';
-  import { ColorSchemeState, setColorScheme } from '$lib/color-scheme.svelte';
-  import Footer from '$lib/components/Footer.svelte';
-  import Header from '$lib/components/Header.svelte';
-  import NotificationContainer from '$lib/components/notifications/NotificationContainer.svelte';
-  import ProgressBar from '$lib/components/ProgressBar.svelte';
-  import TooltipContainer from '$lib/components/TooltipContainer.svelte';
-  import DismissedBannerMessages from '$lib/dismissed-banner-messages.svelte';
-  import { NotificationsState, setNotifications } from '$lib/notifications.svelte';
-  import { PageTitleState, setPageTitle } from '$lib/page-title.svelte';
-  import { ProgressState, setProgressContext } from '$lib/progress.svelte';
-  import { SearchFormContext, setSearchFormContext } from '$lib/search-form.svelte';
-  import { setTooltipContext } from '$lib/tooltip.svelte';
-  import { SessionState, setSession } from '$lib/utils/session.svelte';
+  import favicon from '#lib/assets/cargo.png?w=48&format=png&quality=80&imagetools';
+  import appleTouchIcon from '#lib/assets/cargo.png?w=180&format=png&quality=80&imagetools';
+  import { ColorSchemeState, setColorScheme } from '#lib/color-scheme.svelte.ts';
+  import Footer from '#lib/components/Footer.svelte';
+  import Header from '#lib/components/Header.svelte';
+  import NotificationContainer from '#lib/components/notifications/NotificationContainer.svelte';
+  import ProgressBar from '#lib/components/ProgressBar.svelte';
+  import DismissedBannerMessages from '#lib/dismissed-banner-messages.svelte.ts';
+  import { NotificationsState, setNotifications } from '#lib/notifications.svelte.ts';
+  import { PageTitleState, setPageTitle } from '#lib/page-title.svelte.ts';
+  import { ProgressState, setProgressContext } from '#lib/progress.svelte.ts';
+  import { SearchFormContext, setSearchFormContext } from '#lib/search-form.svelte.ts';
+  import { SessionState, setSession } from '#lib/utils/session.svelte.ts';
 
   import 'virtual:uno.css';
-  import '$lib/css/global.css';
+  import '#lib/css/global.css';
 
   let { children, data } = $props();
-  let propsId = $props.id();
 
   let isIndex = $derived(page.route.id === '/');
+  let isSignupFormVisible = $derived(page.route.id === '/signup' && page.error === null);
 
   let colorScheme = new ColorSchemeState();
   setColorScheme(colorScheme);
@@ -58,8 +56,6 @@
       progress.trackPromise(navigating.complete);
     }
   });
-
-  setTooltipContext({ containerId: `tooltip-container-${propsId}` });
 
   let notifications = new NotificationsState();
   setNotifications(notifications);
@@ -119,9 +115,8 @@
 {/if}
 
 <NotificationContainer position="top-right" />
-<TooltipContainer />
 
-<Header hero={isIndex} />
+<Header hero={isIndex} showLogin={!isSignupFormVisible} />
 
 <main class="main">
   <div class="inner-main width-limit">

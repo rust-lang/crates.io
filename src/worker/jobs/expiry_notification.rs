@@ -88,9 +88,9 @@ async fn handle_expiring_token(
         let email = EmailMessage::from_template(
             "expiry_notification",
             context! {
-                name => user.username,
+                name => &user.username,
                 token_id => token.id,
-                token_name => token.name,
+                token_name => &token.name,
                 expiry_date => token.expired_at.unwrap().to_rfc3339_opts(SecondsFormat::Secs, true)
             },
         )?;
@@ -141,7 +141,6 @@ pub async fn find_expiring_tokens(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::models::NewEmail;
     use crate::{models::token::ApiToken, schema::api_tokens, util::token::PlainToken};
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::UserBuilder;
@@ -154,17 +153,8 @@ mod tests {
         let mut conn = test_db.async_connect().await;
 
         // Set up a user and a token that is about to expire.
-        let user_id = UserBuilder::new()
-            .with_username("a")
-            .new_user()
-            .insert(&conn)
-            .await
-            .unwrap();
-
-        NewEmail::builder()
-            .user_id(user_id)
-            .email("testuser@test.com")
-            .build()
+        let user_id = UserBuilder::new("a")
+            .with_email("testuser@test.com")
             .insert(&conn)
             .await?;
 

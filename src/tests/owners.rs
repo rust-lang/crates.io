@@ -1,10 +1,9 @@
-use crate::builders::{CrateBuilder, PublishBuilder};
+use crate::builders::{CrateBuilder, PublishBuilder, UserBuilder};
 use crate::util::{MockAnonymousUser, MockCookieUser, MockTokenUser, RequestHelper, Response};
 use crate::{TestApp, add_team_to_crate, new_team};
 use crates_io::models::{Crate, CrateOwner, OwnerKind};
-use crates_io::schema::emails;
 use crates_io::views::{
-    EncodableCrateOwnerInvitationV1, EncodableOwner, EncodablePublicUser, InvitationResponse,
+    EncodableCrateOwnerInvitation, EncodableOwner, EncodablePublicUser, InvitationResponse,
 };
 
 use chrono::Utc;
@@ -21,7 +20,7 @@ struct UserResponse {
 }
 #[derive(Deserialize, Serialize, Debug, PartialEq, Eq)]
 struct InvitationListResponse {
-    crate_owner_invitations: Vec<EncodableCrateOwnerInvitationV1>,
+    crate_owner_invitations: Vec<EncodableCrateOwnerInvitation>,
     users: Vec<EncodablePublicUser>,
 }
 
@@ -90,7 +89,9 @@ impl MockCookieUser {
 
     /// As the currently logged in user, lists my pending invitations.
     async fn list_invitations(&self) -> InvitationListResponse {
-        self.get("/api/v1/me/crate_owner_invitations").await.good()
+        let url = "/api/v1/crate_owner_invitations";
+        let query = format!("invitee_id={}", self.as_model().id);
+        self.get_with_query(url, &query).await.good()
     }
 }
 
@@ -440,83 +441,6 @@ async fn test_unknown_crate() {
     assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"crate `unknown` does not exist"}]}"#);
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn invitations_are_empty_by_default_v1() {
-    let (_, _, user) = TestApp::init().with_user().await;
-
-    let json = user.list_invitations().await;
-    assert_eq!(json.crate_owner_invitations.len(), 0);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn api_token_cannot_list_invitations_v1() {
-    let (_, _, _, token) = TestApp::init().with_token().await;
-
-    let response = token.get::<()>("/api/v1/me/crate_owner_invitations").await;
-    assert_snapshot!(response.status(), @"403 Forbidden");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn invitations_list_v1() {
-    let (app, _, owner, token) = TestApp::full().with_token().await;
-    let mut conn = app.db_conn().await;
-    let owner = owner.as_model();
-
-    let _krate = CrateBuilder::new("invited_crate", owner.id)
-        .expect_build(&mut conn)
-        .await;
-
-    let user = app.db_new_user("invited_user").await;
-    token
-        .add_named_owner("invited_crate", "invited_user")
-        .await
-        .good();
-
-    let response = user.get::<()>("/api/v1/me/crate_owner_invitations").await;
-    assert_snapshot!(response.status(), @"200 OK");
-
-    let invitations = user.list_invitations().await;
-    assert_json_snapshot!(invitations, {
-        ".crate_owner_invitations[].created_at" => "[datetime]",
-        ".crate_owner_invitations[].expires_at" => "[datetime]",
-        ".users[].created_at" => "[datetime]",
-    });
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn invitations_list_does_not_include_expired_invites_v1() {
-    let (app, _, owner, token) = TestApp::full().with_token().await;
-    let mut conn = app.db_conn().await;
-    let owner = owner.as_model();
-
-    let user = app.db_new_user("invited_user").await;
-
-    let krate1 = CrateBuilder::new("invited_crate_1", owner.id)
-        .expect_build(&mut conn)
-        .await;
-    let _krate2 = CrateBuilder::new("invited_crate_2", owner.id)
-        .expect_build(&mut conn)
-        .await;
-    token
-        .add_named_owner("invited_crate_1", "invited_user")
-        .await
-        .good();
-    token
-        .add_named_owner("invited_crate_2", "invited_user")
-        .await
-        .good();
-
-    // Simulate one of the invitations expiring
-    expire_invitation(&app, krate1.id).await;
-
-    let invitations = user.list_invitations().await;
-    assert_json_snapshot!(invitations, {
-        ".crate_owner_invitations[].created_at" => "[datetime]",
-        ".crate_owner_invitations[].expires_at" => "[datetime]",
-        ".users[].created_at" => "[datetime]",
-    });
-}
-
 /// Given a user inviting a different user to be a crate
 /// owner, check that the user invited can accept their
 /// invitation, the invitation will be deleted from
@@ -726,16 +650,8 @@ async fn test_accept_invitation_without_verified_email() {
     let mut conn = app.db_conn().await;
     let owner = owner.as_model();
 
-    // Create a user with a verified email (default behavior of db_new_user)
-    let invited_user = app.db_new_user("user_unverified").await;
-
-    // Update the email to be unverified
-    diesel::update(emails::table)
-        .filter(emails::user_id.eq(invited_user.as_model().id))
-        .set(emails::verified.eq(false))
-        .execute(&mut conn)
-        .await
-        .unwrap();
+    let invited_user = UserBuilder::new("user_unverified").with_email_verified(false);
+    let invited_user = app.db_new_user_from_builder(invited_user).await;
 
     let krate = CrateBuilder::new("foo", owner.id)
         .expect_build(&mut conn)
@@ -812,21 +728,18 @@ async fn test_accept_expired_invitation_by_mail() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn inactive_users_dont_get_invitations() {
-    use crates_io::models::NewUser;
-
     let (app, _, owner, owner_token) = TestApp::full().with_token().await;
     let mut conn = app.db_conn().await;
     let owner = owner.as_model();
 
-    // An inactive user with gh_id -1 and an active user with a non-negative gh_id both exist
+    // An inactive user without a linked GitHub account and an active user with a linked GitHub
+    // account both exist
     let invited_gh_login = "user_bar";
     let krate_name = "inactive_test";
 
-    NewUser::builder()
-        .gh_id(-1)
-        .gh_login(invited_gh_login)
-        .username(invited_gh_login)
-        .build()
+    // No linked GitHub account
+    UserBuilder::new(invited_gh_login)
+        .without_github()
         .insert(&conn)
         .await
         .unwrap();
@@ -835,6 +748,7 @@ async fn inactive_users_dont_get_invitations() {
         .expect_build(&mut conn)
         .await;
 
+    // `db_new_user` creates a linked GitHub account
     let invited_user = app.db_new_user(invited_gh_login).await;
 
     owner_token
@@ -847,16 +761,16 @@ async fn inactive_users_dont_get_invitations() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn highest_gh_id_is_most_recent_account_we_know_of() {
+async fn highest_github_id_is_most_recent_account_we_know_of() {
     let (app, _, owner, owner_token) = TestApp::full().with_token().await;
     let mut conn = app.db_conn().await;
     let owner = owner.as_model();
 
-    // An inactive user with a lower gh_id and an active user with a higher gh_id both exist
+    // An inactive user with a lower GitHub ID and an active user with a higher GitHub ID both exist
     let invited_gh_login = "user_bar";
     let krate_name = "newer_user_test";
 
-    // This user will get a lower gh_id, given how crate::tests::new_user works
+    // This user will get a lower GitHub ID, given how crate::tests::new_user works
     app.db_new_user(invited_gh_login).await;
 
     let invited_user = app.db_new_user(invited_gh_login).await;

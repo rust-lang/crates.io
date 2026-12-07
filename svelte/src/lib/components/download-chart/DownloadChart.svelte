@@ -4,8 +4,8 @@
 
   import { untrack } from 'svelte';
 
-  import { getColorScheme } from '$lib/color-scheme.svelte';
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
+  import { getColorScheme } from '#lib/color-scheme.svelte.ts';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
   import { loadChart } from './chartjs';
   import { toChartData } from './data';
 
@@ -127,7 +127,7 @@
     display: grid;
     place-items: center;
     border: solid 1px var(--gray-border);
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
     min-height: 400px;
   }
 

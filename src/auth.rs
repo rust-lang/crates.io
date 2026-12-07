@@ -1,5 +1,7 @@
 use crate::controllers;
+use crate::controllers::session::{EPOCH_KEY, USER_ID_KEY};
 use crate::controllers::util::RequestPartsExt;
+use crate::middleware::context::RequestContext;
 use crate::middleware::log_request::RequestLogExt;
 use crate::models::token::{CrateScope, EndpointScope};
 use crate::models::{ApiToken, User};
@@ -8,12 +10,13 @@ use crate::util::errors::{
     internal,
 };
 use crate::util::token::HashedToken;
-use axum::extract::FromRequestParts;
+use axum::extract::{FromRequestParts, MatchedPath};
 use crates_io_session::SessionExtension;
 use diesel_async::AsyncPgConnection;
 use http::request::Parts;
 use http::{StatusCode, header};
 use secrecy::{ExposeSecret, SecretString};
+use std::fmt;
 use tracing::instrument;
 
 pub struct AuthHeader(SecretString);
@@ -68,6 +71,8 @@ pub struct AuthCheck {
     endpoint_scope: Option<EndpointScope>,
     crate_name: Option<String>,
     allow_any_crate_scope: bool,
+    require_trustpub: bool,
+    reject_legacy_tokens: bool,
     require_admin: bool,
 }
 
@@ -81,6 +86,8 @@ impl AuthCheck {
             endpoint_scope: None,
             crate_name: None,
             allow_any_crate_scope: false,
+            require_trustpub: false,
+            reject_legacy_tokens: false,
             require_admin: false,
         }
     }
@@ -92,6 +99,8 @@ impl AuthCheck {
             endpoint_scope: None,
             crate_name: None,
             allow_any_crate_scope: false,
+            require_trustpub: false,
+            reject_legacy_tokens: false,
             require_admin: false,
         }
     }
@@ -102,6 +111,8 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            require_trustpub: false,
+            reject_legacy_tokens: false,
             require_admin: true,
         }
     }
@@ -112,6 +123,8 @@ impl AuthCheck {
             endpoint_scope: Some(endpoint_scope),
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            require_trustpub: self.require_trustpub,
+            reject_legacy_tokens: self.reject_legacy_tokens,
             require_admin: self.require_admin,
         }
     }
@@ -122,6 +135,8 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: Some(crate_name.to_string()),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            require_trustpub: self.require_trustpub,
+            reject_legacy_tokens: self.reject_legacy_tokens,
             require_admin: self.require_admin,
         }
     }
@@ -136,6 +151,36 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: true,
+            require_trustpub: self.require_trustpub,
+            reject_legacy_tokens: self.reject_legacy_tokens,
+            require_admin: self.require_admin,
+        }
+    }
+
+    /// Rejects the request if `require_trustpub` is set, for crates that only
+    /// accept Trusted Publishing tokens.
+    pub fn require_trustpub(&self, require_trustpub: bool) -> Self {
+        Self {
+            allow_token: self.allow_token,
+            endpoint_scope: self.endpoint_scope,
+            crate_name: self.crate_name.clone(),
+            allow_any_crate_scope: self.allow_any_crate_scope,
+            require_trustpub,
+            reject_legacy_tokens: self.reject_legacy_tokens,
+            require_admin: self.require_admin,
+        }
+    }
+
+    /// Rejects legacy (unscoped) API tokens, so that only scoped tokens with
+    /// the endpoint scope are accepted. Cookie authentication is unaffected.
+    pub fn reject_legacy_tokens(&self) -> Self {
+        Self {
+            allow_token: self.allow_token,
+            endpoint_scope: self.endpoint_scope,
+            crate_name: self.crate_name.clone(),
+            allow_any_crate_scope: self.allow_any_crate_scope,
+            require_trustpub: self.require_trustpub,
+            reject_legacy_tokens: true,
             require_admin: self.require_admin,
         }
     }
@@ -146,7 +191,13 @@ impl AuthCheck {
         parts: &Parts,
         conn: &mut AsyncPgConnection,
     ) -> AppResult<Authentication> {
+        debug_assert!(
+            !self.reject_legacy_tokens || self.endpoint_scope.is_some(),
+            "reject_legacy_tokens() requires with_endpoint_scope()"
+        );
+
         let auth = authenticate(parts, conn).await?;
+        let auth_type = auth.auth_type();
 
         if self.require_admin && !auth.user().is_admin {
             let error_message = "Admin access is required";
@@ -157,37 +208,39 @@ impl AuthCheck {
             ));
         }
 
-        if let Some(token) = auth.api_token() {
-            if !self.allow_token {
-                let error_message =
-                    "API Token authentication was explicitly disallowed for this API";
-                parts.request_log().add("cause", error_message);
-
-                return Err(forbidden(
-                    "this action can only be performed on the crates.io website",
-                ));
-            }
-
-            if !self.endpoint_scope_matches(token.endpoint_scopes.as_ref()) {
-                let error_message = "Endpoint scope mismatch";
-                parts.request_log().add("cause", error_message);
-
-                return Err(forbidden(
-                    "this token does not have the required permissions to perform this action",
-                ));
-            }
-
-            if !self.crate_scope_matches(token.crate_scopes.as_ref()) {
-                let error_message = "Crate scope mismatch";
-                parts.request_log().add("cause", error_message);
-
-                return Err(forbidden(
-                    "this token does not have the required permissions to perform this action",
-                ));
-            }
+        let token_rejection = auth.api_token().and_then(|token| self.rejection(token));
+        let trustpub_rejection = self
+            .require_trustpub
+            .then_some(AuthRejection::TrustpubRequired);
+        if let Some(rejection) = token_rejection.or(trustpub_rejection) {
+            record_auth_error(parts, auth_type, self.endpoint_scope, &rejection);
+            return Err(rejection.reject(parts));
         }
 
+        record_auth_success(parts, auth_type, self.endpoint_scope);
         Ok(auth)
+    }
+
+    fn rejection(&self, token: &ApiToken) -> Option<AuthRejection> {
+        if !self.allow_token {
+            Some(AuthRejection::CookieRequired)
+        } else if self.rejects_legacy_token(token.endpoint_scopes.as_ref()) {
+            Some(match self.endpoint_scope {
+                Some(scope) => AuthRejection::LegacyTokenRejected(scope),
+                // Without an endpoint scope, scoped tokens are rejected too.
+                None => AuthRejection::CookieRequired,
+            })
+        } else if !self.endpoint_scope_matches(token.endpoint_scopes.as_ref()) {
+            Some(AuthRejection::EndpointScopeMismatch)
+        } else if !self.crate_scope_matches(token.crate_scopes.as_ref()) {
+            Some(AuthRejection::CrateScopeMismatch)
+        } else {
+            None
+        }
+    }
+
+    fn rejects_legacy_token(&self, token_scopes: Option<&Vec<EndpointScope>>) -> bool {
+        self.reject_legacy_tokens && token_scopes.is_none()
     }
 
     fn endpoint_scope_matches(&self, token_scopes: Option<&Vec<EndpointScope>>) -> bool {
@@ -223,6 +276,152 @@ impl AuthCheck {
     }
 }
 
+/// The reasons an authenticated request can be rejected.
+#[derive(Clone, Debug)]
+pub enum AuthRejection {
+    CookieRequired,
+    LegacyTokenRejected(EndpointScope),
+    EndpointScopeMismatch,
+    CrateScopeMismatch,
+    TrustpubRequired,
+    TrustpubCrateMismatch { crate_name: String },
+}
+
+impl AuthRejection {
+    /// Adds the cause of the rejection to the request log and returns the
+    /// error response.
+    pub fn reject(self, parts: &Parts) -> BoxedAppError {
+        parts.request_log().add("cause", self.cause());
+        let domain = &parts.server_context().config.domain_name;
+        self.into_error(domain)
+    }
+
+    fn error_type(&self) -> &'static str {
+        match self {
+            AuthRejection::CookieRequired => "cookie_required",
+            AuthRejection::LegacyTokenRejected(_) => "legacy_token_rejected",
+            AuthRejection::EndpointScopeMismatch => "endpoint_scope_mismatch",
+            AuthRejection::CrateScopeMismatch => "crate_scope_mismatch",
+            AuthRejection::TrustpubRequired => "trustpub_required",
+            AuthRejection::TrustpubCrateMismatch { .. } => "trustpub_crate_mismatch",
+        }
+    }
+
+    fn cause(&self) -> &'static str {
+        match self {
+            AuthRejection::CookieRequired => {
+                "API Token authentication was explicitly disallowed for this API"
+            }
+            AuthRejection::LegacyTokenRejected(_) => "Legacy API token rejected",
+            AuthRejection::EndpointScopeMismatch => "Endpoint scope mismatch",
+            AuthRejection::CrateScopeMismatch => "Crate scope mismatch",
+            AuthRejection::TrustpubRequired => "Crate requires Trusted Publishing",
+            AuthRejection::TrustpubCrateMismatch { .. } => {
+                "Trusted Publishing token crate mismatch"
+            }
+        }
+    }
+
+    fn into_error(self, domain: &str) -> BoxedAppError {
+        match self {
+            AuthRejection::CookieRequired => {
+                forbidden("this action can only be performed on the crates.io website")
+            }
+            AuthRejection::LegacyTokenRejected(scope) => forbidden(format!(
+                "This endpoint requires a scoped API token. Create a new token with the `{}` \
+                scope at https://{domain}/settings/tokens/new",
+                scope.as_str()
+            )),
+            AuthRejection::EndpointScopeMismatch | AuthRejection::CrateScopeMismatch => forbidden(
+                "this token does not have the required permissions to perform this action",
+            ),
+            AuthRejection::TrustpubRequired => forbidden(
+                "New versions of this crate can only be published using Trusted Publishing (see https://crates.io/docs/trusted-publishing).",
+            ),
+            AuthRejection::TrustpubCrateMismatch { crate_name } => forbidden(format!(
+                "The provided access token is not valid for crate `{crate_name}`"
+            )),
+        }
+    }
+}
+
+/// Records a successful authentication check in the `crates_io.auth.checks`
+/// metric.
+///
+/// `endpoint_scope` is the scope the endpoint required, not the scopes of the
+/// token.
+pub fn record_auth_success(
+    parts: &Parts,
+    auth_type: AuthType,
+    endpoint_scope: Option<EndpointScope>,
+) {
+    record_check(parts, auth_type, endpoint_scope, None);
+}
+
+/// Records a rejected authentication check in the `crates_io.auth.checks`
+/// metric.
+///
+/// `endpoint_scope` is the scope the endpoint required, not the scopes of the
+/// token.
+pub fn record_auth_error(
+    parts: &Parts,
+    auth_type: AuthType,
+    endpoint_scope: Option<EndpointScope>,
+    rejection: &AuthRejection,
+) {
+    let error_type = rejection.error_type();
+    record_check(parts, auth_type, endpoint_scope, Some(error_type));
+}
+
+fn record_check(
+    parts: &Parts,
+    auth_type: AuthType,
+    endpoint_scope: Option<EndpointScope>,
+    error_type: Option<&'static str>,
+) {
+    let route = parts.extensions.get::<MatchedPath>();
+    let route = route.map(MatchedPath::as_str);
+    let endpoint_scope = endpoint_scope.map(EndpointScope::as_str);
+
+    let metrics = &parts.server_context().metrics;
+    metrics.auth_check(
+        &parts.method,
+        route,
+        auth_type.as_str(),
+        endpoint_scope,
+        error_type,
+    );
+}
+
+/// The way a request was authenticated, as recorded in the request log and
+/// metrics.
+#[derive(Clone, Copy, Debug)]
+pub enum AuthType {
+    Cookie,
+    /// An API token without endpoint scopes.
+    LegacyToken,
+    /// An API token with endpoint scopes.
+    ScopedToken,
+    Trustpub,
+}
+
+impl AuthType {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AuthType::Cookie => "cookie",
+            AuthType::LegacyToken => "legacy_token",
+            AuthType::ScopedToken => "scoped_token",
+            AuthType::Trustpub => "trustpub",
+        }
+    }
+}
+
+impl fmt::Display for AuthType {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 #[derive(Debug)]
 pub enum Authentication {
     Cookie(CookieAuthentication),
@@ -249,6 +448,16 @@ impl Authentication {
         self.api_token().map(|token| token.id)
     }
 
+    fn auth_type(&self) -> AuthType {
+        match self {
+            Authentication::Cookie(_) => AuthType::Cookie,
+            Authentication::Token(auth) if auth.token.endpoint_scopes.is_none() => {
+                AuthType::LegacyToken
+            }
+            Authentication::Token(_) => AuthType::ScopedToken,
+        }
+    }
+
     pub fn api_token(&self) -> Option<&ApiToken> {
         match self {
             Authentication::Token(token) => Some(&token.token),
@@ -262,21 +471,6 @@ impl Authentication {
             Authentication::Token(token) => &token.user,
         }
     }
-
-    /// Returns an error if the request was authenticated with a legacy API token.
-    ///
-    /// Legacy tokens are tokens without any endpoint scopes. They were created
-    /// before the scoped token feature was introduced.
-    pub fn reject_legacy_tokens(&self) -> AppResult<()> {
-        if let Some(token) = self.api_token()
-            && token.endpoint_scopes.is_none()
-        {
-            return Err(forbidden(
-                "This endpoint cannot be used with legacy API tokens. Use a scoped API token instead.",
-            ));
-        }
-        Ok(())
-    }
 }
 
 #[instrument(skip_all)]
@@ -289,7 +483,7 @@ async fn authenticate_via_cookie(
         .get::<SessionExtension>()
         .expect("missing cookie session");
 
-    let user_id_from_session = session.get("user_id").and_then(|s| s.parse::<i32>().ok());
+    let user_id_from_session = session.get(USER_ID_KEY).and_then(|s| s.parse::<i32>().ok());
     let Some(id) = user_id_from_session else {
         return Ok(None);
     };
@@ -302,6 +496,19 @@ async fn authenticate_via_cookie(
     })?;
 
     ensure_not_locked(&user)?;
+
+    // Check the session cookie epoch against the current user epoch.
+    let epoch = parse_epoch_from_session(session, parts)?;
+    if let Err(e) = ensure_valid_epoch(&user, epoch) {
+        parts.request_log().add(
+            "cause",
+            format!(
+                "user epoch rejected: session cookie had epoch {epoch}, but user epoch is {}",
+                user.session_epoch
+            ),
+        );
+        return Err(e);
+    }
 
     Ok(Some(CookieAuthentication { user }))
 }
@@ -320,10 +527,9 @@ async fn authenticate_via_token(
 
     let token = ApiToken::find_by_api_token(conn, &token)
         .await
-        .map_err(|e| {
-            let cause = format!("invalid token caused by {e}");
-            parts.request_log().add("cause", cause);
-
+        .inspect_err(|err| parts.request_log().add("cause", err))?
+        .ok_or_else(|| {
+            parts.request_log().add("cause", "API token not found");
             forbidden("authentication failed")
         })?;
 
@@ -347,8 +553,9 @@ async fn authenticate(parts: &Parts, conn: &mut AsyncPgConnection) -> AppResult<
     match authenticate_via_cookie(parts, conn).await {
         Ok(None) => {}
         Ok(Some(auth)) => {
-            parts.request_log().add("auth_type", "cookie");
-            return Ok(Authentication::Cookie(auth));
+            let auth = Authentication::Cookie(auth);
+            parts.request_log().add("auth_type", auth.auth_type());
+            return Ok(auth);
         }
         Err(err) => return Err(err),
     }
@@ -356,8 +563,9 @@ async fn authenticate(parts: &Parts, conn: &mut AsyncPgConnection) -> AppResult<
     match authenticate_via_token(parts, conn).await {
         Ok(None) => {}
         Ok(Some(auth)) => {
-            parts.request_log().add("auth_type", "token");
-            return Ok(Authentication::Token(auth));
+            let auth = Authentication::Token(auth);
+            parts.request_log().add("auth_type", auth.auth_type());
+            return Ok(auth);
         }
         Err(err) => return Err(err),
     }
@@ -376,6 +584,38 @@ pub fn ensure_not_locked(user: &User) -> AppResult<()> {
     }
 
     Ok(())
+}
+
+/// Parses the epoch out of the session cookie.
+///
+/// If no epoch exists, we'll treat it as epoch 0 for compatibility with older
+/// session cookies.
+///
+/// If the epoch exists but is invalid, we'll fail authentication, and may want
+/// to investigate further, since the session cookie is signed.
+fn parse_epoch_from_session(session: &SessionExtension, parts: &Parts) -> AppResult<i32> {
+    Ok(session
+        .get(EPOCH_KEY)
+        .map(|epoch_str| {
+            epoch_str.parse().map_err(|_| {
+                parts
+                    .request_log()
+                    .add("cause", format!("cannot parse epoch: {epoch_str}"));
+                forbidden("this action requires authentication")
+            })
+        })
+        .transpose()?
+        .unwrap_or(0))
+}
+
+/// Rejects session cookies from older epochs than the current user session
+/// epoch.
+fn ensure_valid_epoch(user: &User, epoch: i32) -> AppResult<()> {
+    if epoch != user.session_epoch {
+        Err(forbidden("this action requires authentication"))
+    } else {
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -475,5 +715,23 @@ mod tests {
         assert!(auth_check.crate_scope_matches(Some(&vec![cs("tokio-*")])));
         assert!(!auth_check.crate_scope_matches(Some(&vec![cs("anyhow")])));
         assert!(!auth_check.crate_scope_matches(Some(&vec![cs("actix-*")])));
+    }
+
+    #[test]
+    fn legacy_tokens_rejected() {
+        let auth_check = AuthCheck::default().with_endpoint_scope(EndpointScope::ChangeOwners);
+        assert!(!auth_check.rejects_legacy_token(None));
+
+        let auth_check = auth_check.reject_legacy_tokens().for_crate("tokio-console");
+
+        assert!(auth_check.rejects_legacy_token(None));
+        assert!(!auth_check.rejects_legacy_token(Some(&vec![EndpointScope::ChangeOwners])));
+        assert!(!auth_check.rejects_legacy_token(Some(&vec![EndpointScope::Yank])));
+
+        assert!(auth_check.endpoint_scope_matches(Some(&vec![EndpointScope::ChangeOwners])));
+        assert!(!auth_check.endpoint_scope_matches(Some(&vec![EndpointScope::Yank])));
+
+        assert!(auth_check.crate_scope_matches(Some(&vec![cs("tokio-*")])));
+        assert!(!auth_check.crate_scope_matches(Some(&vec![cs("anyhow")])));
     }
 }

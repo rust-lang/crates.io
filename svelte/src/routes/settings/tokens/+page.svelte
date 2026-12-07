@@ -2,23 +2,23 @@
   import type { components } from '@crates-io/api-client';
 
   import { onDestroy } from 'svelte';
-  import { browser } from '$app/environment';
+  import { browser } from '$app/env';
   import { resolve } from '$app/paths';
   import { createClient } from '@crates-io/api-client';
   import { formatDistanceToNow } from 'date-fns';
   import { SvelteSet } from 'svelte/reactivity';
 
-  import CopyButton from '$lib/components/CopyButton.svelte';
-  import Icon from '$lib/components/Icon.svelte';
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-  import PageHeader from '$lib/components/PageHeader.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import Panel from '$lib/components/Panel.svelte';
-  import PatternDescription from '$lib/components/PatternDescription.svelte';
-  import SettingsPage from '$lib/components/SettingsPage.svelte';
-  import Tooltip from '$lib/components/Tooltip.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
-  import { scopeDescription } from '$lib/utils/token-scopes';
+  import CopyButton from '#lib/components/CopyButton.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+  import PageHeader from '#lib/components/PageHeader.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import Panel from '#lib/components/Panel.svelte';
+  import PatternDescription from '#lib/components/PatternDescription.svelte';
+  import SettingsPage from '#lib/components/SettingsPage.svelte';
+  import Tooltip from '#lib/components/Tooltip.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
+  import { scopeDescription } from '#lib/utils/token-scopes.ts';
   import { getTokenPageState } from './+layout.svelte';
 
   type ApiToken = components['schemas']['ApiToken'];
@@ -112,9 +112,9 @@
     on the command line and paste the key when prompted. This will save it to a
     <a href="https://doc.rust-lang.org/cargo/reference/config.html#credentials">local credentials file</a>. For CI
     systems you can use the
-    <a href="https://doc.rust-lang.org/cargo/reference/config.html?highlight=CARGO_REGISTRY_TOKEN#credentials"
-      ><code>CARGO_REGISTRY_TOKEN</code></a
-    >
+    <a href="https://doc.rust-lang.org/cargo/reference/config.html?highlight=CARGO_REGISTRY_TOKEN#credentials">
+      <code>CARGO_REGISTRY_TOKEN</code>
+    </a>
     environment variable, but make sure that the token stays secret!
   </p>
 
@@ -204,15 +204,13 @@
             {/if}
 
             <div class="actions">
-              <!-- eslint-disable svelte/no-navigation-without-resolve -->
               <a
-                href={`${resolve('/settings/tokens/new')}?from=${token.id}`}
+                href={resolve(`/settings/tokens/new?from=${token.id}`)}
                 class="regenerate-button button button--small"
                 data-test-regenerate-token-button
               >
                 Regenerate
               </a>
-              <!-- eslint-enable svelte/no-navigation-without-resolve -->
               {#if !isExpired(token)}
                 <button
                   type="button"
@@ -260,7 +258,7 @@
   }
 
   .explainer {
-    line-height: 1.5;
+    line-height: var(--line-height-body);
   }
 
   .token-list {
@@ -273,7 +271,7 @@
     }
 
     > * + * {
-      border-top: 1px solid light-dark(hsla(51, 90%, 42%, 0.25), #424242);
+      border-top: 1px solid var(--divider-color);
     }
   }
 
@@ -301,12 +299,12 @@
 
   .regenerate-button {
     flex-grow: 1;
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
   }
 
   .revoke-button {
     flex-grow: 1;
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
   }
 
   .actions > :global(.spinner) {
@@ -328,7 +326,7 @@
     background: var(--main-color);
     color: light-dark(white, #141413);
     font-family: var(--font-monospace);
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
     margin-top: var(--space-xs);
   }
 
@@ -359,8 +357,8 @@
     margin: var(--space-m) 0;
     padding: var(--space-xl-2xl);
     border: 2px light-dark(black, white) dashed;
-    border-radius: var(--space-3xs);
-    background-color: light-dark(white, #141413);
+    border-radius: var(--border-radius-small);
+    background-color: var(--surface);
     box-shadow: 0 2px 3px light-dark(hsla(51, 50%, 45%, 0.35), #232321);
   }
 

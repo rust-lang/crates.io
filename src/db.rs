@@ -52,11 +52,8 @@ pub fn connection_url(config: &DbPoolConfig) -> String {
 
     // Configure the time it takes for diesel to return an error when there is full packet loss
     // between the application and the database.
-    maybe_append_url_param(
-        &mut url,
-        "tcp_user_timeout",
-        &config.tcp_timeout.as_millis().to_string(),
-    );
+    let tcp_timeout_ms = config.tcp_timeout.as_millis();
+    maybe_append_url_param(&mut url, "tcp_user_timeout", &tcp_timeout_ms.to_string());
 
     url.into()
 }
@@ -146,5 +143,35 @@ impl From<ConnectionConfig> for Hook<AsyncPgConnection> {
                 result.map_err(|err| HookError::message(err.to_string()))
             })
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pool_config(tcp_timeout: Duration) -> DbPoolConfig {
+        DbPoolConfig {
+            url: "postgres://localhost/crates".into(),
+            read_only_mode: false,
+            pool_size: 1,
+            tcp_timeout,
+            connection_timeout: Duration::from_secs(30),
+            statement_timeout: Duration::from_secs(30),
+            enforce_tls: false,
+        }
+    }
+
+    #[track_caller]
+    fn assert_tcp_user_timeout(tcp_timeout: Duration) {
+        let url = connection_url(&pool_config(tcp_timeout));
+        let config = url.parse::<tokio_postgres::Config>().unwrap();
+        assert_eq!(config.get_tcp_user_timeout(), Some(&tcp_timeout));
+    }
+
+    #[test]
+    fn connection_url_preserves_tcp_timeout() {
+        assert_tcp_user_timeout(Duration::from_secs(15));
+        assert_tcp_user_timeout(Duration::from_millis(500));
     }
 }

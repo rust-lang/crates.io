@@ -38,7 +38,7 @@
 
 <style>
   .blurb {
-    margin: var(--space-l) var(--space-s);
+    margin: var(--space-m) var(--space-s);
     display: flex;
     gap: var(--space-l);
 
@@ -50,13 +50,13 @@
 
   .intro {
     flex: 6;
-    line-height: 1.5;
+    line-height: var(--line-height-body);
   }
 
   .stats {
     flex: 4;
     display: flex;
     flex-direction: column;
-    gap: var(--space-s);
+    gap: var(--space-xs);
   }
 </style>

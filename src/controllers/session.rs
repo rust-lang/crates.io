@@ -1,4 +1,5 @@
 use crate::controllers::helpers::OkResponse;
+use crate::controllers::user::me::AuthenticatedUser;
 use crate::email::EmailMessage;
 use crate::email::Emails;
 use crate::middleware::log_request::RequestLogExt;
@@ -26,6 +27,15 @@ use oauth2::{AuthorizationCode, CsrfToken, Scope, TokenResponse};
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
 use tracing::{error, warn};
+
+/// Session key containing the authenticated user ID.
+pub const USER_ID_KEY: &str = "user_id";
+
+/// Session key containing the authenticated user's session epoch.
+pub const EPOCH_KEY: &str = "epoch";
+
+/// Session key containing the GitHub OAuth CSRF token.
+const GITHUB_OAUTH_STATE_KEY: &str = "github_oauth_state";
 
 /// Session key containing serialized pending-signup state.
 pub const PENDING_SIGNUP_KEY: &str = "pending_signup";
@@ -71,7 +81,7 @@ pub async fn begin_session(ctx: ServerContext, session: SessionExtension) -> Jso
         .url();
 
     let state = state.secret().to_string();
-    session.insert("github_oauth_state".to_string(), state.clone());
+    session.insert(GITHUB_OAUTH_STATE_KEY.to_string(), state.clone());
 
     let url = url.to_string();
     Json(BeginResponse { url, state })
@@ -91,7 +101,6 @@ pub struct AuthorizeBody {
 #[derive(Debug, Serialize, utoipa::ToSchema)]
 #[serde(tag = "status", rename_all = "snake_case")]
 pub enum AuthorizeResponse {
-    /// The GitHub OAuth flow signed in a crates.io user.
     SignedIn(#[schema(inline)] EncodableMe),
     /// The GitHub account needs a crates.io account.
     SignupRequired,
@@ -146,7 +155,6 @@ pub struct SignupResponse {
 /// Request to complete a pending signup.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct CompletePendingSignupRequest {
-    /// User-controlled signup details.
     #[schema(inline)]
     signup: CompletePendingSignupData,
 }
@@ -201,7 +209,7 @@ pub async fn get_pending_signup(
     if !ctx.config.features.explicit_signup_enabled {
         return Err(not_found());
     }
-    if session.get("user_id").is_some() {
+    if session.get(USER_ID_KEY).is_some() {
         return Err(bad_request("You are already signed in."));
     }
 
@@ -239,7 +247,7 @@ pub async fn complete_pending_signup(
     if !ctx.config.features.explicit_signup_enabled {
         return Err(not_found());
     }
-    if session.get("user_id").is_some() {
+    if session.get(USER_ID_KEY).is_some() {
         return Err(bad_request("You are already signed in."));
     }
 
@@ -248,7 +256,7 @@ pub async fn complete_pending_signup(
     github_user.email = Some(body.signup.email.to_string());
 
     let mut conn = ctx.db_write().await?;
-    let (user_id, user) = conn
+    let (user_id, user, session_epoch) = conn
         .transaction(async |conn| {
             let user_id = create_user(
                 &github_user,
@@ -257,14 +265,21 @@ pub async fn complete_pending_signup(
                 conn,
             )
             .await?;
-            let user = super::user::me::authenticated_user(conn, user_id).await?;
-            Ok::<_, BoxedAppError>((user_id, user))
+
+            let AuthenticatedUser {
+                user,
+                session_epoch,
+            } = super::user::me::authenticated_user(conn, user_id).await?;
+
+            Ok::<_, BoxedAppError>((user_id, user, session_epoch))
         })
         .await?;
 
     session.remove(PENDING_SIGNUP_KEY);
-    session.insert("user_id".to_string(), user_id.to_string());
-    Ok(user)
+    session.insert(USER_ID_KEY.to_string(), user_id.to_string());
+    session.insert(EPOCH_KEY.to_string(), session_epoch.to_string());
+
+    Ok(Json(user))
 }
 
 /// Cancel a pending signup.
@@ -313,7 +328,7 @@ pub async fn authorize_session(
 ) -> AppResult<Json<AuthorizeResponse>> {
     // Make sure that the state we just got matches the session state that we
     // should have issued earlier.
-    let session_state = session.remove("github_oauth_state").map(CsrfToken::new);
+    let session_state = session.remove(GITHUB_OAUTH_STATE_KEY).map(CsrfToken::new);
     if session_state.is_none_or(|session_state| body.state.secret() != session_state.secret()) {
         return Err(bad_request("invalid state parameter"));
     }
@@ -365,16 +380,21 @@ pub async fn authorize_session(
             // the request log here.
             req.request_log().add("uid", user_id);
 
-            let Json(user) = super::user::me::authenticated_user(&mut conn, user_id).await?;
+            let AuthenticatedUser {
+                user,
+                session_epoch,
+            } = super::user::me::authenticated_user(&mut conn, user_id).await?;
 
             session.remove(PENDING_SIGNUP_KEY);
-            session.insert("user_id".to_string(), user_id.to_string());
+            session.insert(USER_ID_KEY.to_string(), user_id.to_string());
+            session.insert(EPOCH_KEY.to_string(), session_epoch.to_string());
             Ok(Json(AuthorizeResponse::SignedIn(user)))
         }
         None => {
             let pending_signup = PendingSignup::new(ghuser, encrypted_token);
             let pending_signup = serde_json::to_string(&pending_signup)?;
-            session.remove("user_id");
+            session.remove(USER_ID_KEY);
+            session.remove(EPOCH_KEY);
             session.insert(PENDING_SIGNUP_KEY.to_string(), pending_signup);
             Ok(Json(AuthorizeResponse::SignupRequired))
         }
@@ -463,8 +483,8 @@ async fn update_user(
     // First, try to update an existing `oauth_github` record with the specified GitHub ID
     // and the associated `users` record.
     //
-    // For now, update user display name, gh_login, and username. Eventually, we will
-    // get rid of `gh_login` and stop syncing `name` and `username` with GitHub.
+    // For now, update user display name and username. Eventually, we will stop syncing `name` and
+    // `username` with GitHub.
     let oauth_github = diesel::update(oauth_github::table)
         .filter(oauth_github::account_id.eq(gh_user.id as i64))
         .set((
@@ -480,8 +500,6 @@ async fn update_user(
         .set((
             users::name.eq(gh_user.name.as_ref()),
             users::username.eq(&gh_user.login),
-            // These fields are soon to be deprecated.
-            users::gh_login.eq(&gh_user.login),
         ))
         .execute(conn)
         .await?;
@@ -503,8 +521,6 @@ async fn create_user(
     conn: &mut AsyncPgConnection,
 ) -> QueryResult<i32> {
     let new_user = NewUser::builder()
-        .gh_id(gh_user.id)
-        .gh_login(&gh_user.login)
         .username(&gh_user.login)
         .maybe_name(gh_user.name.as_deref())
         .build();
@@ -539,7 +555,7 @@ async fn create_user(
                 "user_confirm",
                 context! {
                     user_name => new_user.username,
-                    domain => emails.domain,
+                    domain => &emails.domain,
                     token => token.expose_secret()
                 },
             );
@@ -582,7 +598,7 @@ async fn find_user_by_gh_id(mut conn: &AsyncPgConnection, gh_id: i32) -> QueryRe
     ),
 )]
 pub async fn end_session(session: SessionExtension) -> OkResponse {
-    session.remove("user_id");
+    session.remove(USER_ID_KEY);
     session.remove(PENDING_SIGNUP_KEY);
     OkResponse::new()
 }

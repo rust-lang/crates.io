@@ -4,11 +4,14 @@
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
 
-  import CrateFollowButton from '$lib/components/CrateFollowButton.svelte';
-  import KeywordPill from '$lib/components/KeywordPill.svelte';
-  import * as NavTabs from '$lib/components/nav-tabs';
-  import Tooltip from '$lib/components/Tooltip.svelte';
-  import { getSession } from '$lib/utils/session.svelte';
+  import CrateFollowButton from '#lib/components/CrateFollowButton.svelte';
+  import KeywordPill from '#lib/components/KeywordPill.svelte';
+  import * as NavTabs from '#lib/components/nav-tabs/index.ts';
+  import Tooltip from '#lib/components/Tooltip.svelte';
+  import { versionHref } from '#lib/components/version-switcher/version-href.ts';
+  import { VersionStore } from '#lib/components/version-switcher/version-store.svelte.ts';
+  import VersionSwitcher from '#lib/components/version-switcher/VersionSwitcher.svelte';
+  import { getSession } from '#lib/utils/session.svelte.ts';
 
   type Crate = components['schemas']['Crate'];
   type Version = components['schemas']['Version'];
@@ -40,6 +43,8 @@
 
   let { crate, version, versionNum: version_num, keywords = [], ownersPromise }: Props = $props();
   let crate_id = $derived(crate.id);
+
+  let versionStore = $derived(new VersionStore(crate_id));
 
   let session = getSession();
 
@@ -79,7 +84,15 @@
     <h1 class="heading">
       <span data-test-crate-name>{crate.name}</span>
       {#if version}
-        <small data-test-crate-version>v{version.num}</small>
+        <small data-test-crate-version>
+          <VersionSwitcher
+            store={versionStore}
+            crateName={crate.name}
+            currentNum={version.num}
+            defaultNum={crate.default_version ?? undefined}
+            versionHref={num => versionHref(page.route.id, page.params, crate_id, num)}
+          />
+        </small>
       {/if}
     </h1>
 
@@ -118,7 +131,7 @@
   {/if}
 </div>
 
-<NavTabs.Root aria-label="{crate.name} crate subpages" class="mb-s">
+<NavTabs.Root aria-label="{crate.name} crate subpages" class="mb-s crate-tabs">
   <NavTabs.Tab href={readmeHref} data-test-readme-tab>Readme</NavTabs.Tab>
   <NavTabs.Tab href={codeHref} active={codeActive} data-test-code-tab>Code</NavTabs.Tab>
   <NavTabs.Tab href={versionsHref} data-test-versions-tab>
@@ -132,15 +145,17 @@
     {#if owners?.some(o => o.kind === 'user' && o.id === session.currentUser?.id)}
       <NavTabs.Tab href={settingsHref} data-test-settings-tab>Settings</NavTabs.Tab>
     {/if}
+  {:catch}
+    <!-- Ownership is unknown without the owners list, so the Settings tab stays hidden. -->
   {/await}
 </NavTabs.Root>
 
 <style>
   .header {
-    --shadow: 0 2px 3px light-dark(hsla(51, 50%, 44%, 0.35), #232321);
+    --shadow: var(--surface-shadow-muted);
 
     padding: var(--space-s) var(--space-m);
-    background-color: light-dark(white, #141413);
+    background-color: var(--surface);
     margin-bottom: var(--space-s);
     border-radius: 5px;
     box-shadow: var(--shadow);
@@ -172,7 +187,7 @@
     overflow: hidden;
 
     background: light-dark(oklch(0.9 0.02 24), oklch(0.25 0.03 24));
-    border-radius: 99999px;
+    border-radius: var(--border-radius-pill);
     padding: var(--space-4xs) var(--space-2xs);
     font-size: calc(0.9 * var(--space-xs));
     font-weight: 600;
@@ -219,6 +234,14 @@
     .description,
     .keywords {
       grid-column: 1 / 3;
+    }
+  }
+
+  :global(.crate-tabs) {
+    /* Extend the tab bar to the screen edges, matching the readme below it */
+    @media only screen and (max-width: 550px) {
+      --nav-tabs-inset: var(--main-layout-padding);
+      margin-inline: calc(var(--main-layout-padding) * -1);
     }
   }
 </style>

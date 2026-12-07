@@ -4,6 +4,7 @@ use crates_io::schema::background_jobs;
 use crates_io::worker::jobs;
 use crates_io_index::testing::UpstreamIndex;
 use crates_io_worker::BackgroundJob;
+use diesel::QueryDsl;
 use diesel_async::RunQueryDsl;
 use git2::ErrorCode;
 use insta::assert_snapshot;
@@ -37,21 +38,43 @@ async fn archive_index_branch() {
         .empty()
         .await;
 
-    let conn = app.db_conn().await;
+    let mut conn = app.db_conn().await;
     seed_snapshot_branch(app.upstream_index());
     let expected_oid = app.upstream_index().branch_oid(SNAPSHOT_BRANCH).unwrap();
 
     let job = jobs::ArchiveIndexBranch::new(SNAPSHOT_BRANCH);
     assert_ok!(job.enqueue(&conn).await);
-    app.run_pending_background_jobs().await;
+    // Cleanup cannot parse the local `file://` source URL, so that job fails.
+    let error = app.try_run_pending_background_jobs().await.unwrap_err();
+    assert_eq!(error.to_string(), "1 jobs failed");
 
     assert_eq!(archive.branch_oid(SNAPSHOT_BRANCH).unwrap(), expected_oid);
-    let archive_repo = archive.repository.lock().unwrap();
-    let error = archive_repo
-        .find_reference("refs/heads/temp")
-        .err()
+    {
+        let archive_repo = archive.repository.lock().unwrap();
+        let error = archive_repo
+            .find_reference("refs/heads/temp")
+            .err()
+            .unwrap();
+        assert_eq!(error.code(), ErrorCode::NotFound);
+    }
+
+    let (job_type, data): (String, serde_json::Value) = background_jobs::table
+        .select((background_jobs::job_type, background_jobs::data))
+        .get_result(&mut conn)
+        .await
         .unwrap();
-    assert_eq!(error.code(), ErrorCode::NotFound);
+    assert_eq!(job_type, jobs::DeleteArchivedIndexBranch::JOB_NAME);
+    assert_eq!(data, serde_json::json!({ "branch": SNAPSHOT_BRANCH }));
+
+    assert_snapshot!(app.zulip_snapshot(), @"
+    #t-crates-io > index squashing: Archiving the `snapshot-test` branch…
+    #t-crates-io > index squashing: The `snapshot-test` branch with 1 commits was copied to the archive repository.
+    ");
+
+    diesel::delete(background_jobs::table)
+        .execute(&mut conn)
+        .await
+        .unwrap();
 }
 
 /// With no `index_archive_url` configured, the job should succeed as a no-op
@@ -68,6 +91,8 @@ async fn archive_index_branch_without_url_configured() {
     let job = jobs::ArchiveIndexBranch::new(SNAPSHOT_BRANCH);
     assert_ok!(job.enqueue(&conn).await);
     app.run_pending_background_jobs().await;
+
+    assert_snapshot!(app.zulip_snapshot(), @"");
 }
 
 /// With an archive URL configured but no index sync GitHub App wired into the
@@ -91,6 +116,11 @@ async fn archive_index_branch_without_index_sync_github_app() {
     let job = jobs::ArchiveIndexBranch::new(SNAPSHOT_BRANCH);
     assert_ok!(job.enqueue(&conn).await);
     assert_snapshot!(app.try_run_pending_background_jobs().await.unwrap_err(), @"1 jobs failed");
+
+    assert_snapshot!(app.zulip_snapshot(), @"
+    #t-crates-io > index squashing: Archiving the `snapshot-test` branch…
+    #t-crates-io > index squashing: Archiving the `snapshot-test` branch failed. See the logs for details.
+    ");
 
     diesel::delete(background_jobs::table)
         .execute(&mut conn)
@@ -117,6 +147,11 @@ async fn archive_index_branch_missing_branch() {
     let job = jobs::ArchiveIndexBranch::new("does-not-exist");
     assert_ok!(job.enqueue(&conn).await);
     assert_snapshot!(app.try_run_pending_background_jobs().await.unwrap_err(), @"1 jobs failed");
+
+    assert_snapshot!(app.zulip_snapshot(), @"
+    #t-crates-io > index squashing: Archiving the `does-not-exist` branch…
+    #t-crates-io > index squashing: Archiving the `does-not-exist` branch failed. See the logs for details.
+    ");
 
     // The archive repo must not have gained a matching branch; we expect a
     // `NotFound` error back with a stable message.

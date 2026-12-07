@@ -5,23 +5,6 @@
  */
 
 export interface paths {
-    "/api/private/crate_owner_invitations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List all crate owner invitations for a crate or user. */
-        get: operations["list_crate_owner_invitations"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/private/session": {
         parameters: {
             query?: never;
@@ -178,6 +161,63 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crate_owner_invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List crate owner invitations for a crate or user.
+         * @description Only pending invitations that haven't expired are returned.
+         *
+         *     Listing the invitations of a user accepts cookie authentication or API
+         *     tokens with the `crate-owner-invitations` scope. Legacy tokens without
+         *     scopes are refused. Tokens with crate scopes only see invitations for
+         *     matching crates.
+         *
+         *     Listing the invitations of a crate accepts cookie authentication or API
+         *     tokens with the `change-owners` scope and a crate scope that matches the
+         *     crate. Legacy tokens without scopes are refused.
+         */
+        get: operations["list_crate_owner_invitations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/crate_owner_invitations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Accept, decline or revoke a crate owner invitation.
+         * @description Only the invitee can accept or decline an invitation. This accepts cookie
+         *     authentication or API tokens with the `crate-owner-invitations` scope and a
+         *     crate scope that matches the invitation's crate.
+         *
+         *     Any user owner of the crate can revoke the invitation. This accepts cookie
+         *     authentication or API tokens with the `change-owners` scope and a crate
+         *     scope that matches the invitation's crate. Team owners are refused.
+         *
+         *     Legacy tokens without scopes are refused.
+         */
+        patch: operations["update_crate_owner_invitation"];
         trace?: never;
     };
     "/api/v1/crates": {
@@ -654,23 +694,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/me/crate_owner_invitations": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** List all crate owner invitations for the authenticated user. */
-        get: operations["list_crate_owner_invitations_for_user"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/me/crate_owner_invitations/accept/{token}": {
         parameters: {
             query?: never;
@@ -696,7 +719,11 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /** Accept or decline a crate owner invitation. */
+        /**
+         * Accept or decline a crate owner invitation.
+         * @deprecated
+         * @description This endpoint is deprecated. Use `PATCH /api/v1/crate_owner_invitations/{id}` instead.
+         */
         put: operations["handle_crate_owner_invitation"];
         post?: never;
         delete?: never;
@@ -1386,6 +1413,13 @@ export interface components {
              */
             expires_at: string;
             /**
+             * Format: int64
+             * @description An opaque identifier for the invitation. A new invitation for the same
+             *     user and crate gets a new `id`.
+             * @example 42
+             */
+            id: number;
+            /**
              * Format: int32
              * @description The ID of the user who was invited to be a crate owner.
              * @example 42
@@ -1397,7 +1431,14 @@ export interface components {
              * @example 3
              */
             inviter_id: number;
+            /** @description The state of the invitation. */
+            state: components["schemas"]["CrateOwnerInvitationState"];
         };
+        /**
+         * @description The state of a crate owner invitation.
+         * @enum {string}
+         */
+        CrateOwnerInvitationState: "pending" | "accepted" | "declined" | "revoked";
         Dependency: {
             /**
              * @description The name of the crate this dependency points to.
@@ -1445,7 +1486,7 @@ export interface components {
             version_id: number;
         };
         /** @enum {string} */
-        EndpointScope: "publish-new" | "publish-update" | "trusted-publishing" | "yank" | "change-owners";
+        EndpointScope: "publish-new" | "publish-update" | "trusted-publishing" | "yank" | "change-owners" | "crate-owner-invitations";
         GitHubConfig: {
             /** @example regex */
             crate: string;
@@ -1514,48 +1555,6 @@ export interface components {
              * @example http
              */
             keyword: string;
-        };
-        LegacyCrateOwnerInvitation: {
-            /**
-             * Format: int32
-             * @description The ID of the crate that the user was invited to be an owner of.
-             * @example 123
-             */
-            crate_id: number;
-            /**
-             * @description The name of the crate that the user was invited to be an owner of.
-             * @example serde
-             */
-            crate_name: string;
-            /**
-             * Format: date-time
-             * @description The date and time this invitation was created.
-             * @example 2019-12-13T13:46:41Z
-             */
-            created_at: string;
-            /**
-             * Format: date-time
-             * @description The date and time this invitation will expire.
-             * @example 2020-01-13T13:46:41Z
-             */
-            expires_at: string;
-            /**
-             * @description The username of the user who sent the invitation.
-             * @example ghost
-             */
-            invited_by_username: string;
-            /**
-             * Format: int32
-             * @description The ID of the user who was invited to be a crate owner.
-             * @example 42
-             */
-            invitee_id: number;
-            /**
-             * Format: int32
-             * @description The ID of the user who sent the invitation.
-             * @example 3
-             */
-            inviter_id: number;
         };
         /** @description This type contains public data for an external account of a crates.io user. */
         LinkedAccount: {
@@ -1643,7 +1642,28 @@ export interface components {
             other: string[];
         };
         ReleaseTrackDetails: {
+            /**
+             * Format: int64
+             * @description The number of versions in this release track, including yanked
+             *     versions and pre-releases.
+             * @example 42
+             */
+            count: number;
+            /**
+             * Format: date-time
+             * @description When the first version in this release track was published.
+             * @example 2019-12-13T13:46:41Z
+             */
+            first_published: string;
             highest: string;
+            /**
+             * Format: date-time
+             * @description When the most recent version in this release track was published.
+             * @example 2026-07-20T17:06:09Z
+             */
+            last_published: string;
+            /** @description Whether all versions in this release track are yanked. */
+            yanked: boolean;
         };
         /** @description Public GitHub account details displayed while a user completes signup. */
         SignupDetails: {
@@ -1890,7 +1910,7 @@ export interface components {
              * @example 1.0.0
              */
             num: string;
-            published_by: null | components["schemas"]["User"];
+            published_by: components["schemas"]["User"] | null;
             /**
              * @description The API path to download the crate's README file as HTML code.
              * @example /api/v1/crates/serde/1.0.0/readme
@@ -1907,7 +1927,7 @@ export interface components {
              * @example 1.31
              */
             rust_version: string | null;
-            trustpub_data: null | components["schemas"]["TrustpubData"];
+            trustpub_data: components["schemas"]["TrustpubData"] | null;
             /**
              * Format: date-time
              * @description The date and time this version was last updated (i.e. yanked or unyanked).
@@ -1975,88 +1995,6 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_crate_owner_invitations: {
-        parameters: {
-            query?: {
-                /**
-                 * @description Filter crate owner invitations by crate name.
-                 *
-                 *     Only crate owners can query pending invitations for their crate.
-                 */
-                crate_name?: string;
-                /**
-                 * @description The ID of the user who was invited to be a crate owner.
-                 *
-                 *     This parameter needs to match the authenticated user's ID.
-                 */
-                invitee_id?: number;
-                /**
-                 * @description The page number to request.
-                 *
-                 *     This parameter is mutually exclusive with `seek` and not supported for
-                 *     all requests.
-                 */
-                page?: number;
-                /** @description The number of items to request per page. */
-                per_page?: number;
-                /**
-                 * @description The seek key to request.
-                 *
-                 *     This parameter is mutually exclusive with `page` and not supported for
-                 *     all requests.
-                 *
-                 *     The seek key can usually be found in the `meta.next_page` field of
-                 *     paginated responses.
-                 */
-                seek?: string;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description The list of crate owner invitations. */
-                        invitations: components["schemas"]["CrateOwnerInvitation"][];
-                        meta: {
-                            /**
-                             * @description Query parameter string to fetch the next page of results.
-                             * @example ?seek=c0ffee
-                             */
-                            next_page: string | null;
-                        };
-                        /** @description The list of users referenced in the crate owner invitations. */
-                        users: components["schemas"]["User"][];
-                    };
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
     end_session: {
         parameters: {
             query?: never;
@@ -2269,7 +2207,7 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
-                    /** @description User-controlled signup details. */
+                    /** @description User-controlled details for a pending signup. */
                     signup: {
                         /**
                          * Format: email
@@ -2554,6 +2492,141 @@ export interface operations {
                     "application/json": {
                         /** @example true */
                         ok: boolean;
+                    };
+                };
+            };
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    list_crate_owner_invitations: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Filter crate owner invitations by crate name.
+                 *
+                 *     Only crate owners can query pending invitations for their crate.
+                 */
+                crate_name?: string;
+                /**
+                 * @description The ID of the user who was invited to be a crate owner.
+                 *
+                 *     This parameter needs to match the authenticated user's ID.
+                 */
+                invitee_id?: number;
+                /**
+                 * @description The page number to request.
+                 *
+                 *     This parameter is mutually exclusive with `seek` and not supported for
+                 *     all requests.
+                 */
+                page?: number;
+                /** @description The number of items to request per page. */
+                per_page?: number;
+                /**
+                 * @description The seek key to request.
+                 *
+                 *     This parameter is mutually exclusive with `page` and not supported for
+                 *     all requests.
+                 *
+                 *     The seek key can usually be found in the `meta.next_page` field of
+                 *     paginated responses.
+                 */
+                seek?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The list of crate owner invitations. */
+                        crate_owner_invitations: components["schemas"]["CrateOwnerInvitation"][];
+                        meta: {
+                            /**
+                             * @description Query parameter string to fetch the next page of results.
+                             * @example ?seek=c0ffee
+                             */
+                            next_page: string | null;
+                        };
+                        /** @description The list of users referenced in the crate owner invitations. */
+                        users: components["schemas"]["User"][];
+                    };
+                };
+            };
+            /** @description Client Error */
+            "4XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+            /** @description Server Error */
+            "5XX": {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiErrorResponse"];
+                };
+            };
+        };
+    };
+    update_crate_owner_invitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description ID of the crate owner invitation */
+                id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    crate_owner_invitation: {
+                        /** @description The new state of the invitation. */
+                        state: components["schemas"]["CrateOwnerInvitationState"];
+                    };
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description The invitation in its final state. */
+                        crate_owner_invitation: components["schemas"]["CrateOwnerInvitation"];
                     };
                 };
             };
@@ -4319,49 +4392,6 @@ export interface operations {
             };
         };
     };
-    list_crate_owner_invitations_for_user: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Successful Response */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description The list of crate owner invitations. */
-                        crate_owner_invitations: components["schemas"]["LegacyCrateOwnerInvitation"][];
-                        /** @description The list of users referenced in the crate owner invitations. */
-                        users: components["schemas"]["User"][];
-                    };
-                };
-            };
-            /** @description Client Error */
-            "4XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-            /** @description Server Error */
-            "5XX": {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["ApiErrorResponse"];
-                };
-            };
-        };
-    };
     accept_crate_owner_invitation_with_token: {
         parameters: {
             query?: never;
@@ -5652,7 +5682,8 @@ export const pathsApiPrivateSessionAuthorizePostResponses200ContentApplicationJs
 export const pathsApiPrivateSessionAuthorizePostResponses200ContentApplicationJsonOneOf1StatusValues: ReadonlyArray<Extract<FlattenedDeepRequired<paths>["/api/private/session/authorize"]["post"]["responses"]["200"]["content"]["application/json"], {
     status: unknown;
 }>["status"]> = ["signup_required"];
-export const endpointScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EndpointScope"]> = ["publish-new", "publish-update", "trusted-publishing", "yank", "change-owners"];
+export const crateOwnerInvitationStateValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["CrateOwnerInvitationState"]> = ["pending", "accepted", "declined", "revoked"];
+export const endpointScopeValues: ReadonlyArray<FlattenedDeepRequired<components>["schemas"]["EndpointScope"]> = ["publish-new", "publish-update", "trusted-publishing", "yank", "change-owners", "crate-owner-invitations"];
 export const linkedAccountOneOf0ProviderValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["LinkedAccount"], {
     provider: unknown;
 }>["provider"]> = ["github"];

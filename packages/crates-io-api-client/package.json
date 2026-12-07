@@ -22,8 +22,8 @@
     "openapi-fetch": "0.17.0"
   },
   "devDependencies": {
-    "msw": "2.15.0",
+    "msw": "3.0.8",
     "openapi-typescript": "7.13.0",
-    "vitest": "5.0.1"
+    "vitest": "5.1.2"
   }
 }

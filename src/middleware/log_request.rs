@@ -23,7 +23,19 @@ use std::time::Instant;
 use tracing::{Level, event};
 
 #[derive(Clone, Debug)]
-pub struct ErrorField(pub String);
+pub struct ErrorField {
+    kind: &'static str,
+    message: String,
+}
+
+impl ErrorField {
+    pub fn new(kind: &'static str, message: impl Into<String>) -> Self {
+        Self {
+            kind,
+            message: message.into(),
+        }
+    }
+}
 
 #[derive(Clone, Debug)]
 pub struct CauseField(pub String);
@@ -84,6 +96,10 @@ pub async fn log_requests(
         serde_json::to_string(&metadata).unwrap_or_default()
     };
 
+    let error = response.extensions().get::<ErrorField>();
+    let error_kind = error.map(|e| e.kind);
+    let error_message = error.map(|e| e.message.as_str());
+
     event!(
         target: "http",
         Level::INFO,
@@ -92,13 +108,14 @@ pub async fn log_requests(
         http.method = %method,
         http.url = %url,
         http.matched_path = %matched_path,
-        http.request_id = %request_metadata.request_id.as_ref().map(|h| h.as_str()).unwrap_or_default(),
-        http.useragent = %request_metadata.user_agent.as_ref().map(|h| h.as_str()).unwrap_or_default(),
-        http.request.headers.hashed_authorization = hashed_auth_header.unwrap_or_default(),
-        http.request.headers.hashed_cookie = hashed_cookie_header.unwrap_or_default(),
+        http.request_id = request_metadata.request_id.as_ref().map(|h| h.as_str()),
+        http.useragent = request_metadata.user_agent.as_ref().map(|h| h.as_str()),
+        http.request.headers.hashed_authorization = hashed_auth_header,
+        http.request.headers.hashed_cookie = hashed_cookie_header,
         http.status_code = status.as_u16(),
-        cause = response.extensions().get::<CauseField>().map(|e| e.0.as_str()).unwrap_or_default(),
-        error.message = response.extensions().get::<ErrorField>().map(|e| e.0.as_str()).unwrap_or_default(),
+        cause = response.extensions().get::<CauseField>().map(|e| e.0.as_str()),
+        error.kind = error_kind,
+        error.message = error_message,
         %custom_metadata,
         "{method} {url} → {status} ({duration:?})",
     );
@@ -111,10 +128,7 @@ pub struct RequestLog(Arc<Mutex<Vec<(&'static str, String)>>>);
 
 impl RequestLog {
     pub fn add<V: Display>(&self, key: &'static str, value: V) {
-        let mut metadata = self.lock();
-        metadata.push((key, value.to_string()));
-
-        sentry::configure_scope(|scope| scope.set_extra(key, value.to_string().into()));
+        self.lock().push((key, value.to_string()));
     }
 }
 

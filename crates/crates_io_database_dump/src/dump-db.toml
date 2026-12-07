@@ -60,6 +60,7 @@ crate_id = "public"
 downloads = "public"
 
 [crate_owner_invitations.columns]
+id = "private"
 invited_user_id = "private"
 invited_by_user_id = "private"
 crate_id = "private"
@@ -257,15 +258,14 @@ expires_at = "private"
 
 [users.columns]
 id = "public"
-gh_login = "public"
 name = "public"
-gh_id = "public"
 username = "public"
 created_at = "public"
 account_lock_reason = "private"
 account_lock_until = "private"
 is_admin = "private"
 publish_notifications = "private"
+session_epoch = "private"
 
 [version_downloads]
 dependencies = ["versions"]

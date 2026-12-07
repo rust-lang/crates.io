@@ -1,5 +1,6 @@
 import { createClient } from '@crates-io/api-client';
-import { error } from '@sveltejs/kit';
+
+import { loadApi } from '#lib/utils/api.ts';
 
 const DEFAULT_PER_PAGE = 100;
 
@@ -12,25 +13,15 @@ export async function load({ fetch, params, url, depends }) {
   let sort = url.searchParams.get('sort') ?? 'date';
   let perPage = Number(url.searchParams.get('per_page')) || DEFAULT_PER_PAGE;
 
-  let response;
-  try {
-    response = await client.GET('/api/v1/crates/{name}/versions', {
+  let { versions, meta } = await loadApi(
+    client.GET('/api/v1/crates/{name}/versions', {
       params: {
         path: { name: crateName },
         query: { sort, per_page: perPage, include: 'release_tracks' },
       },
-    });
-  } catch {
-    // Network errors are treated as `504 Gateway Timeout`
-    loadVersionsError(504);
-  }
-
-  let status = response.response.status;
-  if (response.error) {
-    loadVersionsError(status);
-  }
-
-  let { versions, meta } = response.data;
+    }),
+    { message: 'Failed to load versions' },
+  );
   let releaseTracks = meta.release_tracks ?? {};
 
   return {
@@ -39,8 +30,4 @@ export async function load({ fetch, params, url, depends }) {
     releaseTracks,
     nextPage: meta.next_page ?? null,
   };
-}
-
-function loadVersionsError(status: number): never {
-  error(status, { message: 'Failed to load versions', tryAgain: true });
 }

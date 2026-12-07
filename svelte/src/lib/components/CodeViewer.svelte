@@ -4,10 +4,11 @@
 
   import { onMount, untrack } from 'svelte';
   import { CodeView } from '@pierre/diffs';
+  import { resolveSearchShortcut } from '@pierre/diffs/edit';
   import { getOrCreateWorkerPoolSingleton } from '@pierre/diffs/worker';
   import WorkerUrl from '@pierre/diffs/worker/worker.js?worker&url';
 
-  import { registerCustomExtensions } from '$lib/utils/syntax-language';
+  import { registerCustomExtensions } from '#lib/utils/syntax-language.ts';
 
   interface Props {
     content: { path: string; text: string; meta: string; cacheKey: string } | null;
@@ -26,6 +27,14 @@
   let view = $state.raw<CodeView>();
   let selectedRange = $derived(parseLineHash(lineHash));
 
+  let item = $derived(
+    content && {
+      id: `${content.path}@${content.cacheKey}`,
+      type: 'file' as const,
+      file: { name: content.path, contents: content.text, cacheKey: content.cacheKey },
+    },
+  );
+
   function options(): CodeViewOptions<undefined, undefined> {
     return {
       theme: THEMES,
@@ -42,7 +51,19 @@
         onLineHashChange?.(hash);
       },
       renderHeaderMetadata: () => content?.meta ?? null,
+      searchOptions: { disableShortcuts: true },
     };
+  }
+
+  // The built-in shortcut only fires while focus is inside the viewer, so it
+  // is bound on the window instead to also replace the browser's find, which
+  // can't see lines outside the virtualized viewport.
+  function handleKeydown(event: KeyboardEvent) {
+    if (!content || !view || event.defaultPrevented) return;
+    if (resolveSearchShortcut(event) !== 'find') return;
+
+    event.preventDefault();
+    view.openSearch();
   }
 
   function getHighlighterPool(): WorkerPoolManager {
@@ -86,24 +107,15 @@
   $effect(() => view?.setOptions(options()));
 
   $effect(() => {
-    let items = [];
-    if (content) {
-      let file = {
-        name: content.path,
-        contents: content.text,
-        cacheKey: content.cacheKey,
-      };
-      items.push({ id: content.path, type: 'file' as const, file });
-    }
-    view?.setItems(items);
+    view?.setItems(item ? [item] : []);
 
     // Render immediately to avoid `scrollTo()` resolution warnings
     view?.render(true);
 
-    if (content) {
+    if (item) {
       let range = untrack(() => selectedRange);
       if (range) {
-        view?.scrollTo({ type: 'range', id: content.path, range });
+        view?.scrollTo({ type: 'range', id: item.id, range });
       } else {
         view?.scrollTo({ type: 'position', position: 0, behavior: 'instant' });
       }
@@ -111,13 +123,15 @@
   });
 
   $effect(() => {
-    if (content && selectedRange) {
-      view?.setSelectedLines({ id: content.path, range: selectedRange }, { notify: false });
+    if (item && selectedRange) {
+      view?.setSelectedLines({ id: item.id, range: selectedRange }, { notify: false });
     } else {
       view?.clearSelectedLines({ notify: false });
     }
   });
 </script>
+
+<svelte:window onkeydown={handleKeydown} />
 
 <div class="code" class:hidden={content === null} bind:this={container} data-test-code-viewer></div>
 
@@ -134,7 +148,7 @@
     min-height: 0;
     overflow: auto;
     font-size: calc(0.85 * var(--space-s));
-    background-color: light-dark(white, #141413);
+    background-color: var(--surface);
   }
 
   .code :global(diffs-container) {

@@ -64,3 +64,22 @@ test('updates trustpub_only flag', async function () {
   let updatedCrate = db.crate.findFirst(q => q.where({ name: 'foo' }))!;
   expect(updatedCrate.trustpubOnly).toBe(true);
 });
+
+test('works for non-canonical names', async function () {
+  let user = await db.user.create({});
+  await db.mswSession.create({ user });
+
+  let crate = await db.crate.create({ name: 'foo-bar' });
+  await db.version.create({ crate, num: '1.0.0' });
+  await db.crateOwnership.create({ crate, user });
+
+  let response = await fetch('/api/v1/crates/foo_bar', {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ crate: { trustpub_only: true } }),
+  });
+  expect(response.status).toBe(200);
+
+  let updatedCrate = db.crate.findFirst(q => q.where({ id: crate.id }))!;
+  expect(updatedCrate.trustpubOnly).toBe(true);
+});

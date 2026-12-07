@@ -1,8 +1,8 @@
 <script lang="ts">
-  import PageHeader from '$lib/components/PageHeader.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import Panel from '$lib/components/Panel.svelte';
-  import PendingOwnerInviteRow from '$lib/components/PendingOwnerInviteRow.svelte';
+  import PageHeader from '#lib/components/PageHeader.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import Panel from '#lib/components/Panel.svelte';
+  import PendingOwnerInviteRow from '#lib/components/PendingOwnerInviteRow.svelte';
 
   let { data } = $props();
 </script>
@@ -14,7 +14,7 @@
 <Panel class="mb-s">
   {#if data.invites.length !== 0}
     <ul>
-      {#each data.invites as invite (invite.crate_id)}
+      {#each data.invites as invite (invite.id)}
         <li>
           <PendingOwnerInviteRow {invite} />
         </li>
@@ -36,7 +36,7 @@
     padding: var(--space-s);
 
     & + & {
-      border-top: 1px solid light-dark(hsla(51, 90%, 42%, 0.25), #232321);
+      border-top: 1px solid var(--divider-color-muted);
     }
   }
 

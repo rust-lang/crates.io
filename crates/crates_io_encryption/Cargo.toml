@@ -9,10 +9,10 @@ workspace = true
 
 [dependencies]
 aes-gcm = "=0.11.1"
-anyhow = "=1.0.104"
+anyhow = "=1.0.105"
 hex = "=0.4.3"
 secrecy = "=0.10.3"
 
 [dev-dependencies]
 claims = "=0.8.0"
-insta = { version = "=1.48.0", features = ["glob", "json", "redactions"] }
+insta = { version = "=1.49.0", features = ["glob", "json", "redactions"] }

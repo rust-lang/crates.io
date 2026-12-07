@@ -1,12 +1,9 @@
 use crate::github::next_gh_id;
 
-use chrono::Utc;
-use crates_io_database::models::{NewUser, User};
-use crates_io_database::schema::oauth_github;
+use crates_io_database::models::{NewEmail, NewOauthGithub, NewUser, User};
 use crates_io_encryption::TokenEncryption;
-use diesel::prelude::*;
-use diesel::upsert::excluded;
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel::QueryResult;
+use diesel_async::AsyncPgConnection;
 
 use std::sync::LazyLock;
 
@@ -16,141 +13,179 @@ static ENCRYPTED_TOKEN: LazyLock<Vec<u8>> = LazyLock::new(|| {
         .unwrap()
 });
 
-/// A builder to create user instances for the purpose of not using the database or inserting
-/// directly into the database.
+/// A builder for test users, which have a linked GitHub account and a verified
+/// email address by default.
 ///
-/// If you want to test logic that happens as part of signing up or logging in,
+/// `insert()` creates the user in the database, while `build()` returns an
+/// in-memory `User` without touching the database.
 pub struct UserBuilder<'a> {
     username: &'a str,
     display_name: Option<&'a str>,
-    gh_login: &'a str,
-    gh_id: Option<i32>,
+    github: Option<GithubAccount<'a>>,
+    email: Option<EmailAddress<'a>>,
+    is_admin: bool,
 }
 
-impl<'a> UserBuilder<'a> {
-    /// Create a new instance of the builder. To get a `User`, call `build` (creates an instance in
-    /// memory only) or `insert` (creates a record in the database).
-    pub fn new() -> Self {
-        Self {
-            username: "octocat",
-            display_name: None,
-            gh_login: "octocat",
-            gh_id: None,
-        }
-    }
-
-    pub fn with_username(self, username: &'a str) -> Self {
-        Self {
-            username,
-            gh_login: username,
-            ..self
-        }
-    }
-
-    pub fn with_display_name(self, display_name: &'a str) -> Self {
-        Self {
-            display_name: Some(display_name),
-            ..self
-        }
-    }
-
-    /// Sets the legacy GitHub login independently from the crates.io username.
-    pub fn with_gh_login(self, gh_login: &'a str) -> Self {
-        Self { gh_login, ..self }
-    }
-
-    /// Sets the legacy GitHub account ID.
-    pub fn with_gh_id(self, gh_id: i32) -> Self {
-        Self {
-            gh_id: Some(gh_id),
-            ..self
-        }
-    }
-
-    pub fn build(self) -> User {
-        User {
-            id: 1,
-            gh_login: self.gh_login.into(),
-            name: self.display_name.map(ToString::to_string),
-            gh_id: self.gh_id.unwrap_or(123),
-            gh_avatar: None,
-            gh_encrypted_token: None,
-            account_lock_reason: None,
-            account_lock_until: None,
-            is_admin: false,
-            publish_notifications: true,
-            username: self.username.into(),
-            created_at: None,
-        }
-    }
-
-    pub fn new_user(self) -> NewUser<'a> {
-        NewUser::builder()
-            .gh_id(self.gh_id.unwrap_or_else(next_gh_id))
-            .gh_login(self.gh_login)
-            .username(self.username)
-            .maybe_name(self.display_name)
-            .build()
-    }
-}
-
-impl Default for UserBuilder<'_> {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-/// A builder to create linked GitHub accounts for a user without having to use `GitHubUser`.
-pub struct OauthGithubBuilder<'a> {
-    user_id: i32,
-    account_id: i64,
-    encrypted_token: &'a [u8],
+struct GithubAccount<'a> {
+    account_id: Option<i32>,
     login: &'a str,
     avatar: Option<&'a str>,
 }
 
-impl<'a> OauthGithubBuilder<'a> {
-    pub fn for_user(user: &'a User) -> Self {
+struct EmailAddress<'a> {
+    address: Option<&'a str>,
+    verified: bool,
+}
+
+impl<'a> UserBuilder<'a> {
+    /// Creates a builder for a user with the given crates.io username, which
+    /// is also the default GitHub login.
+    pub fn new(username: &'a str) -> Self {
         Self {
-            user_id: user.id,
-            account_id: user.gh_id as i64,
-            encrypted_token: &ENCRYPTED_TOKEN,
-            login: &user.gh_login,
-            avatar: None,
+            username,
+            display_name: None,
+            github: Some(GithubAccount {
+                account_id: None,
+                login: username,
+                avatar: None,
+            }),
+            email: Some(EmailAddress {
+                address: None,
+                verified: true,
+            }),
+            is_admin: false,
         }
     }
 
-    pub fn with_avatar(self, avatar: &'a str) -> Self {
-        Self {
-            avatar: Some(avatar),
-            ..self
+    /// Sets the display name, which is unset by default.
+    pub fn with_display_name(mut self, display_name: &'a str) -> Self {
+        self.display_name = Some(display_name);
+        self
+    }
+
+    /// Sets the GitHub login independently from the crates.io username.
+    #[track_caller]
+    pub fn with_gh_login(mut self, login: &'a str) -> Self {
+        self.github_mut().login = login;
+        self
+    }
+
+    /// Sets the GitHub account ID.
+    #[track_caller]
+    pub fn with_gh_id(mut self, account_id: i32) -> Self {
+        self.github_mut().account_id = Some(account_id);
+        self
+    }
+
+    /// Sets the GitHub avatar URL, which is unset by default.
+    #[track_caller]
+    pub fn with_gh_avatar(mut self, avatar: &'a str) -> Self {
+        self.github_mut().avatar = Some(avatar);
+        self
+    }
+
+    /// Creates the user without a linked GitHub account.
+    pub fn without_github(mut self) -> Self {
+        self.github = None;
+        self
+    }
+
+    #[track_caller]
+    fn github_mut(&mut self) -> &mut GithubAccount<'a> {
+        let github = self.github.as_mut();
+        github.expect("GitHub account options require a linked GitHub account")
+    }
+
+    /// Sets the email address, which defaults to `<username>@example.com`.
+    #[track_caller]
+    pub fn with_email(mut self, address: &'a str) -> Self {
+        self.email_mut().address = Some(address);
+        self
+    }
+
+    /// Sets whether the email address is verified, which it is by default.
+    #[track_caller]
+    pub fn with_email_verified(mut self, verified: bool) -> Self {
+        self.email_mut().verified = verified;
+        self
+    }
+
+    /// Creates the user without an email address.
+    pub fn without_email(mut self) -> Self {
+        self.email = None;
+        self
+    }
+
+    #[track_caller]
+    fn email_mut(&mut self) -> &mut EmailAddress<'a> {
+        let email = self.email.as_mut();
+        email.expect("email options require an email address")
+    }
+
+    /// Sets whether the user is an admin or not.
+    pub fn with_is_admin(mut self, is_admin: bool) -> Self {
+        self.is_admin = is_admin;
+        self
+    }
+
+    /// Returns an in-memory `User` with ID 1, without touching the database.
+    pub fn build(self) -> User {
+        let github = self.github.as_ref();
+
+        User {
+            id: 1,
+            gh_login: github.map(|github| github.login.into()),
+            name: self.display_name.map(ToString::to_string),
+            gh_id: github.map(|github| github.account_id.unwrap_or_else(next_gh_id).into()),
+            gh_avatar: github.and_then(|github| github.avatar.map(ToString::to_string)),
+            gh_encrypted_token: None,
+            account_lock_reason: None,
+            account_lock_until: None,
+            is_admin: self.is_admin,
+            publish_notifications: true,
+            username: self.username.into(),
+            created_at: None,
+            session_epoch: 0,
         }
     }
 
-    pub fn with_login(self, login: &'a str) -> Self {
-        Self { login, ..self }
-    }
+    /// Inserts the user into the database, links its GitHub account, adds its
+    /// email address and returns the user ID.
+    pub async fn insert(self, conn: &AsyncPgConnection) -> QueryResult<i32> {
+        let id = NewUser::builder()
+            .username(self.username)
+            .maybe_name(self.display_name)
+            .is_admin(self.is_admin)
+            .build()
+            .insert(conn)
+            .await?;
 
-    pub async fn insert(self, mut conn: &AsyncPgConnection) {
-        diesel::insert_into(oauth_github::table)
-            .values((
-                oauth_github::user_id.eq(self.user_id),
-                oauth_github::account_id.eq(self.account_id),
-                oauth_github::encrypted_token.eq(self.encrypted_token),
-                oauth_github::login.eq(self.login),
-                oauth_github::avatar.eq(self.avatar),
-                oauth_github::last_sync.eq(Utc::now()),
-            ))
-            .on_conflict(oauth_github::account_id)
-            .do_update()
-            .set((
-                oauth_github::encrypted_token.eq(excluded(oauth_github::encrypted_token)),
-                oauth_github::login.eq(excluded(oauth_github::login)),
-                oauth_github::avatar.eq(excluded(oauth_github::avatar)),
-                oauth_github::last_sync.eq(Utc::now()),
-            ))
-            .execute(&mut conn)
-            .await
-            .unwrap();
+        if let Some(github) = &self.github {
+            NewOauthGithub::builder()
+                .account_id(github.account_id.unwrap_or_else(next_gh_id).into())
+                .login(github.login)
+                .maybe_avatar(github.avatar)
+                .encrypted_token(&ENCRYPTED_TOKEN)
+                .user_id(id)
+                .build()
+                .insert(conn)
+                .await?;
+        }
+
+        if let Some(email) = &self.email {
+            let address = email
+                .address
+                .map_or_else(|| format!("{}@example.com", self.username), String::from);
+
+            NewEmail::builder()
+                .user_id(id)
+                .email(&address)
+                .verified(email.verified)
+                .build()
+                .insert(conn)
+                .await?;
+        }
+
+        Ok(id)
     }
 }

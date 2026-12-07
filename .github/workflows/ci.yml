@@ -41,8 +41,7 @@ jobs:
       backend-migrations: ${{ steps.changed-files.outputs.backend_migrations_any_modified }}
       backend-test: ${{ steps.changed-files.outputs.backend_test_any_modified }}
       frontend-lint: ${{ steps.changed-files.outputs.frontend_lint_any_modified }}
-      msw-test: ${{ steps.changed-files.outputs.msw_test_any_modified }}
-      api-client-test: ${{ steps.changed-files.outputs.api_client_test_any_modified }}
+      js-packages-test: ${{ steps.changed-files.outputs.js_packages_test_any_modified }}
       e2e-test: ${{ steps.changed-files.outputs.e2e_test_any_modified }}
       svelte: ${{ steps.changed-files.outputs.svelte_any_modified }}
       zizmor: ${{ steps.changed-files.outputs.zizmor_any_modified }}
@@ -54,6 +53,7 @@ jobs:
     if: needs.filter-jobs.outputs.backend-lint == 'true'
 
     env:
+      CARGO_BUILD_WARNINGS: deny
       RUSTFLAGS: '-D warnings'
       RUSTDOCFLAGS: '-D warnings'
 
@@ -65,7 +65,7 @@ jobs:
       - run: rustup component add rustfmt
       - run: rustup component add clippy
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
@@ -84,13 +84,12 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: 2026.9.12
-          install_args: --jobs=1 cargo:cargo-deny cargo:cargo-machete
+          version: 2026.11.15
+          install_args: cargo:cargo-deny
 
       - run: cargo deny check
-      - run: cargo machete
 
   backend-migrations:
     name: Backend / migrations
@@ -103,9 +102,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: 2026.9.12
+          version: 2026.11.15
           install_args: cargo:diesel-guard
 
       - run: diesel-guard check migrations/
@@ -120,7 +119,6 @@ jobs:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       RUST_BACKTRACE: 1
       TEST_DATABASE_URL: postgres://postgres:postgres@localhost/cargo_registry_test
-      RUSTFLAGS: '-D warnings'
       MALLOC_CONF: 'background_thread:true,abort_conf:true,abort:true,junk:true'
 
     steps:
@@ -136,13 +134,13 @@ jobs:
           wget -q "https://github.com/mozilla/Fira/archive/4.202.zip"
           unzip -q "4.202.zip"
 
-      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           save-if: ${{ github.ref == 'refs/heads/main' }}
 
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: 2026.9.12
+          version: 2026.11.15
           install_args: cargo-insta
 
       - run: sudo systemctl start postgresql.service
@@ -167,14 +165,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.5.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          cache: pnpm
-          node-version-file: package.json
+          cache: true
 
       - run: pnpm install
 
@@ -182,53 +175,24 @@ jobs:
       - run: pnpm prettier:check
       - run: pnpm --recursive --if-present run typecheck
 
-  msw-test:
-    name: Frontend / Test (@crates-io/msw)
+  js-packages-test:
+    name: Frontend / Test (JS packages)
     runs-on: ubuntu-26.04
     needs: filter-jobs
-    if: needs.filter-jobs.outputs.msw-test == 'true'
+    if: needs.filter-jobs.outputs.js-packages-test == 'true'
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.5.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          cache: pnpm
-          node-version-file: package.json
+          cache: true
 
       - run: pnpm install
 
-      - run: pnpm --filter "@crates-io/msw" test
-
-  api-client-test:
-    name: Frontend / Test (@crates-io/api-client)
-    runs-on: ubuntu-26.04
-    needs: filter-jobs
-    if: needs.filter-jobs.outputs.api-client-test == 'true'
-
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
-        with:
-          version: 12.5.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          cache: pnpm
-          node-version-file: package.json
-
-      - run: pnpm install
-
-      - run: pnpm --filter "@crates-io/api-client" test
+      - run: pnpm -r --filter './packages/*' test
 
   e2e-test:
     name: Frontend / Test (playwright)
@@ -250,14 +214,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.5.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          cache: pnpm
-          node-version-file: package.json
+          cache: true
 
       - run: pnpm install
 
@@ -265,12 +224,12 @@ jobs:
 
       # Reuse the Chromium that Playwright just installed instead of letting
       # @percy/core download its own.
-      - run: echo "PERCY_BROWSER_EXECUTABLE=$(node -e "console.log(require('@playwright/test').chromium.executablePath())")" >> "$GITHUB_ENV"
+      - run: echo "PERCY_BROWSER_EXECUTABLE=$(pnpm exec node -e "console.log(require('@playwright/test').chromium.executablePath())")" >> "$GITHUB_ENV"
 
       - if: github.repository == 'rust-lang/crates.io'
         run: pnpm percy exec -- pnpm e2e:svelte
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ !cancelled() }}
         with:
           name: playwright-report
@@ -289,16 +248,16 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
+      - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
         with:
-          version: 2026.9.12
+          version: 2026.11.15
           install_args: zizmor
 
       - run: zizmor --format=sarif . > results.sarif
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: github/codeql-action/upload-sarif@1c5b675653bb5c22dbe9b12b556ec555138e09fd # v4.38.1
+      - uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:
           sarif_file: results.sarif
           category: zizmor
@@ -318,14 +277,9 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.5.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          cache: pnpm
-          node-version-file: package.json
+          cache: true
 
       - run: pnpm install
 
@@ -346,20 +300,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
-          version: 12.5.1
-
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          cache: pnpm
-          node-version-file: package.json
+          cache: true
 
       - run: pnpm install
 
       # Chromatic token is included here to enable visual regression testing
       # on community-submitted PRs
-      - uses: chromaui/action@bb3b582719a93c1828c5e520e62992b2937d7889 # v18.9.4
+      - uses: chromaui/action@0a7067e5ffc663a631b14db505d8a94b26e1bf2f # v18.15.3
         with:
           workingDir: svelte
           projectToken: chpt_015c1709eb9b9fa

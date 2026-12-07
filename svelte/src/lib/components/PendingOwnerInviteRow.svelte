@@ -3,10 +3,10 @@
   import { createClient } from '@crates-io/api-client';
   import { formatDistanceToNow } from 'date-fns';
 
-  import { getNotifications } from '$lib/notifications.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
 
   interface Invite {
-    crate_id: number;
+    id: number;
     crate_name: string;
     inviter_login: string;
     created_at: string;
@@ -29,15 +29,15 @@
 
     isLoading = true;
     try {
-      let response = await client.PUT('/api/v1/me/crate_owner_invitations/{crate_id}', {
-        params: { path: { crate_id: invite.crate_id } },
-        body: { crate_owner_invite: { crate_id: invite.crate_id, accepted } },
+      let response = await client.PATCH('/api/v1/crate_owner_invitations/{id}', {
+        params: { path: { id: invite.id } },
+        body: { crate_owner_invitation: { state: accepted ? 'accepted' : 'declined' } },
       });
 
       if (response.response.ok) {
         result = accepted ? 'accepted' : 'declined';
       } else {
-        let detail = (response.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = response.error?.errors?.[0]?.detail;
         if (detail && !detail.startsWith('{')) {
           notifications.error(`Error in ${action} invite: ${detail}`);
         } else {

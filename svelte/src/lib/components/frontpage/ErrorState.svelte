@@ -1,5 +1,5 @@
 <script lang="ts">
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
 
   interface Props {
     isLoading: boolean;
@@ -24,7 +24,7 @@
 
 <style>
   .error-message {
-    line-height: 1.5;
+    line-height: var(--line-height-body);
   }
 
   .try-again-button {

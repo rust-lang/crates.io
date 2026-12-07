@@ -1,0 +1,141 @@
+use crate::utils::{MANIFEST, STRICT, describe_result};
+use claims::{assert_err, assert_ok};
+use crates_io_tarball::{TarballBuilder, process_tarball};
+use insta::{assert_debug_snapshot, assert_snapshot};
+
+#[tokio::test]
+async fn test_manifest() {
+    let manifest = br#"
+        [package]
+        name = "foo"
+        version = "0.0.1"
+        rust-version = "1.59"
+        readme = "README.md"
+        repository = "https://github.com/foo/bar"
+        "#;
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", manifest)
+        .build();
+
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_debug_snapshot!(tarball_info);
+}
+
+#[tokio::test]
+async fn test_manifest_with_project() {
+    let manifest = br#"
+        [project]
+        name = "foo"
+        version = "0.0.1"
+        rust-version = "1.23"
+        "#;
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", manifest)
+        .build();
+
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_debug_snapshot!(tarball_info);
+}
+
+#[tokio::test]
+async fn test_manifest_with_default_readme() {
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+        .build();
+
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_debug_snapshot!(tarball_info);
+}
+
+#[tokio::test]
+async fn test_manifest_with_boolean_readme() {
+    let manifest = br#"
+        [package]
+        name = "foo"
+        version = "0.0.1"
+        readme = false
+        "#;
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/Cargo.toml", manifest)
+        .build();
+
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_debug_snapshot!(tarball_info);
+}
+
+#[tokio::test]
+async fn test_lowercase_manifest() {
+    let manifest = br#"
+        [package]
+        name = "foo"
+        version = "0.0.1"
+        repository = "https://github.com/foo/bar"
+        "#;
+    let tarball = TarballBuilder::new()
+        .add_file("foo-0.0.1/cargo.toml", manifest)
+        .build();
+
+    let tarball_info = assert_ok!(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+    assert_debug_snapshot!(tarball_info);
+}
+
+#[tokio::test]
+async fn test_incorrect_manifest_casing() {
+    let process = async |file| {
+        let tarball = TarballBuilder::new()
+            .add_file(&format!("foo-0.0.1/{file}"), MANIFEST)
+            .build();
+
+        process_tarball("foo-0.0.1", &*tarball, STRICT).await
+    };
+
+    let err = assert_err!(process("CARGO.TOML").await);
+    assert_snapshot!(err, @r#"Cargo.toml manifest is incorrectly cased: "CARGO.TOML""#);
+
+    let err = assert_err!(process("Cargo.Toml").await);
+    assert_snapshot!(err, @r#"Cargo.toml manifest is incorrectly cased: "Cargo.Toml""#);
+}
+
+#[tokio::test]
+async fn test_multiple_manifests() {
+    let process = async |files: Vec<_>| {
+        let tarball = files
+            .iter()
+            .fold(TarballBuilder::new(), |builder, file| {
+                builder.add_file(&format!("foo-0.0.1/{file}"), MANIFEST)
+            })
+            .build();
+
+        process_tarball("foo-0.0.1", &*tarball, STRICT).await
+    };
+
+    let err = assert_err!(process(vec!["cargo.toml", "Cargo.toml"]).await);
+    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+
+    let err = assert_err!(process(vec!["Cargo.toml", "Cargo.Toml"]).await);
+    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/Cargo.Toml", "foo-0.0.1/Cargo.toml"]"#);
+
+    let err = assert_err!(process(vec!["Cargo.toml", "cargo.toml", "CARGO.TOML"]).await);
+    assert_snapshot!(err, @r#"more than one Cargo.toml manifest in tarball: ["foo-0.0.1/CARGO.TOML", "foo-0.0.1/Cargo.toml", "foo-0.0.1/cargo.toml"]"#);
+}
+
+#[tokio::test]
+async fn test_inherited_dependencies() {
+    let process = async |table| {
+        let manifest = format!(
+            "[package]\nname = \"foo\"\nversion = \"0.0.1\"\n\n[{table}]\nserde.workspace = true\n"
+        );
+        let tarball = TarballBuilder::new()
+            .add_file("foo-0.0.1/Cargo.toml", manifest.as_bytes())
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, STRICT).await)
+    };
+
+    assert_snapshot!(process("dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+    assert_snapshot!(process("dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+    assert_snapshot!(process("build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+    assert_snapshot!(process("target.'cfg(unix)'.dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+    assert_snapshot!(process("target.'cfg(unix)'.dev-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+    assert_snapshot!(process("target.'cfg(unix)'.build-dependencies").await, @"Cargo.toml manifest is invalid: value from workspace hasn't been set");
+}

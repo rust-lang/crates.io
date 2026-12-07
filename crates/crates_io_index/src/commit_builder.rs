@@ -3,15 +3,16 @@ use anyhow::Context;
 use std::process::Command;
 use tracing::{info, instrument};
 
+const MASTER_REF: &str = "refs/heads/master";
+
 /// Buffers staged index mutations and produces a single commit when finalized.
 ///
-/// Obtain one via [`Repository::commit_builder`] or
-/// [`Repository::commit_builder_to`]. Stage changes through [`Self::upsert_entry`]
-/// and [`Self::remove_entry`], then call [`Self::commit_and_push`] to write the
-/// commit and push it to the target branch. Dropping the builder without
-/// calling `commit_and_push` discards the staged operations; any blobs that
-/// were written to the ODB become unreachable and will be cleaned up by
-/// `git gc`.
+/// Obtain one via [`Repository::commit_builder`]. Stage changes through
+/// [`Self::upsert_entry`] and [`Self::remove_entry`], then call
+/// [`Self::commit_and_push`] to write the commit and push it to `master`.
+/// Dropping the builder without calling `commit_and_push` discards the staged
+/// operations; any blobs that were written to the ODB become unreachable and
+/// will be cleaned up by `git gc`.
 ///
 /// ### Limitation
 ///
@@ -23,20 +24,14 @@ use tracing::{info, instrument};
 pub struct CommitBuilder<'a> {
     repo: &'a Repository,
     msg: String,
-    branch: String,
     tub: git2::build::TreeUpdateBuilder,
 }
 
 impl<'a> CommitBuilder<'a> {
-    pub(crate) fn new(
-        repo: &'a Repository,
-        msg: impl Into<String>,
-        branch: impl Into<String>,
-    ) -> anyhow::Result<Self> {
+    pub(crate) fn new(repo: &'a Repository, msg: impl Into<String>) -> anyhow::Result<Self> {
         Ok(Self {
             repo,
             msg: msg.into(),
-            branch: branch.into(),
             tub: git2::build::TreeUpdateBuilder::new(),
         })
     }
@@ -62,14 +57,20 @@ impl<'a> CommitBuilder<'a> {
     }
 
     /// Writes the staged changes as a new commit and pushes it to the
-    /// configured branch on the `origin` remote.
+    /// `master` branch on the `origin` remote.
+    ///
+    /// The push only succeeds if the remote `master` still points at the
+    /// parent commit, and the local `master` only advances after the push
+    /// succeeds. A rejected push leaves the local clone unchanged.
     ///
     /// Returns `Ok(())` without creating a commit if the resulting tree is
     /// identical to the parent commit's tree (no effective changes).
-    #[instrument(skip_all, fields(message = %self.msg, branch = %self.branch))]
-    pub fn commit_and_push(mut self) -> anyhow::Result<()> {
+    #[instrument(skip_all, fields(message = %self.msg))]
+    pub fn commit_and_push(mut self) -> Result<(), CommitAndPushError> {
         let gitrepo = self.repo.git_repo();
-        let parent = gitrepo.find_commit(self.repo.head_oid()?)?;
+        let parent = gitrepo
+            .find_commit(self.repo.head_oid()?)
+            .context("Failed to find HEAD commit")?;
         let parent_tree = parent.tree().context("Failed to load parent tree")?;
 
         let tree_oid = self
@@ -82,16 +83,38 @@ impl<'a> CommitBuilder<'a> {
             return Ok(());
         }
 
-        let sig = gitrepo.signature()?;
-        let tree = gitrepo.find_tree(tree_oid)?;
-        gitrepo.commit(Some("HEAD"), &sig, &sig, &self.msg, &tree, &[&parent])?;
+        let sig = gitrepo.signature().context("Failed to read signature")?;
+        let tree = gitrepo.find_tree(tree_oid).context("Failed to find tree")?;
+        let commit = gitrepo
+            .commit(None, &sig, &sig, &self.msg, &tree, &[&parent])
+            .context("Failed to create commit")?;
 
-        self.repo.run_command(Command::new("git").args([
-            "push",
-            "origin",
-            &format!("HEAD:{}", self.branch),
-        ]))
+        let parent = parent.id();
+        let lease = format!("--force-with-lease={MASTER_REF}:{parent}");
+        let refspec = format!("{commit}:{MASTER_REF}");
+        let mut command = Command::new("git");
+        command.args(["push", &lease, "origin", &refspec]);
+        let push = self.repo.run_command(&mut command);
+        push.map_err(CommitAndPushError::Push)?;
+
+        gitrepo
+            .reference_matching(MASTER_REF, commit, true, parent, "commit_and_push")
+            .context("Failed to update local master after push")?;
+
+        Ok(())
     }
+}
+
+/// Error returned by [`CommitBuilder::commit_and_push`].
+#[derive(Debug, thiserror::Error)]
+pub enum CommitAndPushError {
+    /// The `git push` command failed, for example because the remote `master`
+    /// no longer points at the parent commit.
+    #[error("Failed to push the commit")]
+    Push(#[source] anyhow::Error),
+
+    #[error(transparent)]
+    Other(#[from] anyhow::Error),
 }
 
 #[cfg(test)]
@@ -99,16 +122,21 @@ mod tests {
     use crate::repo::{Repository, RepositoryConfig};
     use crate::testing::UpstreamIndex;
     use crate::{Credentials, commit_builder::CommitBuilder};
-    use claims::assert_ok_eq;
+    use claims::{assert_err, assert_ok_eq};
+    use insta::assert_snapshot;
 
     fn setup() -> (UpstreamIndex, Repository) {
         let upstream = UpstreamIndex::new().unwrap();
+        let repo = open_shallow(&upstream);
+        (upstream, repo)
+    }
+
+    fn open_shallow(upstream: &UpstreamIndex) -> Repository {
         let config = RepositoryConfig {
             index_location: upstream.url(),
             credentials: Credentials::Missing,
         };
-        let repo = Repository::open(&config).unwrap();
-        (upstream, repo)
+        Repository::open_shallow(&config).unwrap()
     }
 
     fn commit_builder<'a>(repo: &'a Repository, msg: &str) -> CommitBuilder<'a> {
@@ -143,10 +171,62 @@ mod tests {
     }
 
     #[test]
+    fn push_advances_local_and_remote_master() {
+        let (upstream, repo) = setup();
+        let before = repo.head_oid().unwrap();
+
+        let mut builder = commit_builder(&repo, "Create crate `serde`");
+        builder.upsert_entry("serde", b"hello\n").unwrap();
+        builder.commit_and_push().unwrap();
+
+        let after = repo.head_oid().unwrap();
+        assert_ne!(after, before);
+        assert_ok_eq!(upstream.branch_oid("master"), after);
+    }
+
+    #[test]
+    fn push_is_rejected_when_remote_moved_ahead() {
+        let (upstream, repo) = setup();
+        let local = repo.head_oid().unwrap();
+        upstream.write_file("config.json", "{}\n").unwrap();
+        let remote = upstream.branch_oid("master").unwrap();
+
+        let mut builder = commit_builder(&repo, "Create crate `serde`");
+        builder.upsert_entry("serde", b"hello\n").unwrap();
+        let error = assert_err!(builder.commit_and_push());
+        assert_snapshot!(error, @"Failed to push the commit");
+
+        assert_ok_eq!(repo.head_oid(), local);
+        assert_ok_eq!(upstream.branch_oid("master"), remote);
+    }
+
+    #[test]
+    fn push_is_rejected_when_remote_was_rewound() {
+        let upstream = UpstreamIndex::new().unwrap();
+        let initial = upstream.branch_oid("master").unwrap();
+        upstream.write_file("config.json", "{}\n").unwrap();
+        let repo = open_shallow(&upstream);
+        let local = repo.head_oid().unwrap();
+        {
+            let bare = upstream.repository.lock().unwrap();
+            bare.reference("refs/heads/master", initial, true, "rewind")
+                .unwrap();
+        }
+
+        let mut builder = commit_builder(&repo, "Create crate `serde`");
+        builder.upsert_entry("serde", b"hello\n").unwrap();
+        let error = assert_err!(builder.commit_and_push());
+        assert_snapshot!(error, @"Failed to push the commit");
+
+        assert_ok_eq!(repo.head_oid(), local);
+        assert_ok_eq!(upstream.branch_oid("master"), initial);
+    }
+
+    #[test]
     fn remove_commits_deletion() {
         let (upstream, repo) = setup();
         upstream.write_file("se/rd/serde", "hello\n").unwrap();
-        repo.reset_head().unwrap();
+        repo.fetch_and_reset().unwrap();
 
         let mut builder = commit_builder(&repo, "Delete crate `serde`");
         builder.remove_entry("serde").unwrap();
@@ -163,7 +243,7 @@ mod tests {
     fn upsert_with_identical_content_does_not_commit() {
         let (upstream, repo) = setup();
         upstream.write_file("se/rd/serde", "hello\n").unwrap();
-        repo.reset_head().unwrap();
+        repo.fetch_and_reset().unwrap();
         let before = upstream.list_commits().unwrap();
 
         let mut builder = commit_builder(&repo, "no-op upsert");
@@ -177,7 +257,7 @@ mod tests {
     fn multi_entry_changes_produce_single_commit() {
         let (upstream, repo) = setup();
         upstream.write_file("ol/d_/old_crate", "old\n").unwrap();
-        repo.reset_head().unwrap();
+        repo.fetch_and_reset().unwrap();
         let before_count = upstream.list_commits().unwrap().len();
 
         let mut builder = commit_builder(&repo, "Bulk update");
@@ -198,39 +278,12 @@ mod tests {
     fn top_level_files_are_preserved_across_commits() {
         let (upstream, repo) = setup();
         upstream.write_file("config.json", "{}").unwrap();
-        repo.reset_head().unwrap();
+        repo.fetch_and_reset().unwrap();
 
         let mut builder = commit_builder(&repo, "Create crate `serde`");
         builder.upsert_entry("serde", b"serde\n").unwrap();
         builder.commit_and_push().unwrap();
 
         assert_ok_eq!(upstream.read_file("config.json"), "{}".to_string());
-    }
-
-    #[test]
-    fn commit_builder_to_targets_specific_branch() {
-        let (upstream, repo) = setup();
-
-        // Create the target branch on the upstream so the push has somewhere
-        // to land. We simply start it at the current HEAD.
-        {
-            let bare = upstream.repository.lock().unwrap();
-            let head = bare.head().unwrap().target().unwrap();
-            bare.reference("refs/heads/side", head, false, "set up side branch")
-                .unwrap();
-        }
-
-        let mut builder = repo.commit_builder_to("Sideways", "side").unwrap();
-        builder.upsert_entry("serde", b"serde\n").unwrap();
-        builder.commit_and_push().unwrap();
-
-        // master is untouched
-        assert_ok_eq!(upstream.list_commits(), vec!["Initial Commit".to_string()]);
-
-        // the side branch has the new commit
-        let bare = upstream.repository.lock().unwrap();
-        let side = bare.find_reference("refs/heads/side").unwrap();
-        let commit = bare.find_commit(side.target().unwrap()).unwrap();
-        assert_eq!(commit.message().unwrap(), "Sideways");
     }
 }

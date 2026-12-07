@@ -12,6 +12,18 @@ pub mod jobs;
 
 pub use self::context::WorkerContext;
 
+/// Queue for processing CDN download logs.
+pub const QUEUE_DOWNLOADS: &str = "downloads";
+
+/// Queue for serializing Git index writes.
+pub const QUEUE_REPOSITORY: &str = "repository";
+
+/// Queue for processing CloudFront invalidations.
+pub const QUEUE_CLOUDFRONT: &str = "cloudfront";
+
+/// Queue for metadata backfill jobs.
+pub const QUEUE_BACKFILL: &str = "backfill";
+
 pub trait RunnerExt {
     fn register_crates_io_job_types(self) -> Self;
 }
@@ -27,13 +39,13 @@ impl RunnerExt for Runner<WorkerContext> {
             .register_job_type::<jobs::CheckTyposquat>()
             .register_job_type::<jobs::CleanProcessedLogFiles>()
             .register_job_type::<jobs::DailyDbMaintenance>()
+            .register_job_type::<jobs::DeleteArchivedIndexBranch>()
             .register_job_type::<jobs::DeleteCrateFromStorage>()
             .register_job_type::<jobs::DocsRsQueueRebuild>()
             .register_job_type::<jobs::DumpDb>()
             .register_job_type::<jobs::GenerateOgImage>()
             .register_job_type::<jobs::IndexVersionDownloadsArchive>()
             .register_job_type::<jobs::InvalidateCdns>()
-            .register_job_type::<jobs::NormalizeIndex>()
             .register_job_type::<jobs::ProcessCdnLog>()
             .register_job_type::<jobs::ProcessCdnLogQueue>()
             .register_job_type::<jobs::ProcessCloudfrontInvalidationQueue>()

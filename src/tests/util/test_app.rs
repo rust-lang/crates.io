@@ -10,8 +10,8 @@ use crates_io::config::{
 use crates_io::metrics::consts::METER_NAME;
 use crates_io::metrics::{ServerMetrics, WorkerMetrics};
 use crates_io::middleware::cargo_compat::StatusCodeConfig;
+use crates_io::models::User;
 use crates_io::models::token::{CrateScope, EndpointScope};
-use crates_io::models::{NewEmail, User};
 use crates_io::rate_limiter::{LimitedAction, RateLimiterConfig};
 use crates_io::storage::StorageConfig;
 use crates_io::worker::{RunnerExt, WorkerContext};
@@ -25,14 +25,16 @@ use crates_io_index::{Credentials, RepositoryConfig};
 use crates_io_og_image::OgImageGenerator;
 use crates_io_team_repo::MockTeamRepo;
 use crates_io_test_db::TestDatabase;
-use crates_io_test_utils::builders::{OauthGithubBuilder, UserBuilder};
+use crates_io_test_utils::builders::UserBuilder;
 use crates_io_trustpub::github::test_helpers::AUDIENCE;
 use crates_io_trustpub::keystore::{MockOidcKeyStore, OidcKeyStore};
 use crates_io_worker::Runner;
+use crates_io_zulip::MockZulipClient;
 use diesel_async::AsyncPgConnection;
 use futures_util::TryStreamExt;
 use oauth2::{ClientId, ClientSecret};
 use opentelemetry::metrics::{Meter, MeterProvider, noop::NoopMeterProvider};
+use parking_lot::Mutex;
 use regex::regex;
 use std::collections::HashMap;
 use std::{rc::Rc, sync::Arc, time::Duration};
@@ -45,6 +47,7 @@ struct TestAppInner {
     router: axum::Router,
     index: Option<UpstreamIndex>,
     runner: Option<Runner<WorkerContext>>,
+    zulip_messages: Arc<Mutex<Vec<String>>>,
 
     primary_db_chaosproxy: Option<Arc<ChaosProxy>>,
     replica_db_chaosproxy: Option<Arc<ChaosProxy>>,
@@ -155,56 +158,24 @@ impl TestApp {
     ///
     /// This method updates the database directly
     pub async fn db_new_user(&self, username: &str) -> MockCookieUser {
-        let builder = UserBuilder::new().with_username(username);
+        let builder = UserBuilder::new(username);
         self.db_new_user_from_builder(builder).await
     }
 
     /// Create a new admin user with a verified e-mail address in the database
     /// and return a mock user session.
     pub async fn db_new_admin_user(&self, username: &str) -> MockCookieUser {
-        use crates_io::schema::users;
-        use diesel::prelude::*;
-        use diesel_async::RunQueryDsl;
-
-        let builder = UserBuilder::new().with_username(username);
-        let user = self.db_new_user_from_builder(builder).await;
-
-        // The cleaner way to do this would be to extend the user builder to be
-        // able to set the is_admin field on insert. Realistically, though, we
-        // don't actually need to do that anywhere other than the test suite, so
-        // let's just hack it here and move on.
-        let mut conn = self.db_conn().await;
-        diesel::update(users::table)
-            .set(users::is_admin.eq(true))
-            .filter(users::id.eq(user.user.id))
-            .execute(&mut conn)
-            .await
-            .unwrap();
-
-        user
+        let builder = UserBuilder::new(username).with_is_admin(true);
+        self.db_new_user_from_builder(builder).await
     }
 
-    /// Create a new user from a builder with a verified email address in the
-    /// database (`<username>@example.com`) and return a mock user session.
+    /// Create a new user from a builder in the database and return a mock user
+    /// session.
     pub async fn db_new_user_from_builder(&self, builder: UserBuilder<'_>) -> MockCookieUser {
         let conn = self.db_conn().await;
 
-        let new_user = builder.new_user();
-        let email = format!("{}@example.com", new_user.username);
-        let id = new_user.insert(&conn).await.unwrap();
+        let id = builder.insert(&conn).await.unwrap();
         let user = User::find(&conn, id).await.unwrap();
-
-        if user.gh_id != -1 {
-            OauthGithubBuilder::for_user(&user).insert(&conn).await;
-        }
-
-        let new_email = NewEmail::builder()
-            .user_id(id)
-            .email(&email)
-            .verified(true)
-            .build();
-
-        new_email.insert(&conn).await.unwrap();
 
         MockCookieUser {
             app: self.clone(),
@@ -269,6 +240,15 @@ impl TestApp {
             })
             .collect::<Vec<_>>()
             .join(SEPARATOR)
+    }
+
+    /// Returns all Zulip messages sent by the background worker, one per line.
+    pub fn zulip_snapshot(&self) -> String {
+        let snapshot_branch_re = regex!(r"snapshot-\d{4}-\d{2}-\d{2}");
+
+        let messages = self.0.zulip_messages.lock().join("\n");
+        let messages = snapshot_branch_re.replace_all(&messages, "snapshot-[date]");
+        messages.to_string()
     }
 
     pub async fn run_pending_background_jobs(&self) {
@@ -402,6 +382,8 @@ impl TestAppBuilder {
 
         let router = crates_io::build_handler(ctx.clone());
 
+        let zulip_messages = Arc::new(Mutex::new(Vec::new()));
+
         let runner = if self.build_job_runner {
             let index_location = self
                 .index_location
@@ -414,6 +396,18 @@ impl TestAppBuilder {
                 credentials: Credentials::Missing,
             };
 
+            // Record all Zulip messages, allowing tests to analyze the messages
+            // sent by the background worker.
+            let mut zulip = MockZulipClient::new();
+            zulip.expect_send_channel_message().returning({
+                let zulip_messages = Arc::clone(&zulip_messages);
+                move |channel, topic, content| {
+                    let message = format!("#{channel} > {topic}: {content}");
+                    zulip_messages.lock().push(message);
+                    Ok(())
+                }
+            });
+
             let worker_metrics = WorkerMetrics::new(&self.meter);
             worker_metrics.track_db_pool("worker", &ctx.primary_database);
 
@@ -425,6 +419,7 @@ impl TestAppBuilder {
                 .deadpool(ctx.primary_database.clone())
                 .emails(ctx.emails.clone())
                 .maybe_docs_rs(self.docs_rs.map(|cl| Box::new(cl) as _))
+                .zulip(Box::new(zulip))
                 .team_repo(Box::new(self.team_repo))
                 .maybe_index_sync_github_app(self.index_sync_github_app.map(|a| Arc::new(a) as _))
                 .maybe_sync_github_app(self.sync_github_app.map(|a| Arc::new(a) as _))
@@ -447,6 +442,7 @@ impl TestAppBuilder {
             router,
             index: self.index,
             runner,
+            zulip_messages,
             primary_db_chaosproxy,
             replica_db_chaosproxy,
         };
@@ -638,12 +634,13 @@ fn simple_config() -> SharedConfig {
             ..Default::default()
         },
         block: Default::default(),
+        cdn_auth_token: None,
         max_allowed_page_offset: 200,
         excluded_crate_names: vec![],
         domain_name: "crates.io".into(),
         allowed_origins: Default::default(),
         ownership_invitations_expiration: chrono::Duration::days(30),
-        metrics: Default::default(),
+        otel: Default::default(),
 
         // The middleware has its own unit tests to verify its functionality.
         // Here, we can test what would happen if we toggled the status code
@@ -661,8 +658,10 @@ fn simple_config() -> SharedConfig {
         banner_message: None,
         features: FeaturesConfig {
             explicit_signup_enabled: true,
+            git_index_lazy_fetch_enabled: false,
         },
         fastly: None,
+        zulip: None,
         sync_git_index: false,
         index_archive_url: None,
         postgres_bin_dir: None,

@@ -1,14 +1,14 @@
 <script lang="ts">
   import { createClient } from '@crates-io/api-client';
 
-  import EmailInput from '$lib/components/EmailInput.svelte';
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-  import PageHeader from '$lib/components/PageHeader.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import SettingsPage from '$lib/components/SettingsPage.svelte';
-  import UserAvatar from '$lib/components/UserAvatar.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
-  import { getSession } from '$lib/utils/session.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import EmailInput from '#lib/components/EmailInput.svelte';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+  import PageHeader from '#lib/components/PageHeader.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import SettingsPage from '#lib/components/SettingsPage.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
+  import { getSession } from '#lib/utils/session.svelte.ts';
 
   let session = getSession();
   let notifications = getNotifications();
@@ -50,7 +50,7 @@
     <div class="info">
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a href={user.url} title={user.login}>
-        <UserAvatar user={{ ...user, kind: 'user' }} size="medium" />
+        <Avatar owner={{ ...user, kind: 'user' }} />
       </a>
 
       <dl>
@@ -100,12 +100,13 @@
     margin-bottom: var(--space-s);
 
     .info {
+      --avatar-size: 85px;
       display: flex;
     }
 
     dl {
       margin: 0 0 0 var(--space-m);
-      line-height: 1.5;
+      line-height: var(--line-height-body);
       font-size: 110%;
 
       dt {
@@ -123,11 +124,11 @@
     }
 
     p {
-      line-height: 1.5;
+      line-height: var(--line-height-body);
     }
 
     @media only screen and (max-width: 550px) {
-      .info :global(img) {
+      .info > a {
         display: none;
       }
     }

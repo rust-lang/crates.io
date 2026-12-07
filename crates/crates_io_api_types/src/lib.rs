@@ -12,6 +12,7 @@ use crates_io_database::models::{
     Team, TopVersions, TrustpubData, User, Version, VersionDownload, VersionOwnerAction,
 };
 use serde::{Deserialize, Serialize};
+use tracing::warn;
 
 #[derive(Serialize, Deserialize, Debug, utoipa::ToSchema)]
 #[schema(as = Category)]
@@ -83,23 +84,26 @@ impl From<Category> for EncodableCategory {
 }
 
 #[derive(Deserialize, Serialize, Debug, PartialEq, Eq, utoipa::ToSchema)]
-#[schema(as = LegacyCrateOwnerInvitation)]
-pub struct EncodableCrateOwnerInvitationV1 {
+#[schema(as = CrateOwnerInvitation)]
+pub struct EncodableCrateOwnerInvitation {
+    /// An opaque identifier for the invitation. A new invitation for the same
+    /// user and crate gets a new `id`.
+    #[schema(example = 42)]
+    pub id: i64,
+    /// The state of the invitation.
+    pub state: CrateOwnerInvitationState,
     /// The ID of the user who was invited to be a crate owner.
     #[schema(example = 42)]
     pub invitee_id: i32,
     /// The ID of the user who sent the invitation.
     #[schema(example = 3)]
     pub inviter_id: i32,
-    /// The username of the user who sent the invitation.
-    #[schema(example = "ghost")]
-    pub invited_by_username: String,
-    /// The name of the crate that the user was invited to be an owner of.
-    #[schema(example = "serde")]
-    pub crate_name: String,
     /// The ID of the crate that the user was invited to be an owner of.
     #[schema(example = 123)]
     pub crate_id: i32,
+    /// The name of the crate that the user was invited to be an owner of.
+    #[schema(example = "serde")]
+    pub crate_name: String,
     /// The date and time this invitation was created.
     #[schema(example = "2019-12-13T13:46:41Z")]
     pub created_at: DateTime<Utc>,
@@ -108,27 +112,18 @@ pub struct EncodableCrateOwnerInvitationV1 {
     pub expires_at: DateTime<Utc>,
 }
 
-#[derive(Deserialize, Serialize, Debug, PartialEq, Eq, utoipa::ToSchema)]
-#[schema(as = CrateOwnerInvitation)]
-pub struct EncodableCrateOwnerInvitation {
-    /// The ID of the user who was invited to be a crate owner.
-    #[schema(example = 42)]
-    pub invitee_id: i32,
-    /// The ID of the user who sent the invitation.
-    #[schema(example = 3)]
-    pub inviter_id: i32,
-    /// The ID of the crate that the user was invited to be an owner of.
-    #[schema(example = 123)]
-    pub crate_id: i32,
-    /// The name of the crate that the user was invited to be an owner of.
-    #[schema(example = "serde")]
-    pub crate_name: String,
-    /// The date and time this invitation was created.
-    #[schema(example = "2019-12-13T13:46:41Z")]
-    pub created_at: DateTime<Utc>,
-    /// The date and time this invitation will expire.
-    #[schema(example = "2020-01-13T13:46:41Z")]
-    pub expires_at: DateTime<Utc>,
+/// The state of a crate owner invitation.
+#[derive(Deserialize, Serialize, Debug, Copy, Clone, PartialEq, Eq, utoipa::ToSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum CrateOwnerInvitationState {
+    /// The invitation waits for the invitee to accept or decline it.
+    Pending,
+    /// The invitee accepted the invitation and is now a crate owner.
+    Accepted,
+    /// The invitee declined the invitation.
+    Declined,
+    /// A crate owner revoked the invitation.
+    Revoked,
 }
 
 #[derive(Deserialize, Serialize, Debug, Copy, Clone, utoipa::ToSchema)]
@@ -409,8 +404,7 @@ impl EncodableCrate {
 
         let default_version = default_version.map(ToString::to_string);
         if default_version.is_none() {
-            let message = format!("Crate `{name}` has no default version");
-            sentry_core::capture_message(&message, sentry_core::Level::Info);
+            warn!(krate.name = %name, "Crate `{name}` has no default version");
         }
         let yanked = yanked.unwrap_or_default();
 
@@ -527,6 +521,22 @@ pub struct EncodableCrateLinks {
     pub reverse_dependencies: String,
 }
 
+/// The `url` fields in the API responses that return `User` or `AuthenticatedUser` have been
+/// deprecated in favor of the `linked_accounts` field that will support more than just GitHub. For
+/// consumers of the API that are still using the deprecated `url` field, we're providing a URL for
+/// the user in question, as best we can.
+///
+/// If we have a linked `oauth_github` record for this user, then we can provide the GitHub URL in
+/// the `url` field as we have in the past. If we don't have a linked `oauth_github` record for
+/// this user, that means their GitHub account has been deleted and linking to GitHub would
+/// definitely be wrong. In that case, link to their crates.io user page because it's at least a
+/// valid location.
+fn deprecated_url_best_effort(gh_login: Option<&str>, crates_io_login: &str) -> String {
+    gh_login
+        .map(|gh_login| format!("https://github.com/{gh_login}"))
+        .unwrap_or_else(|| format!("https://crates.io/users/{crates_io_login}"))
+}
+
 /// A user or team that owns a crate.
 #[derive(Serialize, Deserialize, Debug, utoipa::ToSchema)]
 #[schema(as = Owner)]
@@ -592,7 +602,7 @@ impl EncodableOwner {
     pub fn from_user(user: PublicUser) -> Self {
         Self::User {
             github_username_matches: user.github_username_matches,
-            url: format!("https://github.com/{}", user.gh_login),
+            url: deprecated_url_best_effort(user.gh_login.as_deref(), &user.username),
             id: user.id,
             login: user.username,
             avatar: user.gh_avatar,
@@ -771,7 +781,8 @@ impl EncodablePrivateUser {
             created_at,
             ..
         } = user;
-        let url = format!("https://github.com/{gh_login}");
+
+        let url = deprecated_url_best_effort(gh_login.as_deref(), &username);
 
         EncodablePrivateUser {
             id,
@@ -840,7 +851,9 @@ impl From<PublicUser> for EncodablePublicUser {
             created_at,
             ..
         } = user;
-        let url = format!("https://github.com/{gh_login}");
+
+        let url = deprecated_url_best_effort(gh_login.as_deref(), &username);
+
         EncodablePublicUser {
             id,
             avatar: gh_avatar,
@@ -1321,26 +1334,30 @@ mod tests {
     }
 
     #[test]
-    fn crate_owner_invitation_serializes_to_rfc3339() {
-        let inv = EncodableCrateOwnerInvitationV1 {
-            invitee_id: 1,
-            inviter_id: 2,
-            invited_by_username: "".to_string(),
-            crate_name: "".to_string(),
-            crate_id: 123,
-            created_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 11)
-                .unwrap()
-                .and_utc(),
-            expires_at: NaiveDate::from_ymd_opt(2020, 10, 24)
-                .unwrap()
-                .and_hms_opt(16, 30, 00)
-                .unwrap()
-                .and_utc(),
+    fn deprecated_url_fields() {
+        let user_with_github = PublicUser {
+            id: 1,
+            name: Some("Display Name".into()),
+            gh_login: Some("github-user".into()),
+            gh_avatar: Some("https://example.com/avatar.png".into()),
+            github_username_matches: false,
+            username: "crates-io-user".into(),
+            created_at: None,
         };
-        let json = serde_json::to_string(&inv).unwrap();
-        assert_some!(json.as_str().find(r#""created_at":"2017-01-06T14:23:11Z""#));
-        assert_some!(json.as_str().find(r#""expires_at":"2020-10-24T16:30:00Z""#));
+        let encoded_user_with_github = EncodablePublicUser::from(user_with_github.clone());
+        assert_eq!(
+            encoded_user_with_github.url,
+            "https://github.com/github-user"
+        );
+
+        let user_deleted_github = PublicUser {
+            gh_login: None,
+            ..user_with_github
+        };
+        let encoded_user_deleted_github = EncodablePublicUser::from(user_deleted_github);
+        assert_eq!(
+            encoded_user_deleted_github.url,
+            "https://crates.io/users/crates-io-user"
+        );
     }
 }

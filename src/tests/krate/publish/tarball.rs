@@ -1,9 +1,12 @@
 use crate::builders::PublishBuilder;
 use crate::util::{RequestHelper, TestApp};
-use bytes::{BufMut, BytesMut};
+use axum::body::Body;
+use bytes::{BufMut, Bytes, BytesMut};
 use claims::assert_ok;
 use crates_io_tarball::TarballBuilder;
+use futures_util::stream;
 use googletest::prelude::*;
+use http::Method;
 use insta::assert_snapshot;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -17,6 +20,34 @@ async fn new_krate_wrong_files() {
     let response = user.publish_crate(builder).await;
     assert_snapshot!(response.status(), @"400 Bad Request");
     assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"invalid path found: bar-1.0.0/a"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_duplicate_files() {
+    let (app, _, user) = TestApp::full().with_user().await;
+
+    let builder = PublishBuilder::new("foo", "1.0.0")
+        .add_file("foo-1.0.0/src/lib.rs", "")
+        .add_file("foo-1.0.0/src/lib.rs", "");
+
+    let response = user.publish_crate(builder).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"duplicate path found: foo-1.0.0/src/lib.rs"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_file_directory_conflict() {
+    let (app, _, user) = TestApp::full().with_user().await;
+
+    let builder = PublishBuilder::new("foo", "1.0.0")
+        .add_file("foo-1.0.0/src/lib.rs", "")
+        .add_file("foo-1.0.0/src/lib.rs/bar", "");
+
+    let response = user.publish_crate(builder).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"path is used as both file and directory: foo-1.0.0/src/lib.rs"}]}"#);
     assert_that!(app.stored_files().await, is_empty());
 }
 
@@ -134,7 +165,116 @@ async fn new_krate_tarball_with_non_utf8_path() {
 
     let response = token.publish_crate(body).await;
     assert_snapshot!(response.status(), @"400 Bad Request");
-    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"invalid path found: foo-1.1.0/�"}]}"#);
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: path is not valid UTF-8"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_tarball_with_mixed_header_formats() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let tarball = TarballBuilder::new()
+        .add_file_with_header(tar::Header::new_ustar(), "foo-1.1.0/a", b"")
+        .add_file("foo-1.1.0/b", b"")
+        .build();
+
+    let (json, _tarball) = PublishBuilder::new("foo", "1.1.0").build();
+    let body = PublishBuilder::create_publish_body(&json, &tarball);
+
+    let response = token.publish_crate(body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 512: archive format changed from Pax to Gnu"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_tarball_with_base256_ustar_uid() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let mut header = tar::Header::new_ustar();
+    header.set_uid(0x4080_2a6e);
+    let tarball = TarballBuilder::new()
+        .add_file_with_header(header, "foo-1.1.0/a", b"")
+        .build();
+
+    let (json, _tarball) = PublishBuilder::new("foo", "1.1.0").build();
+    let body = PublishBuilder::create_publish_body(&json, &tarball);
+
+    let response = token.publish_crate(body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: invalid tar uid field: found [128, 0, 0, 0, 64, 128, 42, 110]"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_tarball_with_pax_vendor_extension() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let tarball = TarballBuilder::ustar()
+        .add_pax_extensions([("LIBARCHIVE.xattr.com.apple.provenance", b"value".as_slice())])
+        .add_file("foo-1.1.0/a", b"")
+        .build();
+
+    let (json, _tarball) = PublishBuilder::new("foo", "1.1.0").build();
+    let body = PublishBuilder::create_publish_body(&json, &tarball);
+
+    let response = token.publish_crate(body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: decode policy rejected input: pax vendor extension LIBARCHIVE.xattr.com.apple.provenance is not allowed"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_tarball_with_repeated_pax_path() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let tarball = TarballBuilder::ustar()
+        .add_pax_extensions([
+            ("path", "foo-1.1.0/build.rs".as_bytes()),
+            ("path", "foo-1.1.0/a".as_bytes()),
+        ])
+        .add_file("foo-1.1.0/a", b"")
+        .build();
+
+    let (json, _tarball) = PublishBuilder::new("foo", "1.1.0").build();
+    let body = PublishBuilder::create_publish_body(&json, &tarball);
+
+    let response = token.publish_crate(body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: decode policy rejected input: pax extended header contains duplicate record path"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_tarball_with_trailing_data() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let mut tarball = TarballBuilder::new().add_file("foo-1.1.0/a", b"").build();
+    tarball.push(0);
+
+    let (json, _tarball) = PublishBuilder::new("foo", "1.1.0").build();
+    let body = PublishBuilder::create_publish_body(&json, &tarball);
+
+    let response = token.publish_crate(body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball contains data after the end of the gzip stream"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn new_krate_tarball_with_old_header() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let tarball = TarballBuilder::new()
+        .add_file_with_header(tar::Header::new_old(), "foo-1.1.0/a", b"")
+        .build();
+
+    let (json, _tarball) = PublishBuilder::new("foo", "1.1.0").build();
+    let body = PublishBuilder::create_publish_body(&json, &tarball);
+
+    let response = token.publish_crate(body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: invalid tar identity: found [0, 0, 0, 0, 0, 0, 0, 0]"}]}"#);
     assert_that!(app.stored_files().await, is_empty());
 }
 
@@ -165,19 +305,19 @@ async fn new_krate_tarball_with_fifo() {
 #[tokio::test(flavor = "multi_thread")]
 async fn new_krate_tarball_with_contiguous_file() {
     let response = publish_tarball_with_entry(tar::EntryType::contiguous()).await;
-    assert_snapshot!(response, @r#"{"errors":[{"detail":"unexpected tar entry type Continuous found: foo-1.1.0/bar"}]}"#);
+    assert_snapshot!(response, @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: decode policy rejected input: contiguous files (typeflag '7') are not allowed"}]}"#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn new_krate_tarball_with_gnu_sparse_file() {
     let response = publish_tarball_with_entry(tar::EntryType::new(b'S')).await;
-    assert_snapshot!(response, @r#"{"errors":[{"detail":"unexpected tar entry type GNUSparse found: foo-1.1.0/bar"}]}"#);
+    assert_snapshot!(response, @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: unsupported tar typeflag 83"}]}"#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn new_krate_tarball_with_unknown_entry_type() {
     let response = publish_tarball_with_entry(tar::EntryType::new(b'Z')).await;
-    assert_snapshot!(response, @r#"{"errors":[{"detail":"unexpected tar entry type Other(90) found: foo-1.1.0/bar"}]}"#);
+    assert_snapshot!(response, @r#"{"errors":[{"detail":"uploaded tarball is invalid: at byte 0: unsupported tar typeflag 90"}]}"#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -187,6 +327,35 @@ async fn empty_body() {
     let response = user.publish_crate(&[] as &[u8]).await;
     assert_snapshot!(response.status(), @"400 Bad Request");
     assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"invalid metadata length"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn request_body_read_error() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+
+    let read_error = std::io::Error::new(
+        std::io::ErrorKind::UnexpectedEof,
+        "end of file before message length reached",
+    );
+    let body = Body::from_stream(stream::once(async { Err::<Bytes, _>(read_error) }));
+    let url = "/api/v1/crates/new";
+    let request = token.request_builder(Method::PUT, url).map(|_| body);
+
+    let response = token.run::<()>(request).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"failed to read request body"}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn invalid_utf8_manifest() {
+    let (app, _, _, token) = TestApp::full().with_token().await;
+    let upload = PublishBuilder::new("foo", "1.0.0").custom_manifest(Bytes::from_static(b"\xff"));
+
+    let response = token.publish_crate(upload).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"uploaded tarball is malformed"}]}"#);
     assert_that!(app.stored_files().await, is_empty());
 }
 

@@ -2,9 +2,8 @@
   import type { Snippet } from 'svelte';
   import type { Attachment } from 'svelte/attachments';
 
-  import { autoUpdate, computePosition, flip, offset, shift } from '@floating-ui/dom';
-
-  import { getTooltipContext } from '$lib/tooltip.svelte';
+  import { anchorTo } from '#lib/attachments/anchor-to.ts';
+  import Portal from './portal/Portal.svelte';
 
   interface BaseProps {
     side?: 'top' | 'bottom' | 'left' | 'right';
@@ -97,54 +96,32 @@
   };
 
   let attachTooltip: Attachment = element => {
-    let floatingElement = element as HTMLElement;
-
-    if (!anchorElement) return;
-
-    let tooltipContext = getTooltipContext();
-    let container = document.getElementById(tooltipContext.containerId);
-    container?.append(floatingElement);
-
-    async function updatePosition() {
-      if (!anchorElement) return;
-
-      let middleware = [offset(5), flip(), shift({ padding: 5 })];
-
-      let { x, y } = await computePosition(anchorElement, floatingElement, {
-        placement: side,
-        middleware,
-      });
-
-      Object.assign(floatingElement.style, {
-        left: `${x}px`,
-        top: `${y}px`,
-      });
-    }
-
-    let cleanupAutoUpdate = autoUpdate(anchorElement, floatingElement, updatePosition);
-
-    floatingElement.addEventListener('mouseenter', show);
-    floatingElement.addEventListener('mouseleave', hide);
+    element.addEventListener('mouseenter', show);
+    element.addEventListener('mouseleave', hide);
 
     return () => {
-      cleanupAutoUpdate();
-      floatingElement.removeEventListener('mouseenter', show);
-      floatingElement.removeEventListener('mouseleave', hide);
-      floatingElement.remove();
+      element.removeEventListener('mouseenter', show);
+      element.removeEventListener('mouseleave', hide);
     };
   };
 </script>
 
 <span class="anchor" {@attach attachAnchor}></span>
 
-{#if visible}
-  <div class="tooltip" {@attach attachTooltip}>
-    {#if children}
-      {@render children()}
-    {:else}
-      {text}
-    {/if}
-  </div>
+{#if visible && anchorElement}
+  <Portal>
+    <div
+      class="tooltip"
+      {@attach attachTooltip}
+      {@attach anchorTo(anchorElement, { placement: side, offset: 5, padding: 5 })}
+    >
+      {#if children}
+        {@render children()}
+      {:else}
+        {text}
+      {/if}
+    </div>
+  </Portal>
 {/if}
 
 <style>
@@ -166,7 +143,7 @@
     overflow: hidden;
     text-wrap: auto;
     padding: var(--space-2xs) var(--space-xs);
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
     z-index: 2;
 
     :global(strong) {

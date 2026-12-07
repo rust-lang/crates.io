@@ -3,6 +3,8 @@ import { loadFixtures } from '@crates-io/msw/fixtures';
 import { http, HttpResponse } from 'msw';
 
 test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
+  test.use({ timezoneId: 'America/Los_Angeles' });
+
   test('visiting a crate page from the front page', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'nanomsg', newest_version: '0.6.1' });
     await msw.db.version.create({ crate, num: '0.6.1' });
@@ -71,6 +73,20 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
     await a11y.audit();
   });
 
+  test('switching versions keeps the current subpage', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'nanomsg' });
+    await msw.db.version.create({ crate, num: '0.6.0' });
+    await msw.db.version.create({ crate, num: '0.6.1' });
+
+    await page.goto('/crates/nanomsg/0.6.1/dependencies');
+    await page.getByRole('button', { name: 'v0.6.1' }).click();
+    await page.getByRole('link', { name: /^0\.6\.0,/ }).click();
+
+    await expect(page).toHaveURL('/crates/nanomsg/0.6.0/dependencies');
+    await expect(page.locator('[data-test-heading] [data-test-crate-version]')).toHaveText('v0.6.0');
+    await expect(page.getByRole('link', { name: /^0\.6\.0,/ })).toHaveCount(0);
+  });
+
   test('unknown crate shows an error message', async ({ page }) => {
     await page.goto('/crates/nanomsg');
     await expect(page).toHaveURL('/crates/nanomsg');
@@ -109,12 +125,17 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
     let crate = await msw.db.crate.create({ name: 'foo-bar' });
     await msw.db.version.create({ crate });
 
+    let user = await msw.db.user.create({ login: 'johnnydee' });
+    await msw.db.crateOwnership.create({ crate, user });
+
     await page.goto('/crates/foo_bar');
 
     await expect(page).toHaveURL('/crates/foo_bar');
     await expect(page).toHaveTitle('foo-bar - crates.io: Rust Package Registry');
 
     await expect(page.locator('[data-test-heading] [data-test-crate-name]')).toHaveText('foo-bar');
+    await expect(page.locator('[data-test-owners] [data-test-owner-link="johnnydee"]')).toBeVisible();
+    await expect(page.locator('[data-test-download-graph]')).toBeVisible();
   });
 
   test('navigating to the versions page', async ({ page, msw }) => {
@@ -202,7 +223,7 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
 
     await expect(
       page.locator('[data-test-owners] [data-test-owner-link="github:org:thehydroimpulse"] img'),
-    ).toHaveAttribute('src', 'https://avatars.githubusercontent.com/u/565790?v=3&s=64');
+    ).toHaveAttribute('src', 'https://avatars.githubusercontent.com/u/565790?v=3&s=256');
 
     await expect(page.locator('[data-test-owners] li')).toHaveCount(4);
   });
@@ -229,10 +250,13 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
   test('sidebar shows correct information', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'foo' });
     await msw.db.version.create({ crate, num: '0.5.0' });
-    await msw.db.version.create({ crate, num: '1.0.0' });
+    await msw.db.version.create({ crate, num: '1.0.0', created_at: '2017-01-01' });
 
     await page.goto('/crates/foo');
     await expect(page.locator('[data-test-linecounts]')).toHaveText('1,119 SLoC');
+
+    await page.getByRole('region', { name: 'Crate metadata' }).locator('time').hover();
+    await expect(page.getByText('Release date: December 31, 2016 at 4:00 PM PST')).toBeVisible();
 
     await page.goto('/crates/foo/0.5.0');
     await expect(page.locator('[data-test-linecounts]')).toHaveText('520 SLoC');
@@ -288,6 +312,21 @@ test.describe('Acceptance | crate page', { tag: '@acceptance' }, () => {
 
     await expect(page).toHaveURL('/crates/nanomsg/settings');
     await expect(page.locator('[data-test-keyword="network"]')).toBeVisible();
+  });
+
+  test('hides the settings tab when the owners request fails', async ({ page, msw }) => {
+    await loadFixtures(msw.db);
+
+    let user = msw.db.user.findFirst(q => q.where({ login: 'thehydroimpulse' }));
+    await msw.authenticateAs(user);
+
+    msw.worker.use(http.get('/api/v1/crates/:crate_name/owners', () => HttpResponse.json({}, { status: 500 })));
+
+    await page.goto('/crates/nanomsg');
+
+    await expect(page.locator('[data-test-heading] [data-test-crate-name]')).toHaveText('nanomsg');
+    await expect(page.locator('[data-test-readme-tab]')).toBeVisible();
+    await expect(page.locator('[data-test-settings-tab]')).toHaveCount(0);
   });
 
   test('keywords are shown when navigating from search', async ({ page, msw }) => {

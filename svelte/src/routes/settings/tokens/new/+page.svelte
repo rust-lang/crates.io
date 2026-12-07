@@ -3,17 +3,24 @@
   import { resolve } from '$app/paths';
   import { createClient } from '@crates-io/api-client';
 
-  import Icon from '$lib/components/Icon.svelte';
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-  import PageHeader from '$lib/components/PageHeader.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import PatternDescription from '$lib/components/PatternDescription.svelte';
-  import SettingsPage from '$lib/components/SettingsPage.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
-  import { scopeDescription } from '$lib/utils/token-scopes';
+  import Icon from '#lib/components/Icon.svelte';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+  import PageHeader from '#lib/components/PageHeader.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import PatternDescription from '#lib/components/PatternDescription.svelte';
+  import SettingsPage from '#lib/components/SettingsPage.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
+  import { scopeDescription } from '#lib/utils/token-scopes.ts';
   import { getTokenPageState } from '../+layout.svelte';
 
-  const ENDPOINT_SCOPES = ['change-owners', 'publish-new', 'publish-update', 'trusted-publishing', 'yank'];
+  const ENDPOINT_SCOPES = [
+    'change-owners',
+    'crate-owner-invitations',
+    'publish-new',
+    'publish-update',
+    'trusted-publishing',
+    'yank',
+  ];
 
   let notifications = getNotifications();
   let client = createClient({ fetch });
@@ -164,7 +171,7 @@
       let apiToken = result.data.api_token;
       tokenPageState.pendingToken = { id: apiToken.id, token: apiToken.token };
 
-      await goto(resolve('/settings/tokens'));
+      await goto(resolve('/settings/tokens'), { refreshAll: true });
     } catch {
       notifications.error('An error has occurred while generating your API token. Please try again later!');
     } finally {
@@ -392,7 +399,7 @@
   }
 
   .name-input {
-    max-width: 440px;
+    max-width: var(--input-max-width-compact);
     width: 100%;
   }
 
@@ -431,13 +438,13 @@
     list-style: none;
     padding: 0;
     margin: 0;
-    background-color: light-dark(white, #141413);
+    background-color: var(--surface);
     border: 1px solid var(--gray-border);
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
 
     &.invalid {
-      background: light-dark(#fff2f2, #170808);
-      border-color: red;
+      background: var(--input-background-error);
+      border-color: var(--border-color-error);
     }
 
     > li + li {
@@ -468,9 +475,9 @@
     list-style: none;
     padding: 0;
     margin: 0;
-    background-color: light-dark(white, #141413);
+    background-color: var(--surface);
     border: 1px solid var(--gray-border);
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
 
     > li + li {
       border-top: inherit;
@@ -498,12 +505,12 @@
       margin: calc(-1 * var(--space-4xs)) 0;
       padding: var(--space-3xs) var(--space-2xs);
       border: 1px solid var(--gray-border);
-      border-radius: var(--space-3xs);
+      border-radius: var(--border-radius-small);
     }
 
     &.invalid input {
-      background: light-dark(#fff2f2, #170808);
-      border-color: red;
+      background: var(--input-background-error);
+      border-color: var(--border-color-error);
     }
 
     > button {
@@ -534,7 +541,7 @@
     align-self: center;
 
     .invalid & {
-      color: red;
+      color: var(--text-error);
     }
   }
 

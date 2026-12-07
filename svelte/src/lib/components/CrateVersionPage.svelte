@@ -1,24 +1,24 @@
 <script lang="ts">
   import type { components } from '@crates-io/api-client';
-  import type { DownloadChartData } from '$lib/components/download-chart/data';
-  import type { NativeReplacement } from '$lib/data/native-replacements';
-  import type { DocsRsStatus } from '$lib/utils/docs-rs';
-  import type { PlaygroundCrate } from '$lib/utils/playground';
-  import type { Unmaintained } from '$lib/utils/rustsec';
+  import type { DownloadChartData } from '#lib/components/download-chart/data.ts';
+  import type { NativeReplacement } from '#lib/data/native-replacements.ts';
+  import type { DocsRsStatus } from '#lib/utils/docs-rs.ts';
+  import type { PlaygroundCrate } from '#lib/utils/playground.ts';
+  import type { Unmaintained } from '#lib/utils/rustsec.ts';
 
   import { resolve } from '$app/paths';
 
-  import { loadMermaid } from '$lib/attachments/mermaid';
-  import CrateSidebar from '$lib/components/crate-sidebar/CrateSidebar.svelte';
-  import CrateHeader from '$lib/components/CrateHeader.svelte';
-  import DownloadChart from '$lib/components/download-chart/DownloadChart.svelte';
-  import * as Dropdown from '$lib/components/dropdown';
-  import Icon from '$lib/components/Icon.svelte';
-  import NativeReplacementBanner from '$lib/components/NativeReplacementBanner.svelte';
-  import ReadmePlaceholder from '$lib/components/ReadmePlaceholder.svelte';
-  import RenderedHtml from '$lib/components/RenderedHtml.svelte';
-  import UnmaintainedBanner from '$lib/components/UnmaintainedBanner.svelte';
-  import { loadReadme } from '$lib/utils/readme';
+  import { loadMermaid } from '#lib/attachments/mermaid.ts';
+  import CrateSidebar from '#lib/components/crate-sidebar/CrateSidebar.svelte';
+  import CrateHeader from '#lib/components/CrateHeader.svelte';
+  import DownloadChart from '#lib/components/download-chart/DownloadChart.svelte';
+  import * as Dropdown from '#lib/components/dropdown/index.ts';
+  import Icon from '#lib/components/Icon.svelte';
+  import NativeReplacementBanner from '#lib/components/NativeReplacementBanner.svelte';
+  import ReadmePlaceholder from '#lib/components/ReadmePlaceholder.svelte';
+  import RenderedHtml from '#lib/components/RenderedHtml.svelte';
+  import UnmaintainedBanner from '#lib/components/UnmaintainedBanner.svelte';
+  import { loadReadme } from '#lib/utils/readme.ts';
 
   type Crate = components['schemas']['Crate'];
   type Version = components['schemas']['Version'];
@@ -36,6 +36,7 @@
     readmePromise: Promise<string | null>;
     playgroundCratesPromise: Promise<PlaygroundCrate[]>;
     docsRsStatusPromise: Promise<DocsRsStatus | null>;
+    cdnBase: string;
     downloadsPromise: Promise<DownloadChartData>;
     nativeReplacement?: NativeReplacement;
     unmaintained: Unmaintained | null;
@@ -51,6 +52,7 @@
     readmePromise,
     playgroundCratesPromise,
     docsRsStatusPromise,
+    cdnBase,
     downloadsPromise,
     nativeReplacement,
     unmaintained,
@@ -66,8 +68,8 @@
 
   let downloadsContext = $derived(requestedVersion ? version : crate);
 
-  let retryReadmePromise = $state<typeof readmePromise | null>(null);
-  let activeReadmePromise = $derived(retryReadmePromise ?? readmePromise);
+  // A retry overrides the current request until navigation supplies a new one.
+  let activeReadmePromise = $derived(readmePromise);
 
   // Ensure the mermaid library is loaded before the README is rendered,
   // so that the `renderMermaids` attachment can use it synchronously.
@@ -81,9 +83,43 @@
   );
 
   function retryReadme() {
-    retryReadmePromise = loadReadme(fetch, crate.name, version.num);
+    activeReadmePromise = loadReadme(fetch, crate.name, version.num);
+  }
+
+  // `forOnMount` is mainly useful for visits with a non-prefix URI fragment. Since the README is
+  // not rendered yet, the browser cannot scroll to the target automatically, so we need to trigger
+  // the scroll once the README is rendered.
+  function scrollToReadmeFragment(forOnMount = false) {
+    let id;
+    try {
+      id = decodeURIComponent(location.hash.slice(1));
+    } catch {
+      return;
+    }
+
+    if (!id) return;
+
+    let target = document.getElementById(id);
+    if (target) {
+      if (forOnMount) target.scrollIntoView();
+      return;
+    }
+
+    if (id) {
+      document.getElementById(`user-content-${id}`)?.scrollIntoView();
+    }
+  }
+
+  function handleReadmeClick(event: MouseEvent) {
+    let link = (event.target as Element).closest('a');
+    if (link?.href === location.href) {
+      scrollToReadmeFragment();
+    }
   }
 </script>
+
+<svelte:window onhashchange={() => scrollToReadmeFragment()} />
+<svelte:document onclick={handleReadmeClick} />
 
 <CrateHeader {crate} {version} versionNum={requestedVersion} {keywords} {ownersPromise} />
 
@@ -105,7 +141,7 @@
       <ReadmePlaceholder />
     {:then readme}
       {#if readme}
-        <article aria-label="Readme" data-test-readme>
+        <article aria-label="Readme" {@attach () => scrollToReadmeFragment(true)} data-test-readme>
           <RenderedHtml html={readme} />
         </article>
       {:else}
@@ -130,6 +166,7 @@
       requestedVersion={requestedVersion !== undefined}
       {playgroundCratesPromise}
       {docsRsStatusPromise}
+      {cdnBase}
     />
   </div>
 </div>
@@ -143,6 +180,16 @@
       </h3>
     {:else}
       <h3 data-test-crate-stats-label>Stats Overview</h3>
+    {/if}
+
+    {#if crate.recent_downloads != null}
+      <div class="stat" data-test-recent-downloads>
+        <span class="num">
+          <span class="stat-icon"><Icon class="i-mdi:download" /></span>
+          <span class="num__align">{numberFormat.format(crate.recent_downloads)}</span>
+        </span>
+        <span class="text--small">Recent downloads</span>
+      </div>
     {/if}
 
     <div class="stat">
@@ -172,7 +219,7 @@
             {stackedGraph ? 'Stacked' : 'Unstacked'}
           </span>
         </Dropdown.Trigger>
-        <Dropdown.Menu>
+        <Dropdown.Menu placement="bottom-end">
           <Dropdown.Item>
             <button type="button" class="dropdown-button" onclick={() => (stackedGraph = true)}>Stacked</button>
           </Dropdown.Item>
@@ -205,12 +252,12 @@
   }
 
   .docs {
-    --shadow: 0 2px 3px light-dark(hsla(51, 50%, 44%, 0.35), #232321);
+    --shadow: var(--surface-shadow-muted);
 
     margin-bottom: var(--space-l);
     padding: var(--space-m) var(--space-l);
-    background-color: light-dark(white, #141413);
-    border-radius: var(--space-3xs);
+    background-color: var(--surface);
+    border-radius: var(--border-radius-small);
     box-shadow: var(--shadow);
 
     @media only screen and (max-width: 550px) {
@@ -283,7 +330,7 @@
     font-size: 20px;
     font-weight: 300;
     overflow-wrap: break-word;
-    line-height: 1.5;
+    line-height: var(--line-height-body);
 
     code {
       font-size: 18px;
@@ -340,10 +387,10 @@
     .trigger-label {
       min-width: 65px;
     }
+  }
 
-    .dropdown-button {
-      background: none;
-      border: 0;
-    }
+  .dropdown-button {
+    background: none;
+    border: 0;
   }
 </style>

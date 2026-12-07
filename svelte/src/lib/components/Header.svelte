@@ -2,21 +2,22 @@
   import { resolve } from '$app/paths';
   import { format } from 'date-fns/format';
 
-  import { getSession } from '$lib/utils/session.svelte';
+  import { getSession } from '#lib/utils/session.svelte.ts';
+  import Avatar from './Avatar.svelte';
   import ColorSchemeMenu from './ColorSchemeMenu.svelte';
   import * as Dropdown from './dropdown';
   import Icon from './Icon.svelte';
   import LoadingSpinner from './LoadingSpinner.svelte';
   import SearchForm from './SearchForm.svelte';
-  import UserAvatar from './UserAvatar.svelte';
 
   const SUDO_SESSION_DURATION_MS = 6 * 60 * 60 * 1000;
 
   interface Props {
     hero?: boolean;
+    showLogin?: boolean;
   }
 
-  let { hero = false }: Props = $props();
+  let { hero = false, showLogin = true }: Props = $props();
 
   let session = getSession();
 
@@ -38,7 +39,7 @@
 <header class="header" class:hero>
   <div class="header-inner">
     <a href={resolve('/')} class="index-link">
-      <enhanced:img src="$lib/assets/cargo.png?w=38;76;114" role="none" alt="" class="logo" sizes="38px" />
+      <enhanced:img src="#lib/assets/cargo.png?w=38;76;114" role="none" alt="" class="logo" sizes="38px" />
       crates.io
     </a>
 
@@ -52,25 +53,19 @@
       <ColorSchemeMenu class="color-scheme-menu" />
 
       {#if currentUser}
-        <Dropdown.Root data-test-user-menu>
-          <Dropdown.Trigger class="button-reset" data-test-toggle>
+        <Dropdown.Root>
+          <Dropdown.Trigger class="button-reset" data-test-user-menu-toggle>
             {#if isSudoEnabled}
               <span class="sr-only">Admin mode active</span>
               <div class="wizard-hat" aria-hidden="true" data-test-wizard-hat>🧙</div>
             {/if}
 
-            <UserAvatar
-              user={{ ...currentUser, kind: 'user' }}
-              size="small"
-              class="me-2xs"
-              aria-hidden="true"
-              data-test-avatar
-            />
+            <Avatar owner={{ ...currentUser, kind: 'user' }} class="me-2xs" aria-hidden="true" data-test-avatar />
 
             {currentUser.name}
           </Dropdown.Trigger>
 
-          <Dropdown.Menu class="current-user-links">
+          <Dropdown.Menu placement="bottom-end" class="current-user-links" data-test-user-menu>
             <Dropdown.Item>
               <a href={resolve('/users/[user_id]', { user_id: currentUser.login })}>Profile</a>
             </Dropdown.Item>
@@ -117,7 +112,7 @@
             </Dropdown.Item>
           </Dropdown.Menu>
         </Dropdown.Root>
-      {:else}
+      {:else if showLogin}
         <button
           type="button"
           class="login-button button-reset"
@@ -138,46 +133,48 @@
     <div class="menu">
       <ColorSchemeMenu class="color-scheme-menu" />
 
-      <Dropdown.Root>
-        <Dropdown.Trigger class="button-reset">Menu</Dropdown.Trigger>
-        <Dropdown.Menu class="current-user-links">
-          {#if currentUser}
-            <Dropdown.Item>
-              <a href={resolve('/users/[user_id]', { user_id: currentUser.login })}>Profile</a>
-            </Dropdown.Item>
-            <Dropdown.Item><a href={resolve('/dashboard')}>Dashboard</a></Dropdown.Item>
-            <Dropdown.Item><a href={resolve('/settings')} data-test-me-link>Account Settings</a></Dropdown.Item>
-            <Dropdown.Item><a href={resolve('/me/pending-invites')}>Owner Invites</a></Dropdown.Item>
-            <Dropdown.Item style="border-top: 1px solid var(--gray-border)">
-              <button
-                type="button"
-                class="logout-menu-item button-reset"
-                disabled={isLoggingOut}
-                onclick={() => session.logout()}
-              >
-                {#if isLoggingOut}
-                  <LoadingSpinner class="spinner" />
-                {/if}
-                Sign Out
-              </button>
-            </Dropdown.Item>
-          {:else}
-            <Dropdown.Item>
-              <button
-                type="button"
-                class="login-menu-item button-reset"
-                disabled={isLoggingIn}
-                onclick={() => session.login()}
-              >
-                {#if isLoggingIn}
-                  <LoadingSpinner class="spinner" />
-                {/if}
-                Log in with GitHub
-              </button>
-            </Dropdown.Item>
-          {/if}
-        </Dropdown.Menu>
-      </Dropdown.Root>
+      {#if currentUser || showLogin}
+        <Dropdown.Root>
+          <Dropdown.Trigger class="button-reset">Menu</Dropdown.Trigger>
+          <Dropdown.Menu placement="bottom-end" class="current-user-links">
+            {#if currentUser}
+              <Dropdown.Item>
+                <a href={resolve('/users/[user_id]', { user_id: currentUser.login })}>Profile</a>
+              </Dropdown.Item>
+              <Dropdown.Item><a href={resolve('/dashboard')}>Dashboard</a></Dropdown.Item>
+              <Dropdown.Item><a href={resolve('/settings')} data-test-me-link>Account Settings</a></Dropdown.Item>
+              <Dropdown.Item><a href={resolve('/me/pending-invites')}>Owner Invites</a></Dropdown.Item>
+              <Dropdown.Item style="border-top: 1px solid var(--gray-border)">
+                <button
+                  type="button"
+                  class="logout-menu-item button-reset"
+                  disabled={isLoggingOut}
+                  onclick={() => session.logout()}
+                >
+                  {#if isLoggingOut}
+                    <LoadingSpinner class="spinner" />
+                  {/if}
+                  Sign Out
+                </button>
+              </Dropdown.Item>
+            {:else}
+              <Dropdown.Item>
+                <button
+                  type="button"
+                  class="login-menu-item button-reset"
+                  disabled={isLoggingIn}
+                  onclick={() => session.login()}
+                >
+                  {#if isLoggingIn}
+                    <LoadingSpinner class="spinner" />
+                  {/if}
+                  Log in with GitHub
+                </button>
+              </Dropdown.Item>
+            {/if}
+          </Dropdown.Menu>
+        </Dropdown.Root>
+      {/if}
     </div>
   </div>
 </header>
@@ -288,6 +285,7 @@
   }
 
   .nav {
+    --avatar-shadow: 1px 2px 2px rgba(0, 0, 0, 0.15);
     grid-area: nav;
     display: flex;
     align-items: center;
@@ -344,13 +342,8 @@
     margin-right: var(--space-3xs);
   }
 
-  .menu,
-  .nav {
-    & :global(.current-user-links) {
-      left: auto;
-      right: 0;
-      min-width: 200px;
-    }
+  :global(.current-user-links) {
+    min-width: 200px;
   }
 
   .login-menu-item,

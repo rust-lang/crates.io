@@ -5,15 +5,16 @@
   import { resolve } from '$app/paths';
   import { createClient } from '@crates-io/api-client';
 
-  import Alert from '$lib/components/Alert.svelte';
-  import CrateHeader from '$lib/components/CrateHeader.svelte';
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import Panel from '$lib/components/Panel.svelte';
-  import Tooltip from '$lib/components/Tooltip.svelte';
-  import UserAvatar from '$lib/components/UserAvatar.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
-  import { getSession } from '$lib/utils/session.svelte';
+  import Alert from '#lib/components/Alert.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import CrateHeader from '#lib/components/CrateHeader.svelte';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import Panel from '#lib/components/Panel.svelte';
+  import Tooltip from '#lib/components/Tooltip.svelte';
+  import UsernameMismatchNote from '#lib/components/UsernameMismatchNote.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
+  import { getSession } from '#lib/utils/session.svelte.ts';
 
   type Owner = components['schemas']['Owner'];
   type GitHubConfig = components['schemas']['GitHubConfig'];
@@ -74,7 +75,7 @@
       });
 
       if (!result.response.ok) {
-        let detail = (result.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = result.error?.errors?.[0]?.detail;
         throw new Error(detail ?? '');
       }
 
@@ -106,7 +107,7 @@
       });
 
       if (!result.response.ok) {
-        let detail = (result.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = result.error?.errors?.[0]?.detail;
         throw new Error(detail ?? '');
       }
 
@@ -138,7 +139,7 @@
       });
 
       if (!result.response.ok) {
-        let detail = (result.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = result.error?.errors?.[0]?.detail;
         throw new Error(detail ?? '');
       }
 
@@ -168,7 +169,7 @@
       });
 
       if (!result.response.ok) {
-        let detail = (result.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = result.error?.errors?.[0]?.detail;
         throw new Error(detail ?? '');
       }
 
@@ -228,7 +229,7 @@
     <div class="row" data-test-owner-team={team.login}>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() is used above -->
       <a {href}>
-        <UserAvatar user={team} size="medium-small" />
+        <Avatar owner={team} />
       </a>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a {href}>
@@ -247,14 +248,18 @@
   {/each}
   {#each userOwners as user (user.id)}
     {@const href = ownerHref(user)}
+    {@const mismatched = !user.github_username_matches}
     <div class="row" data-test-owner-user={user.login}>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a {href}>
-        <UserAvatar {user} size="medium-small" />
+        <Avatar owner={user} {mismatched} />
       </a>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a {href}>
         {user.name ?? user.login}
+        {#if mismatched}
+          <UsernameMismatchNote login={user.login} />
+        {/if}
       </a>
       <!--
         TODO: Showing only the authenticated user's own email here is a bit
@@ -324,8 +329,10 @@
             <a
               href="https://github.com/{config.repository_owner}/{config.repository_name}"
               target="_blank"
-              rel="noopener noreferrer">{config.repository_owner}/{config.repository_name}</a
+              rel="noopener noreferrer"
             >
+              {config.repository_owner}/{config.repository_name}
+            </a>
             <span class="owner-id">
               · Owner ID: {config.repository_owner_id}
               <Tooltip>
@@ -478,6 +485,7 @@
   }
 
   .row {
+    --avatar-size: 32px;
     padding: var(--space-s) var(--space-m);
     display: flex;
     justify-content: space-between;
@@ -486,7 +494,7 @@
   }
 
   .row + .row {
-    border-top: 1px solid light-dark(hsla(51, 90%, 42%, 0.25), #232321);
+    border-top: 1px solid var(--divider-color-muted);
   }
 
   .email-column {
@@ -499,7 +507,7 @@
     border-spacing: 0;
 
     tbody > tr > td {
-      border-top: 1px solid light-dark(hsla(51, 90%, 42%, 0.25), #232321);
+      border-top: 1px solid var(--divider-color-muted);
     }
 
     th,
@@ -510,7 +518,7 @@
 
     .details {
       font-size: 0.85em;
-      line-height: 1.5;
+      line-height: var(--line-height-body);
 
       .owner-id {
         color: var(--main-color-light);
@@ -531,7 +539,7 @@
       }
 
       tbody > tr:not(:first-child) > td:first-child {
-        border-top: 1px solid light-dark(hsla(51, 90%, 42%, 0.25), #232321);
+        border-top: 1px solid var(--divider-color-muted);
       }
 
       tbody > tr > td {
@@ -566,7 +574,7 @@
     column-gap: var(--space-xs);
     padding: var(--space-s) var(--space-m);
     cursor: pointer;
-    border-top: 1px solid light-dark(hsla(51, 90%, 42%, 0.25), #232321);
+    border-top: 1px solid var(--divider-color-muted);
   }
 
   .checkbox {

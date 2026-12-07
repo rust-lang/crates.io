@@ -21,7 +21,7 @@ test.describe('/settings/tokens/new', { tag: '@routes' }, () => {
     await page.goto('/');
     await expect(page).toHaveURL('/');
 
-    await page.click('[data-test-user-menu] [data-test-toggle]');
+    await page.click('[data-test-user-menu-toggle]');
     await page.click('[data-test-user-menu] [data-test-settings]');
     await expect(page).toHaveURL('/settings/profile');
 
@@ -156,6 +156,28 @@ test.describe('/settings/tokens/new', { tag: '@routes' }, () => {
       'Crates: serde-* and serde',
     );
     await expect(page.locator('[data-test-api-token="1"] [data-test-expired-at]')).toHaveCount(0);
+  });
+
+  test('shows the newly created token after preloading the token list', async ({ page, msw }) => {
+    await prepare(msw);
+
+    await page.goto('/settings/tokens/new');
+    await page.fill('[data-test-name]', 'preloaded-token');
+    await page.click('[data-test-scope="publish-update"]');
+
+    // Hovering Cancel preloads the token list before the new token exists.
+    let preload = page.waitForResponse(
+      response => response.url().includes('/api/v1/me/tokens?') && response.request().method() === 'GET',
+    );
+    await page.locator('[data-test-cancel]').hover();
+    await preload;
+
+    await page.click('[data-test-generate]');
+    await expect(page).toHaveURL('/settings/tokens');
+
+    let token = msw.db.apiToken.findFirst(q => q.where({ name: 'preloaded-token' }));
+    await expect(page.locator('[data-test-api-token="1"] [data-test-name]')).toHaveText('preloaded-token');
+    await expect(page.locator('[data-test-token]')).toHaveText(token.token);
   });
 
   test('token expiry', async ({ page, msw }) => {
@@ -378,6 +400,38 @@ test.describe('/settings/tokens/new', { tag: '@routes' }, () => {
     await expect(page.locator('[data-test-api-token="1"] [data-test-token]')).toHaveText(token.token);
     await expect(page.locator('[data-test-api-token="1"] [data-test-endpoint-scopes]')).toHaveText(
       'Scopes: trusted-publishing',
+    );
+    await expect(page.locator('[data-test-api-token="1"] [data-test-crate-scopes]')).toHaveCount(0);
+    await expect(page.locator('[data-test-api-token="1"] [data-test-expired-at]')).toHaveCount(0);
+  });
+
+  test('crate-owner-invitations scope', async ({ page, msw }) => {
+    await prepare(msw);
+
+    await page.goto('/settings/tokens/new');
+    await expect(page).toHaveURL('/settings/tokens/new');
+
+    await page.fill('[data-test-name]', 'invitations-token');
+    await page.locator('[data-test-expiry]').selectOption('none');
+    await page.click('[data-test-scope="crate-owner-invitations"]');
+    await page.click('[data-test-generate]');
+
+    await expect
+      .poll(() => msw.db.apiToken.findFirst(q => q.where({ name: 'invitations-token' })))
+      .toMatchObject({
+        name: 'invitations-token',
+        expiredAt: null,
+        crateScopes: null,
+        endpointScopes: ['crate-owner-invitations'],
+      });
+
+    let token = msw.db.apiToken.findFirst(q => q.where({ name: 'invitations-token' }));
+
+    await expect(page).toHaveURL('/settings/tokens');
+    await expect(page.locator('[data-test-api-token="1"] [data-test-name]')).toHaveText('invitations-token');
+    await expect(page.locator('[data-test-api-token="1"] [data-test-token]')).toHaveText(token.token);
+    await expect(page.locator('[data-test-api-token="1"] [data-test-endpoint-scopes]')).toHaveText(
+      'Scopes: crate-owner-invitations',
     );
     await expect(page.locator('[data-test-api-token="1"] [data-test-crate-scopes]')).toHaveCount(0);
     await expect(page.locator('[data-test-api-token="1"] [data-test-expired-at]')).toHaveCount(0);

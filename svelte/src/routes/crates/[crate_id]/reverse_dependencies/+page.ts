@@ -1,9 +1,9 @@
 import type { components } from '@crates-io/api-client';
 
 import { createClient } from '@crates-io/api-client';
-import { error } from '@sveltejs/kit';
 
-import { loadCrateDescriptions } from '$lib/utils/crate-descriptions';
+import { loadApi } from '#lib/utils/api.ts';
+import { loadCrateDescriptions } from '#lib/utils/crate-descriptions.ts';
 
 const PER_PAGE = 10;
 
@@ -42,27 +42,12 @@ export async function load({ fetch, params, url }) {
 }
 
 async function loadReverseDependencies(client: ReturnType<typeof createClient>, name: string, page: number) {
-  let response;
-  try {
-    response = await client.GET('/api/v1/crates/{name}/reverse_dependencies', {
+  let { dependencies, versions, meta } = await loadApi(
+    client.GET('/api/v1/crates/{name}/reverse_dependencies', {
       params: { path: { name }, query: { page, per_page: PER_PAGE } },
-    });
-  } catch {
-    loadError(name, 504);
-  }
+    }),
+    { message: `${name}: Failed to load dependents` },
+  );
 
-  let status = response.response.status;
-  if (response.error) {
-    loadError(name, status);
-  }
-
-  return {
-    dependencies: response.data.dependencies,
-    versions: response.data.versions,
-    total: response.data.meta.total,
-  };
-}
-
-function loadError(name: string, status: number): never {
-  error(status, { message: `${name}: Failed to load dependents` });
+  return { dependencies, versions, total: meta.total };
 }

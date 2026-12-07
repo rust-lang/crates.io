@@ -69,10 +69,10 @@ pub fn build_axum_router(ctx: ServerContext) -> Router<()> {
         .routes(routes!(token::find_api_token, token::revoke_api_token))
         .routes(routes!(token::revoke_current_api_token))
         .routes(routes!(
-            crate_owner_invitation::list_crate_owner_invitations_for_user
+            crate_owner_invitation::list_crate_owner_invitations
         ))
         .routes(routes!(
-            crate_owner_invitation::list_crate_owner_invitations
+            crate_owner_invitation::update_crate_owner_invitation
         ))
         .routes(routes!(
             crate_owner_invitation::handle_crate_owner_invitation

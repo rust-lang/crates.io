@@ -5,7 +5,7 @@
   import { page } from '$app/state';
   import { SvelteURLSearchParams } from 'svelte/reactivity';
 
-  import * as Dropdown from '$lib/components/dropdown';
+  import * as Dropdown from '#lib/components/dropdown/index.ts';
 
   interface Props extends HTMLLiAttributes {
     query: Record<string, string>;
@@ -15,7 +15,7 @@
   let { query, children, ...restProps }: Props = $props();
 
   let url = $derived.by(() => {
-    let params = new SvelteURLSearchParams(page.url.searchParams);
+    let params = new SvelteURLSearchParams(page.url.search);
     for (let [key, value] of Object.entries(query)) {
       params.set(key, value);
     }

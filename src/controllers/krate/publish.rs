@@ -1,6 +1,9 @@
 //! Functionality related to publishing a new crate or version of a crate.
 
-use crate::auth::{AuthCheck, AuthHeader, Authentication};
+use crate::auth::{
+    self, AuthCheck, AuthHeader, AuthRejection, Authentication, record_auth_error,
+    record_auth_success,
+};
 use crate::models::Email;
 use crate::server::ServerContext;
 use crate::worker::jobs::{
@@ -11,7 +14,7 @@ use axum::Json;
 use axum::body::{Body, Bytes};
 use chrono::{DateTime, SecondsFormat, Utc};
 use crates_io_cargo_toml::{Dependency, DepsSet, TargetDepsSet};
-use crates_io_tarball::{TarballError, TarballLimits, process_tarball};
+use crates_io_tarball::{TarballCompatibility, TarballError, TarballPolicy, process_tarball};
 use crates_io_validation::{
     MAX_VERSION_LENGTH, validate_crate_name, validate_dependency_name, validate_feature,
     validate_feature_name,
@@ -143,6 +146,20 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
     request_log.add("crate_name", &*metadata.name);
     request_log.add("crate_version", &version_string);
 
+    let nul_fields = [
+        ("readme", contains_nul(metadata.readme.as_deref())),
+        ("readme_file", contains_nul(metadata.readme_file.as_deref())),
+    ]
+    .into_iter()
+    .filter_map(|(field, has_nul)| has_nul.then_some(field))
+    .collect::<Vec<_>>();
+    if !nul_fields.is_empty() {
+        let fields = nul_fields.join(", ");
+        return Err(bad_request(format_args!(
+            "the following fields must not contain NUL characters: {fields}"
+        )));
+    }
+
     let mut conn = ctx.db_write().await?;
 
     let deleted_crate: Option<(String, DateTime<Utc>)> = deleted_crates::table
@@ -185,7 +202,7 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         .transpose()?;
 
     let auth = if let Some(trustpub_token) = trustpub_token {
-        request_log.add("auth_type", "trustpub");
+        request_log.add("auth_type", auth::AuthType::Trustpub);
 
         let Some(existing_crate) = &existing_crate else {
             let error = forbidden(
@@ -207,10 +224,13 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
                 .ok_or_else(|| forbidden("Invalid authentication token"))?;
 
         if !crate_ids.contains(&Some(existing_crate.id)) {
-            let name = &existing_crate.name;
-            let error = format!("The provided access token is not valid for crate `{name}`");
-            return Err(forbidden(error));
+            let crate_name = existing_crate.name.clone();
+            let rejection = AuthRejection::TrustpubCrateMismatch { crate_name };
+            record_auth_error(&req, auth::AuthType::Trustpub, None, &rejection);
+            return Err(rejection.reject(&req));
         }
+
+        record_auth_success(&req, auth::AuthType::Trustpub, None);
 
         AuthType::TrustPub(trustpub_data)
     } else {
@@ -219,24 +239,19 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             None => EndpointScope::PublishNew,
         };
 
+        let trustpub_only = existing_crate
+            .as_ref()
+            .is_some_and(|krate| krate.trustpub_only);
+
         let auth = AuthCheck::default()
             .with_endpoint_scope(endpoint_scope)
             .for_crate(&metadata.name)
+            .require_trustpub(trustpub_only)
             .check(&req, &mut conn)
             .await?;
 
         AuthType::Regular(Box::new(auth))
     };
-
-    // Check if crate requires trusted publishing
-    if let Some(existing_crate) = &existing_crate
-        && existing_crate.trustpub_only
-        && matches!(auth, AuthType::Regular(_))
-    {
-        return Err(forbidden(
-            "New versions of this crate can only be published using Trusted Publishing (see https://crates.io/docs/trusted-publishing).",
-        ));
-    }
 
     let verified_email_address = if let Some(user) = auth.user() {
         let verified_email_address = Email::verified_for_user(&conn, user.id).await?;
@@ -270,12 +285,13 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         ctx.config.publish_limits.unpack_size,
         max_upload_size as u64,
     );
-    let limits = TarballLimits {
+    let policy = TarballPolicy {
         unpack_size: max_unpack_size,
         entries: Some(ctx.config.publish_limits.tarball_entries),
         metadata_file_size: ctx.config.publish_limits.metadata_file_size,
+        compatibility: TarballCompatibility::Strict,
     };
-    let tarball_info = process_tarball(&pkg_name, &*tarball_bytes, limits).await?;
+    let tarball_info = process_tarball(&pkg_name, &*tarball_bytes, policy).await?;
     tarball_info
         .target_metadata
         .require_existing_sources()
@@ -310,6 +326,10 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
     let repository = package.repository.map(|it| it.as_local().unwrap());
     let rust_version = package.rust_version.map(|rv| rv.as_local().unwrap());
     let edition = package.edition.map(|rv| rv.as_local().unwrap());
+    let categories = package
+        .categories
+        .map(|it| it.as_local().unwrap())
+        .unwrap_or_default();
 
     // Make sure required fields are provided
     fn empty(s: Option<&String>) -> bool {
@@ -327,6 +347,24 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
     if !missing.is_empty() {
         let message = missing_metadata_error_message(&missing);
         return Err(bad_request(&message));
+    }
+
+    let nul_fields = [
+        ("description", contains_nul(description.as_deref())),
+        ("homepage", contains_nul(homepage.as_deref())),
+        ("documentation", contains_nul(documentation.as_deref())),
+        ("repository", contains_nul(repository.as_deref())),
+        ("links", contains_nul(package.links.as_deref())),
+        ("categories", categories.iter().any(|c| c.contains('\0'))),
+    ]
+    .into_iter()
+    .filter_map(|(field, has_nul)| has_nul.then_some(field))
+    .collect::<Vec<_>>();
+    if !nul_fields.is_empty() {
+        let fields = nul_fields.join(", ");
+        return Err(bad_request(format_args!(
+            "the following `Cargo.toml` fields must not contain NUL characters: {fields}"
+        )));
     }
 
     if let Some(description) = &description
@@ -381,11 +419,6 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             return Err(bad_request(format!("\"{keyword}\" is an invalid keyword")));
         }
     }
-
-    let categories = package
-        .categories
-        .map(|it| it.as_local().unwrap())
-        .unwrap_or_default();
 
     if categories.len() > 5 {
         return Err(bad_request("expected at most 5 categories per crate"));
@@ -768,13 +801,10 @@ async fn read_json_metadata<R: AsyncRead + Unpin>(
     reader: &mut R,
     max_length: u32,
 ) -> Result<PublishMetadata, BoxedAppError> {
-    let json_len = reader.read_u32_le().await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::UnexpectedEof {
-            bad_request("invalid metadata length")
-        } else {
-            e.into()
-        }
-    })?;
+    let json_len = reader
+        .read_u32_le()
+        .await
+        .map_err(|e| map_body_read_error(e, "invalid metadata length"))?;
 
     if json_len > max_length {
         let message = "JSON metadata blob too large";
@@ -783,12 +813,8 @@ async fn read_json_metadata<R: AsyncRead + Unpin>(
 
     let mut json_bytes = vec![0; json_len as usize];
     reader.read_exact(&mut json_bytes).await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::UnexpectedEof {
-            let message = format!("invalid metadata length for remaining payload: {json_len}");
-            bad_request(message)
-        } else {
-            e.into()
-        }
+        let message = format_args!("invalid metadata length for remaining payload: {json_len}");
+        map_body_read_error(e, message)
     })?;
 
     serde_json::from_slice(&json_bytes)
@@ -800,13 +826,10 @@ async fn read_tarball_bytes<R: AsyncRead + Unpin>(
     reader: &mut R,
     max_length: u32,
 ) -> Result<Bytes, BoxedAppError> {
-    let tarball_len = reader.read_u32_le().await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::UnexpectedEof {
-            bad_request("invalid tarball length")
-        } else {
-            e.into()
-        }
-    })?;
+    let tarball_len = reader
+        .read_u32_le()
+        .await
+        .map_err(|e| map_body_read_error(e, "invalid tarball length"))?;
 
     if tarball_len > max_length {
         let message = format!("max upload size is: {max_length}");
@@ -815,15 +838,20 @@ async fn read_tarball_bytes<R: AsyncRead + Unpin>(
 
     let mut tarball_bytes = vec![0; tarball_len as usize];
     reader.read_exact(&mut tarball_bytes).await.map_err(|e| {
-        if e.kind() == std::io::ErrorKind::UnexpectedEof {
-            let message = format!("invalid tarball length for remaining payload: {tarball_len}");
-            bad_request(message)
-        } else {
-            e.into()
-        }
+        let message = format_args!("invalid tarball length for remaining payload: {tarball_len}");
+        map_body_read_error(e, message)
     })?;
 
     Ok(Bytes::from(tarball_bytes))
+}
+
+/// Maps failures while reading the publish request body to client errors.
+fn map_body_read_error(error: std::io::Error, incomplete_length: impl ToString) -> BoxedAppError {
+    if error.kind() == std::io::ErrorKind::UnexpectedEof {
+        bad_request(incomplete_length)
+    } else {
+        bad_request("failed to read request body")
+    }
 }
 
 #[instrument(skip_all)]
@@ -852,6 +880,10 @@ fn validate_url(url: Option<&str>, field: &str) -> AppResult<()> {
     Url::parse(url)
         .map_err(|_| bad_request(format_args!("`{field}` is not a valid url: `{url}`")))?;
     Ok(())
+}
+
+fn contains_nul(value: Option<&str>) -> bool {
+    value.is_some_and(|value| value.contains('\0'))
 }
 
 fn missing_metadata_error_message(missing: &[&str]) -> String {
@@ -1062,16 +1094,17 @@ impl From<TarballError> for BoxedAppError {
             TarballError::Malformed(_err) => {
                 bad_request("uploaded tarball is malformed or too large when decompressed")
             }
-            TarballError::MalformedPaxSize | TarballError::SizeMismatch => {
-                bad_request("uploaded tarball is malformed")
-            }
+            TarballError::IO(_) => bad_request("uploaded tarball is malformed"),
             TarballError::TooManyEntries { max } => {
                 bad_request(format!("uploaded tarball contains more than {max} entries"))
             }
             TarballError::InvalidPath(path) => bad_request(format!("invalid path found: {path}")),
-            error @ (TarballError::UnexpectedEntry { .. }
+            error @ (TarballError::Decode(_)
+            | TarballError::UnexpectedEntry { .. }
+            | TarballError::TrailingData
+            | TarballError::DuplicatePath(_)
+            | TarballError::FileDirectoryConflict(_)
             | TarballError::MetadataFileTooLarge { .. }) => bad_request(error.to_string()),
-            TarballError::IO(err) => err.into(),
             TarballError::MissingManifest => {
                 bad_request("uploaded tarball is missing a `Cargo.toml` manifest file")
             }

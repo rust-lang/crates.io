@@ -245,8 +245,8 @@ async fn test_legacy_token_auth() -> anyhow::Result<()> {
     }))?;
 
     let response = token_client.post::<()>(URL, body).await;
-    assert_snapshot!(response.status(), @"200 OK");
-    assert_json_snapshot!(response.json(), { ".github_config.created_at" => "[datetime]" });
+    assert_snapshot!(response.status(), @"403 Forbidden");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"This endpoint requires a scoped API token. Create a new token with the `trusted-publishing` scope at https://crates.io/settings/tokens/new"}]}"#);
 
     Ok(())
 }
@@ -336,6 +336,39 @@ async fn test_token_auth_with_wrong_crate_scope() -> anyhow::Result<()> {
     let body = serde_json::to_vec(&json!({
         "github_config": {
             "crate": CRATE_NAME,
+            "repository_owner": "rust-lang",
+            "repository_name": "foo-rs",
+            "workflow_filename": "publish.yml",
+            "environment": null,
+        }
+    }))?;
+
+    let response = token_client.post::<()>(URL, body).await;
+    assert_snapshot!(response.status(), @"403 Forbidden");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"this token does not have the required permissions to perform this action"}]}"#);
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_token_auth_with_alternate_spelling_crate_scope() -> anyhow::Result<()> {
+    let (app, _client, cookie_client, token_client) = TestApp::full()
+        .with_github(simple_github_mock())
+        .with_scoped_token(
+            Some(vec![CrateScope::try_from("foo_*").unwrap()]),
+            Some(vec![EndpointScope::TrustedPublishing]),
+        )
+        .await;
+
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo-bar", cookie_client.as_model().id)
+        .build(&mut conn)
+        .await?;
+
+    let body = serde_json::to_vec(&json!({
+        "github_config": {
+            "crate": "foo_bar",
             "repository_owner": "rust-lang",
             "repository_name": "foo-rs",
             "workflow_filename": "publish.yml",
@@ -514,6 +547,40 @@ async fn test_unverified_email() -> anyhow::Result<()> {
 
     diesel::update(emails::table.filter(emails::user_id.eq(cookie_client.as_model().id)))
         .set(emails::verified.eq(false))
+        .execute(&mut conn)
+        .await?;
+
+    CrateBuilder::new(CRATE_NAME, cookie_client.as_model().id)
+        .build(&mut conn)
+        .await?;
+
+    let body = serde_json::to_vec(&json!({
+        "github_config": {
+            "crate": CRATE_NAME,
+            "repository_owner": "rust-lang",
+            "repository_name": "foo-rs",
+            "workflow_filename": "publish.yml",
+            "environment": null,
+        }
+    }))?;
+
+    let response = cookie_client.post::<()>(URL, body).await;
+    assert_snapshot!(response.status(), @"403 Forbidden");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"You must verify your email address to create a Trusted Publishing config"}]}"#);
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_missing_email() -> anyhow::Result<()> {
+    let (app, _client, cookie_client) = TestApp::full()
+        .with_github(simple_github_mock())
+        .with_user()
+        .await;
+
+    let mut conn = app.db_conn().await;
+
+    diesel::delete(emails::table.filter(emails::user_id.eq(cookie_client.as_model().id)))
         .execute(&mut conn)
         .await?;
 

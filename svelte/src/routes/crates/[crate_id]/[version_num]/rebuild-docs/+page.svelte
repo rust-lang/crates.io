@@ -3,8 +3,8 @@
   import { resolve } from '$app/paths';
   import { createClient } from '@crates-io/api-client';
 
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
 
   let { data } = $props();
 
@@ -15,6 +15,7 @@
 
   let crateName = $derived(data.crate.name);
   let versionNum = $derived(data.version.num);
+  let versionsUrl = $derived(resolve('/crates/[crate_id]/versions', { crate_id: crateName }));
 
   async function confirmRebuild() {
     isRebuilding = true;
@@ -24,12 +25,12 @@
       });
 
       if (!result.response.ok) {
-        let detail = (result.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = result.error?.errors?.[0]?.detail;
         throw new Error(detail ?? 'Failed to enqueue docs rebuild task.');
       }
 
       notifications.success('Docs rebuild task was enqueued successfully!');
-      await goto(resolve(`/crates/${crateName}/versions`));
+      await goto(versionsUrl);
     } catch (error) {
       let reason = error instanceof Error && error.message ? error.message : 'Failed to enqueue docs rebuild task.';
       notifications.error(`Error: ${reason}`);
@@ -84,13 +85,13 @@
         Confirm Rebuild
       {/if}
     </button>
-    <a href={resolve(`/crates/${crateName}/versions`)} class="button button--tan" data-test-cancel-button>Cancel</a>
+    <a href={versionsUrl} class="button button--tan" data-test-cancel-button>Cancel</a>
   </div>
 </div>
 
 <style>
   .content {
-    max-width: 600px;
+    max-width: var(--form-max-width);
     margin: var(--space-xl) auto;
 
     h1 {

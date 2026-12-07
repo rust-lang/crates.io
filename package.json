@@ -33,36 +33,42 @@
     "date-fns": "4.4.0"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.13.0",
+    "@axe-core/playwright": "4.14.1",
     "@crates-io/msw": "workspace:*",
     "@eslint/compat": "2.1.1",
     "@eslint/js": "10.0.1",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
-    "@msw/playwright": "0.6.7",
-    "@percy/cli": "1.32.10",
+    "@msw/playwright": "0.7.0",
+    "@percy/cli": "1.33.1",
     "@percy/playwright": "1.1.2",
-    "@playwright/test": "1.63.0",
-    "@sinonjs/fake-timers": "15.4.0",
-    "@types/node": "24.13.6",
+    "@playwright/test": "1.65.2",
+    "@sinonjs/fake-timers": "15.5.0",
+    "@sveltejs/load-config": "0.2.3",
+    "@types/node": "26.6.11",
     "@types/sinonjs__fake-timers": "15.0.1",
-    "eslint": "10.11.0",
-    "eslint-config-prettier": "10.1.8",
+    "eslint": "10.16.0",
+    "eslint-config-prettier": "10.1.9",
     "eslint-plugin-prefer-let": "4.2.2",
-    "eslint-plugin-storybook": "10.6.0",
-    "eslint-plugin-svelte": "3.23.0",
-    "eslint-plugin-unicorn": "75.0.0",
-    "globals": "17.12.0",
-    "msw": "2.15.0",
-    "prettier": "3.9.8",
-    "prettier-plugin-svelte": "4.1.1",
+    "eslint-plugin-storybook": "10.6.10",
+    "eslint-plugin-svelte": "3.24.1",
+    "eslint-plugin-unicorn": "80.0.0",
+    "globals": "17.15.0",
+    "msw": "3.0.8",
+    "prettier": "3.10.2",
+    "prettier-plugin-svelte": "4.2.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.70.1"
+    "typescript-eslint": "8.74.0"
   },
-  "engines": {
-    "node": "^24",
-    "pnpm": "^12.0.0"
-  },
-  "volta": {
-    "node": "24.21.0"
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "26.14.0",
+      "onFail": "download"
+    },
+    "packageManager": {
+      "name": "pnpm",
+      "version": "12.23.0",
+      "onFail": "download"
+    }
   }
 }

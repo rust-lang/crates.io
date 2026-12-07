@@ -2,6 +2,7 @@ import type { components } from '@crates-io/api-client';
 
 import { db } from '../../index.js';
 import { serializeUser } from '../../serializers/user.js';
+import { findCrateByName } from '../../utils/crates.js';
 import { notFoundError } from '../../utils/handlers.js';
 import { http } from '../../utils/openapi-http.js';
 
@@ -10,7 +11,7 @@ type UserOwner = Extract<Owner, { kind: 'user' }>;
 type TeamOwner = Extract<Owner, { kind: 'team' }>;
 
 export default http.get('/api/v1/crates/{name}/owners', ({ params, response }) => {
-  let crate = db.crate.findFirst(q => q.where({ name: params.name }));
+  let crate = findCrateByName(params.name);
   if (!crate) {
     return response('4XX').json(notFoundError(), { status: 404 });
   }

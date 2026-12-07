@@ -18,11 +18,24 @@ pub fn validate_manifest(manifest: &Manifest) -> Result<(), Error> {
 
     // These checks ensure that dependency workspace inheritance has been
     // normalized by cargo before publishing.
-    let has_inherited_dep =
-        |deps: &Option<DepsSet>| deps.iter().flatten().any(|(_, dep)| dep.is_inherited());
-    if has_inherited_dep(&manifest.dependencies)
-        || has_inherited_dep(&manifest.dev_dependencies)
-        || has_inherited_dep(&manifest.build_dependencies)
+    let has_inherited_dep = |deps: &DepsSet| deps.values().any(|dep| dep.is_inherited());
+    let top_level_deps = [
+        &manifest.dependencies,
+        &manifest.dev_dependencies,
+        &manifest.build_dependencies,
+    ];
+    let target_deps = manifest.target.iter().flatten().flat_map(|(_, target)| {
+        [
+            &target.dependencies,
+            &target.dev_dependencies,
+            &target.build_dependencies,
+        ]
+    });
+    if top_level_deps
+        .into_iter()
+        .flatten()
+        .chain(target_deps)
+        .any(has_inherited_dep)
     {
         return Err(Error::Other(
             "value from workspace hasn't been set".to_string(),

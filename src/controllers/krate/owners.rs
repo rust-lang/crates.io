@@ -3,11 +3,9 @@
 use crate::controllers::helpers::authorization::Rights;
 use crate::controllers::krate::CratePath;
 use crate::models::{
-    Crate, Email, OauthGithub, Owner, OwnerKind, PublicUser, Team, User, users_by_username,
-};
-use crate::models::{
-    CrateOwner, NewCrateOwnerInvitation, NewCrateOwnerInvitationOutcome, NewTeam,
-    krate::NewOwnerInvite, token::EndpointScope,
+    Crate, CrateOwner, Email, NewCrateOwnerInvitation, NewCrateOwnerInvitationOutcome, NewTeam,
+    OauthGithub, Owner, OwnerKind, PublicUser, Team, User, krate::NewOwnerInvite,
+    token::EndpointScope, users_by_username,
 };
 use crate::schema::{oauth_github, users};
 use crate::server::ServerContext;
@@ -185,15 +183,15 @@ pub async fn add_owners(
     }
 
     let mut conn = ctx.db_write().await?;
+    let krate = path.load_crate(&conn).await?;
+
     let auth = AuthCheck::default()
         .with_endpoint_scope(EndpointScope::ChangeOwners)
-        .for_crate(&path.name)
+        .for_crate(&krate.name)
         .check(&parts, &mut conn)
         .await?;
 
     let user = auth.user();
-
-    let krate = path.load_crate(&conn).await?;
 
     let owners = krate.owners(&conn).await?;
 
@@ -290,15 +288,15 @@ pub async fn remove_owners(
     Json(body): Json<ChangeOwnersRequest>,
 ) -> AppResult<Json<ModifyResponse>> {
     let mut conn = ctx.db_write().await?;
+    let krate = path.load_crate(&conn).await?;
+
     let auth = AuthCheck::default()
         .with_endpoint_scope(EndpointScope::ChangeOwners)
-        .for_crate(&path.name)
+        .for_crate(&krate.name)
         .check(&parts, &mut conn)
         .await?;
 
     let user = auth.user();
-
-    let krate = path.load_crate(&conn).await?;
 
     let owners = krate.owners(&conn).await?;
 
@@ -442,9 +440,9 @@ fn render_owner_invite_email(
     EmailMessage::from_template(
         "owner_invite",
         context! {
-            inviter => inviter.username,
-            domain => ctx.emails.domain,
-            crate_name => krate.name,
+            inviter => &inviter.username,
+            domain => &ctx.emails.domain,
+            crate_name => &krate.name,
             token => token.expose_secret()
         },
     )
@@ -713,13 +711,16 @@ pub async fn create_or_update_github_team(
     let org_id = team.organization.id;
     let gh_login = &req_user.gh_login;
 
-    let is_team_member = gh_client
-        .team_membership(org_id, team.id, gh_login, &auth)
-        .await?
-        .is_some_and(|m| m.is_active());
+    let can_add_team = if let Some(gh_login) = gh_login {
+        let is_team_member = gh_client
+            .team_membership(org_id, team.id, gh_login, &auth)
+            .await?
+            .is_some_and(|m| m.is_active());
 
-    let can_add_team =
-        is_team_member || is_gh_org_owner(gh_client, org_id, gh_login, &auth).await?;
+        is_team_member || is_gh_org_owner(gh_client, org_id, gh_login, &auth).await?
+    } else {
+        false
+    };
 
     if !can_add_team {
         return Err(custom(

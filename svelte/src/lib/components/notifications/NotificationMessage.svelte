@@ -1,8 +1,8 @@
 <script lang="ts">
-  import type { Notification } from '$lib/notifications.svelte';
+  import type { Notification } from '#lib/notifications.svelte.ts';
 
-  import Icon from '$lib/components/Icon.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
 
   interface Props {
     notification: Notification;
@@ -128,7 +128,7 @@
     min-height: 0;
     padding: 0.5rem 1rem;
     word-break: break-word;
-    line-height: 1.5;
+    line-height: var(--line-height-body);
   }
 
   .notification__content :global(a) {

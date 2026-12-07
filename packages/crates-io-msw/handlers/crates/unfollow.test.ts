@@ -53,3 +53,16 @@ test('makes the authenticated user unfollow the crate', async function () {
   user = db.user.findFirst(q => q.where({ id: user.id }))!;
   expect(user.followedCrates).toMatchInlineSnapshot(`[]`);
 });
+
+test('works for non-canonical names', async function () {
+  let crate = await db.crate.create({ name: 'foo-bar' });
+
+  let user = await db.user.create({ followedCrates: [crate] });
+  await db.mswSession.create({ user });
+
+  let response = await fetch('/api/v1/crates/foo_bar/follow', { method: 'DELETE' });
+  expect(response.status).toBe(200);
+
+  user = db.user.findFirst(q => q.where({ id: user.id }))!;
+  expect(user.followedCrates).toEqual([]);
+});

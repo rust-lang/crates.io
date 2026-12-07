@@ -1,6 +1,7 @@
 use crate::OwnerResp;
 use crate::builders::{CrateBuilder, UserBuilder};
 use crate::util::{RequestHelper, Response, TestApp};
+use crates_io::models::token::{CrateScope, EndpointScope};
 use crates_io::models::{CrateOwner, User};
 use crates_io_github::{GitHubOrganization, GitHubTeam, GitHubTeamMembership, MockGitHubClient};
 use insta::assert_snapshot;
@@ -104,6 +105,25 @@ async fn test_remove_uppercase_user() {
     assert_snapshot!(response.text(), @r#"{"msg":"owners successfully removed","ok":true}"#);
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn test_remove_with_alternate_spelling_crate_scope() {
+    let crate_scopes = Some(vec![CrateScope::try_from("foo_*").unwrap()]);
+    let endpoint_scopes = Some(vec![EndpointScope::ChangeOwners]);
+    let (app, _, _, token) = TestApp::full()
+        .with_scoped_token(crate_scopes, endpoint_scopes)
+        .await;
+    app.db_new_user("user2").await;
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo-crate", token.as_model().user_id)
+        .expect_build(&mut conn)
+        .await;
+
+    let response = token.remove_named_owner("foo_crate", "user2").await;
+    assert_snapshot!(response.status(), @"403 Forbidden");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"this token does not have the required permissions to perform this action"}]}"#);
+}
+
 /// One GitHub login can remove multiple owners while leaving another user owner.
 #[tokio::test(flavor = "multi_thread")]
 async fn reused_github_login_removes_all_matching_owners() {
@@ -125,9 +145,7 @@ async fn remove_reused_github_login(login: &str) {
         .await;
 
     for (username, gh_login) in [("older", "shared"), ("newer", "SHARED")] {
-        let user = UserBuilder::new()
-            .with_username(username)
-            .with_gh_login(gh_login);
+        let user = UserBuilder::new(username).with_gh_login(gh_login);
         let user = app.db_new_user_from_builder(user).await;
         CrateOwner::builder()
             .crate_id(krate.id)
@@ -153,9 +171,7 @@ async fn unprefixed_removal_with_conflicting_owners() {
     let (app, _, cookie) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;
     let alice = app.db_new_user("alice").await;
-    let bob = UserBuilder::new()
-        .with_username("bob")
-        .with_gh_login("alice");
+    let bob = UserBuilder::new("bob").with_gh_login("alice");
     let bob = app.db_new_user_from_builder(bob).await;
     let krate = CrateBuilder::new("foo", cookie.as_model().id)
         .expect_build(&mut conn)
@@ -196,13 +212,9 @@ async fn remove_distinct_login_users(logins: &[&str]) -> (Response<OwnerResp>, u
     let (app, _, cookie) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;
 
-    let user2 = UserBuilder::new()
-        .with_username("crates-user")
-        .with_gh_login("github-user");
+    let user2 = UserBuilder::new("crates-user").with_gh_login("github-user");
     let user2 = app.db_new_user_from_builder(user2).await;
-    let non_owner = UserBuilder::new()
-        .with_username("github-user")
-        .with_gh_login("crates-user");
+    let non_owner = UserBuilder::new("github-user").with_gh_login("crates-user");
     app.db_new_user_from_builder(non_owner).await;
 
     let krate = CrateBuilder::new("foo", cookie.as_model().id)

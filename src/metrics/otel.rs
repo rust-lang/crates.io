@@ -11,7 +11,7 @@ use uuid::Uuid;
 ///
 /// A no-op provider is returned when OTLP is disabled or cannot be initialized.
 pub fn meter_provider(config: &config::SharedConfig) -> Box<dyn MeterProvider + Send + Sync> {
-    if !config.metrics.otlp_enabled {
+    if !config.otel.metrics_enabled {
         return Box::new(NoopMeterProvider::new());
     }
 
@@ -36,14 +36,15 @@ fn otlp_meter_provider(config: &config::SharedConfig) -> anyhow::Result<SdkMeter
     Ok(provider)
 }
 
-fn resource(config: &config::SharedConfig) -> anyhow::Result<Resource> {
+/// Builds the application resource shared by metrics and traces.
+pub fn resource(config: &config::SharedConfig) -> anyhow::Result<Resource> {
     let environment = match config.domain_name.as_str() {
         "staging.crates.io" => "staging",
         // This uses a non-standard value for backwards compatibility for now.
         _ => "prod",
     };
     let mut builder = Resource::builder().with_attributes([
-        kv("service.name", "crates_io"),
+        kv("service.name", "crates-io"),
         kv("deployment.environment.name", environment),
         kv("service.instance.id", Uuid::new_v4().to_string()),
     ]);

@@ -16,17 +16,26 @@ pub enum EndpointScope {
     TrustedPublishing,
     Yank,
     ChangeOwners,
+    CrateOwnerInvitations,
+}
+
+impl EndpointScope {
+    /// Returns the scope name, as stored in the database and sent over the API.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            EndpointScope::PublishNew => "publish-new",
+            EndpointScope::PublishUpdate => "publish-update",
+            EndpointScope::TrustedPublishing => "trusted-publishing",
+            EndpointScope::Yank => "yank",
+            EndpointScope::ChangeOwners => "change-owners",
+            EndpointScope::CrateOwnerInvitations => "crate-owner-invitations",
+        }
+    }
 }
 
 impl From<&EndpointScope> for &[u8] {
     fn from(scope: &EndpointScope) -> Self {
-        match scope {
-            EndpointScope::PublishNew => b"publish-new",
-            EndpointScope::PublishUpdate => b"publish-update",
-            EndpointScope::TrustedPublishing => b"trusted-publishing",
-            EndpointScope::Yank => b"yank",
-            EndpointScope::ChangeOwners => b"change-owners",
-        }
+        scope.as_str().as_bytes()
     }
 }
 
@@ -47,6 +56,7 @@ impl TryFrom<&[u8]> for EndpointScope {
             b"trusted-publishing" => Ok(EndpointScope::TrustedPublishing),
             b"yank" => Ok(EndpointScope::Yank),
             b"change-owners" => Ok(EndpointScope::ChangeOwners),
+            b"crate-owner-invitations" => Ok(EndpointScope::CrateOwnerInvitations),
             _ => Err("Unrecognized enum variant".to_string()),
         }
     }
@@ -112,7 +122,7 @@ impl CrateScope {
             return true;
         }
 
-        let name_without_wildcard = pattern.strip_suffix('*').unwrap_or(pattern);
+        let name_without_wildcard = pattern.trim_suffix('*');
         validate_crate_name("crate", name_without_wildcard).is_ok()
     }
 
@@ -141,6 +151,10 @@ mod tests {
         }
 
         assert(EndpointScope::ChangeOwners, "\"change-owners\"");
+        assert(
+            EndpointScope::CrateOwnerInvitations,
+            "\"crate-owner-invitations\"",
+        );
         assert(EndpointScope::PublishNew, "\"publish-new\"");
         assert(EndpointScope::PublishUpdate, "\"publish-update\"");
         assert(EndpointScope::TrustedPublishing, "\"trusted-publishing\"");

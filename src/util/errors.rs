@@ -15,7 +15,7 @@
 
 use axum::response::IntoResponse;
 use derive_more::Display;
-use std::any::{Any, TypeId};
+use std::any::{Any, TypeId, type_name};
 use std::borrow::Cow;
 use std::error::Error;
 use std::fmt;
@@ -30,7 +30,6 @@ use tracing::error;
 
 mod json;
 
-use crate::email::EmailError;
 use crate::util::diesel::is_read_only_error;
 use crates_io_github::GitHubError;
 pub use json::ApiErrorResponse;
@@ -130,11 +129,13 @@ pub type AppResult<T> = Result<T, BoxedAppError>;
 
 impl<E: Error + Send + 'static> AppError for E {
     fn response(&self) -> axum::response::Response {
-        error!(error = %self, "Internal Server Error");
+        let error = std::iter::successors(Some(self as &dyn Error), |e| (*e).source())
+            .map(|e| e.to_string())
+            .collect::<Vec<_>>()
+            .join(": ");
 
-        sentry::capture_error(self);
-
-        server_error_response(self.to_string())
+        let error = ErrorField::new(type_name::<E>(), error);
+        server_error_response(error)
     }
 }
 
@@ -160,19 +161,6 @@ impl From<DieselError> for BoxedAppError {
     }
 }
 
-impl From<EmailError> for BoxedAppError {
-    fn from(error: EmailError) -> Self {
-        match error {
-            EmailError::AddressError(error) => Box::new(error),
-            EmailError::MessageBuilderError(error) => Box::new(error),
-            EmailError::TransportError(error) => {
-                error!("Failed to send email: {error}");
-                server_error("Failed to send the email")
-            }
-        }
-    }
-}
-
 impl From<diesel_async::pooled_connection::deadpool::PoolError> for BoxedAppError {
     fn from(err: diesel_async::pooled_connection::deadpool::PoolError) -> BoxedAppError {
         error!("Database pool error: {err}");
@@ -188,12 +176,6 @@ impl From<reqwest::Error> for BoxedAppError {
 
 impl From<serde_json::Error> for BoxedAppError {
     fn from(err: serde_json::Error) -> BoxedAppError {
-        Box::new(err)
-    }
-}
-
-impl From<std::io::Error> for BoxedAppError {
-    fn from(err: std::io::Error) -> BoxedAppError {
         Box::new(err)
     }
 }
@@ -250,11 +232,8 @@ struct InternalAppError {
 
 impl AppError for InternalAppError {
     fn response(&self) -> axum::response::Response {
-        error!(error = %self.description, "Internal Server Error");
-
-        sentry::capture_message(&self.description, sentry::Level::Error);
-
-        server_error_response(self.description.to_string())
+        let error = ErrorField::new(type_name::<Self>(), &self.description);
+        server_error_response(error)
     }
 }
 
@@ -264,10 +243,10 @@ pub fn internal<S: ToString>(error: S) -> BoxedAppError {
     })
 }
 
-fn server_error_response(error: String) -> axum::response::Response {
+fn server_error_response(error: ErrorField) -> axum::response::Response {
     (
         StatusCode::INTERNAL_SERVER_ERROR,
-        Extension(ErrorField(error)),
+        Extension(error),
         "Internal Server Error",
     )
         .into_response()
@@ -306,7 +285,7 @@ mod tests {
             StatusCode::INTERNAL_SERVER_ERROR
         );
         assert_eq!(
-            BoxedAppError::from(::std::io::Error::other(""))
+            (Box::new(std::io::Error::other("")) as BoxedAppError)
                 .response()
                 .status(),
             StatusCode::INTERNAL_SERVER_ERROR

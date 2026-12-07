@@ -30,14 +30,10 @@ doc_markdown = "warn"
 # The `.then(...).unwrap_or_default()` form is often more compact than the
 # `if`/`else` that rustfmt produces for the equivalent condition.
 obfuscated_if_else = "allow"
+# False positives in derive macros: https://github.com/rust-lang/rust-clippy/issues/17525
+redundant_field_names = "allow"
 todo = "warn"
 too_long_first_doc_paragraph = "warn"
-
-[package.metadata.cargo-machete]
-ignored = ["astral-tokio-tar"]
-
-[workspace.metadata.cargo-machete]
-ignored = ["astral-tokio-tar"]
 
 [lints]
 workspace = true
@@ -67,23 +63,24 @@ doctest = true
 name = "integration"
 path = "src/tests/mod.rs"
 
+[workspace.dependencies]
+tokio = { version = "=1.54.1", features = ["net", "signal", "io-std", "io-util", "rt-multi-thread", "macros", "process"]}
+
 [dependencies]
-anyhow = "=1.0.104"
-astral-tokio-tar = { version = "=0.7.0", default-features = false }
-async-compression = { version = "=0.4.48", default-features = false, features = ["gzip", "tokio"] }
+anyhow = "=1.0.105"
+async-compression = { version = "=0.4.54", default-features = false, features = ["gzip", "tokio"] }
 async-trait = "=0.1.92"
-aws-credential-types = { version = "=1.3.0", features = ["hardcoded-credentials"] }
+aws-credential-types = { version = "=1.3.1", features = ["hardcoded-credentials"] }
 # The default `rustls` feature pulls in the legacy hyper 0.14 + rustls 0.21
 # stack via `aws-smithy-runtime/tls-rustls`, which includes the vulnerable
 # `rustls-webpki` v0.101.x. Using only `default-https-client` avoids this by
 # using the modern rustls 0.23 + hyper 1.x stack instead.
-aws-sdk-cloudfront = { version = "=1.132.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
-aws-sdk-sqs = { version = "=1.111.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-cloudfront = { version = "=1.148.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
+aws-sdk-sqs = { version = "=1.123.0", default-features = false, features = ["default-https-client", "rt-tokio"] }
 axum = { version = "=0.8.9", features = ["macros", "matched-path"] }
 axum-extra = { version = "=0.12.6", features = ["erased-json", "middleware", "query", "typed-header"] }
 base64 = "=0.23.1"
-bigdecimal = { version = "=0.4.10", features = ["serde"] }
-bon = "=3.10.1"
+bon = "=3.10.3"
 colored = "=3.1.1"
 crates_io_api_types = { path = "crates/crates_io_api_types" }
 crates_io_cargo_toml = { path = "crates/crates_io_cargo_toml" }
@@ -109,89 +106,91 @@ crates_io_team_repo = { path = "crates/crates_io_team_repo" }
 crates_io_trustpub = { path = "crates/crates_io_trustpub" }
 crates_io_validation = { path = "crates/crates_io_validation" }
 crates_io_version = { path = "crates/crates_io_version" }
+crates_io_zulip = { path = "crates/crates_io_zulip" }
 crates_io_worker = { path = "crates/crates_io_worker" }
 csv = "=1.4.0"
 chrono = { version = "=0.4.45", default-features = false, features = ["serde"] }
-clap = { version = "=4.6.7", features = ["derive", "env", "unicode", "wrap_help"] }
-cookie = { version = "=0.18.2", features = ["secure"] }
+clap = { version = "=4.6.10", features = ["derive", "env", "unicode", "wrap_help"] }
+cookie = { version = "=0.18.3", features = ["secure"] }
 deadpool-runtime = { version = "=0.3.1", features = ["tokio_1"] }
 derive_more = { version = "=2.1.1", features = ["constructor", "deref", "deref_mut", "display"] }
 dialoguer = "=0.12.0"
-diesel = { version = "=2.3.13", features = ["postgres", "serde_json", "chrono", "numeric"] }
-diesel-async = { version = "=0.9.2", features = ["async-connection-wrapper", "deadpool", "postgres"] }
-diesel_full_text_search = "=2.3.0"
-diesel_migrations = { version = "=2.3.2", features = ["postgres"] }
+diesel = { version = "=2.4.0", features = ["postgres", "serde_json", "chrono"] }
+diesel-async = { version = "=0.10.0", features = ["async-connection-wrapper", "deadpool", "postgres"] }
+diesel_full_text_search = "=2.3.1"
+diesel_migrations = { version = "=2.4.0", features = ["postgres"] }
 dotenvy = "=0.15.7"
-flate2 = "=1.1.10"
+flate2 = "=1.1.11"
 futures-util = "=0.3.34"
 git2 = "=0.21.0"
 hex = "=0.4.3"
-http = "=1.5.0"
-hyper = { version = "=1.11.1", features = ["client", "http1"] }
+http = "=1.6.0"
+hyper = { version = "=1.13.0", features = ["client", "http1"] }
 indexmap = { version = "=2.14.2", features = ["serde"] }
 indicatif = "=0.18.6"
-json-subscriber = "=0.3.0"
-lettre = { version = "=0.11.23", default-features = false, features = ["file-transport", "smtp-transport", "hostname", "builder", "serde", "tokio1", "tokio1-native-tls"] }
-minijinja = { version = "=2.24.0", features = ["loader"] }
+json-subscriber = { version = "=0.3.1", features = ["tracing-opentelemetry-0-34"] }
+lettre = { version = "=0.11.25", default-features = false, features = ["file-transport", "smtp-transport", "hostname", "builder", "serde", "tokio1", "tokio1-native-tls"] }
+minijinja = { version = "=3.1.0", features = ["serde"] }
 mockall = "=0.15.0"
 moka = { version = "=0.12.16", default-features = false, features = ["future"] }
 native-tls = "=0.2.18"
 oauth2 = { version = "=5.0.0", default-features = false }
 object_store = { version = "=0.14.2", features = ["aws"] }
-opentelemetry = { version = "=0.33.0", default-features = false, features = ["metrics"] }
-opentelemetry-otlp = { version = "=0.33.0", default-features = false, features = ["gzip-http", "http-proto", "internal-logs", "metrics", "reqwest-blocking-client", "zstd-http"] }
-opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["metrics"] }
+opentelemetry = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
+opentelemetry-otlp = { version = "=0.33.1", default-features = false, features = ["gzip-http", "http-proto", "internal-logs", "metrics", "reqwest-blocking-client", "trace", "zstd-http"] }
+opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["metrics", "trace"] }
 p256 = "=0.14.0"
-parking_lot = "=0.12.5"
+parking_lot = "=0.13.0"
 paste = "=1.0.15"
 postgres-native-tls = "=0.5.3"
-rand = "=0.10.3"
-regex = "=1.13.1"
+rand = "=0.10.4"
+regex = "=1.13.2"
 reqwest = { version = "=0.13.5", features = ["gzip", "json", "stream"] }
 rss = { version = "=2.1.2", default-features = false, features = ["atom"] }
 secrecy = "=0.10.3"
 semver = { version = "=1.0.28", features = ["serde"] }
-sentry = { version = "=0.49.3", features = ["tracing", "tower", "tower-axum-matched-path", "tower-http"] }
 serde = { version = "=1.0.229", features = ["derive"] }
-serde_json = "=1.0.151"
-sha2 = "=0.11.0"
-spdx = "=0.13.5"
+serde_json = "=1.0.154"
+sha2 = "=0.11.3"
+spdx = "=0.13.7"
 tar = { version = "=0.4.46", default-features = false }
+tar-codec = { version = "=0.0.20", default-features = false }
 tempfile = "=3.27.0"
-thiserror = "=2.0.20"
+thiserror = "=2.0.21"
 tikv-jemallocator = { version = "=0.7.0", features = ['unprefixed_malloc_on_supported_platforms', 'profiling'] }
-tokio = { version = "=1.53.1", features = ["net", "signal", "io-std", "io-util", "rt-multi-thread", "macros", "process"]}
-tokio-postgres = "=0.7.18"
-tokio-util = "=0.7.19"
-toml = "=1.1.6"
+tokio = { workspace = true }
+tokio-postgres = "=0.7.19"
+tokio-util = "=0.7.20"
+toml = "=1.2.3"
 tower = "=0.5.3"
-tower-http = { version = "=0.7.1", features = ["add-extension", "fs", "catch-panic", "timeout", "compression-full"] }
+tower-http = { version = "=0.7.1", features = ["add-extension", "fs", "catch-panic", "timeout", "compression-full", "trace"] }
 tracing = "=0.1.44"
+tracing-opentelemetry = { version = "=0.34.0", default-features = false }
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "json"] }
 typomania = { version = "=0.2.0", default-features = false }
-url = "=2.5.8"
-utoipa = { version = "=5.5.0", features = ["chrono"] }
-utoipa-axum = "=0.2.0"
-uuid = { version = "=1.26.1", features = ["v4"] }
+url = "=2.5.9"
+utoipa = { version = "=6.0.0", features = ["chrono"] }
+utoipa-axum = "=0.3.0"
+uuid = { version = "=1.29.3", features = ["v4"] }
 
 [dev-dependencies]
-bytes = "=1.12.1"
+bytes = "=1.12.2"
 crates_io_docs_rs = { path = "crates/crates_io_docs_rs", features = ["mock"] }
 crates_io_github = { path = "crates/crates_io_github", features = ["mock"] }
 crates_io_github_app = { path = "crates/crates_io_github_app", features = ["mock"] }
 crates_io_index = { path = "crates/crates_io_index", features = ["testing"] }
 crates_io_tarball = { path = "crates/crates_io_tarball", features = ["builder"] }
 crates_io_team_repo = { path = "crates/crates_io_team_repo", features = ["mock"] }
+crates_io_zulip = { path = "crates/crates_io_zulip", features = ["mock"] }
 crates_io_test_db = { path = "crates/crates_io_test_db" }
 crates_io_test_utils = { path = "crates/crates_io_test_utils" }
 crates_io_trustpub = { path = "crates/crates_io_trustpub", features = ["test-helpers"] }
 claims = "=0.8.0"
-diesel = { version = "=2.3.13", features = ["r2d2"] }
-googletest = "=0.14.3"
-insta = { version = "=1.48.0", features = ["glob", "json", "redactions"] }
-jsonwebtoken = { version = "=11.1.0", features = ["aws_lc_rs"] }
-opentelemetry_sdk = { version = "=0.33.0", default-features = false, features = ["testing"] }
+diesel = { version = "=2.4.0", features = ["r2d2"] }
+googletest = "=0.14.4"
+insta = { version = "=1.49.0", features = ["glob", "json", "redactions"] }
+jsonwebtoken = { version = "=12.0.0", features = ["aws_lc_rs"] }
+opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = ["testing"] }
 quoted_printable = "=0.5.2"
-sentry = { version = "=0.49.3", features = ["test"] }
-tokio = "=1.53.1"
-zip = { version = "=8.6.0", default-features = false, features = ["deflate"] }
+tokio = { workspace = true }
+zip = { version = "=9.9.0", default-features = false, features = ["deflate"] }

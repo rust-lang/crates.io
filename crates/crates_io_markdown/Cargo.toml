@@ -10,10 +10,10 @@ edition = "2024"
 workspace = true
 
 [dependencies]
-ammonia = "=4.2.0"
-comrak = { version = "=0.55.0", default-features = false, features = ["bon"] }
+ammonia = "=4.2.5"
+comrak = { version = "=1.3.0", default-features = false, features = ["bon"] }
 htmlescape = "=0.3.1"
-url = "=2.5.8"
+url = "=2.5.9"
 
 [dev-dependencies]
-insta = "=1.48.0"
+insta = "=1.49.0"

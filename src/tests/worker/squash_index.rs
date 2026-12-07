@@ -2,9 +2,11 @@ use crate::util::TestApp;
 use claims::assert_ok;
 use crates_io::schema::background_jobs;
 use crates_io::worker::jobs;
-use crates_io_github::{GitCommit, GitObject, GitRef, MockGitHubClient};
+use crates_io_github::{GitCommit, GitHubAuth, GitObject, GitRef, MockGitHubClient};
 use crates_io_worker::BackgroundJob;
 use diesel_async::RunQueryDsl;
+use insta::assert_snapshot;
+use secrecy::ExposeSecret;
 use url::Url;
 
 const OWNER: &str = "rust-lang";
@@ -20,6 +22,10 @@ fn index_url() -> Url {
         .unwrap()
 }
 
+fn is_index_sync_app_auth(auth: &GitHubAuth) -> bool {
+    matches!(auth, GitHubAuth::Bearer { token } if token.expose_secret() == "test-token")
+}
+
 fn master_ref(sha: &str) -> GitRef {
     GitRef {
         ref_name: MASTER_REF.into(),
@@ -30,7 +36,9 @@ fn master_ref(sha: &str) -> GitRef {
 /// Queues a one-shot `get_ref(refs/heads/master)` that returns `sha`.
 fn expect_get_master(mock: &mut MockGitHubClient, sha: &'static str) {
     mock.expect_get_ref()
-        .withf(|owner, repo, ref_name, _| owner == OWNER && repo == REPO && ref_name == MASTER_REF)
+        .withf(|owner, repo, ref_name, auth| {
+            owner == OWNER && repo == REPO && ref_name == MASTER_REF && is_index_sync_app_auth(auth)
+        })
         .times(1)
         .returning(move |_, _, _, _| Ok(master_ref(sha)));
 }
@@ -42,7 +50,9 @@ fn expect_get_commit(
     tree_sha: &'static str,
 ) {
     mock.expect_get_commit()
-        .withf(move |owner, repo, sha, _| owner == OWNER && repo == REPO && sha == commit_sha)
+        .withf(move |owner, repo, sha, auth| {
+            owner == OWNER && repo == REPO && sha == commit_sha && is_index_sync_app_auth(auth)
+        })
         .times(1)
         .returning(move |_, _, _, _| {
             Ok(GitCommit {
@@ -61,12 +71,13 @@ fn expect_create_commit(
     new_sha: &'static str,
 ) {
     mock.expect_create_commit()
-        .withf(move |owner, repo, input, _| {
+        .withf(move |owner, repo, input, auth| {
             owner == OWNER
                 && repo == REPO
                 && input.tree == tree_sha
                 && input.parents.is_empty()
                 && input.message.starts_with("Collapse index into one commit")
+                && is_index_sync_app_auth(auth)
         })
         .times(1)
         .returning(move |_, _, _, _| {
@@ -82,11 +93,12 @@ fn expect_create_commit(
 /// Queues a `create_ref(refs/heads/snapshot-*, original_sha)`.
 fn expect_create_snapshot_ref(mock: &mut MockGitHubClient, original_sha: &'static str) {
     mock.expect_create_ref()
-        .withf(move |owner, repo, ref_name, sha, _| {
+        .withf(move |owner, repo, ref_name, sha, auth| {
             owner == OWNER
                 && repo == REPO
                 && ref_name.starts_with("refs/heads/snapshot-")
                 && sha == original_sha
+                && is_index_sync_app_auth(auth)
         })
         .times(1)
         .returning(|_, _, ref_name, sha, _| {
@@ -102,18 +114,16 @@ fn expect_create_snapshot_ref(mock: &mut MockGitHubClient, original_sha: &'stati
 /// Queues a forced `update_ref(refs/heads/master, new_sha, force=true)`.
 fn expect_update_master(mock: &mut MockGitHubClient, new_sha: &'static str) {
     mock.expect_update_ref()
-        .withf(move |owner, repo, ref_name, sha, force, _| {
-            owner == OWNER && repo == REPO && ref_name == MASTER_REF && sha == new_sha && *force
+        .withf(move |owner, repo, ref_name, sha, force, auth| {
+            owner == OWNER
+                && repo == REPO
+                && ref_name == MASTER_REF
+                && sha == new_sha
+                && *force
+                && is_index_sync_app_auth(auth)
         })
         .times(1)
-        .returning(|_, _, ref_name, sha, _, _| {
-            Ok(GitRef {
-                ref_name: ref_name.to_string(),
-                object: GitObject {
-                    sha: sha.to_string(),
-                },
-            })
-        });
+        .returning(|_, _, _, sha, _, _| Ok(master_ref(sha)));
 }
 
 /// `SquashIndex` should drive the squash entirely via the GitHub REST
@@ -140,6 +150,11 @@ async fn squash_index() {
     let conn = app.db_conn().await;
     assert_ok!(jobs::SquashIndex.enqueue(&conn).await);
     app.run_pending_background_jobs().await;
+
+    assert_snapshot!(app.zulip_snapshot(), @"
+    #t-crates-io > index squashing: Squashing the index into a single commit…
+    #t-crates-io > index squashing: Squashed the index into a [single commit](https://github.com/rust-lang/crates.io-index/commit/bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb) and moved the previous history to the `snapshot-[date]` branch.
+    ");
 }
 
 /// If `master` has moved between the initial read and the drift check, the
@@ -171,6 +186,11 @@ async fn squash_index_bails_on_master_drift() {
     assert_ok!(jobs::SquashIndex.enqueue(&conn).await);
     let err = app.try_run_pending_background_jobs().await.unwrap_err();
     assert_eq!(err.to_string(), "1 jobs failed");
+
+    assert_snapshot!(app.zulip_snapshot(), @"
+    #t-crates-io > index squashing: Squashing the index into a single commit…
+    #t-crates-io > index squashing: Squashing the index failed. See the logs for details.
+    ");
 
     // Drain the failed job so the `TestAppInner::drop` empty-queue
     // post-condition is satisfied.

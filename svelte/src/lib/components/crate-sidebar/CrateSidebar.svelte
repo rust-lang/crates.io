@@ -1,26 +1,28 @@
 <script lang="ts">
   import type { components } from '@crates-io/api-client';
-  import type { DocsRsStatus } from '$lib/utils/docs-rs';
-  import type { PlaygroundCrate } from '$lib/utils/playground';
+  import type { DocsRsStatus } from '#lib/utils/docs-rs.ts';
+  import type { PlaygroundCrate } from '#lib/utils/playground.ts';
 
   import { resolve } from '$app/paths';
-  import { format, formatDistanceToNow, formatISO } from 'date-fns';
+  import { formatDistanceToNow, formatISO } from 'date-fns';
   import prettyBytes from 'pretty-bytes';
   import { MediaQuery } from 'svelte/reactivity';
 
-  import CopyButton from '$lib/components/CopyButton.svelte';
-  import Icon from '$lib/components/Icon.svelte';
-  import LicenseExpression from '$lib/components/LicenseExpression.svelte';
-  import OwnersList from '$lib/components/OwnersList.svelte';
-  import Tooltip from '$lib/components/Tooltip.svelte';
-  import { formatShortNum } from '$lib/utils/format-short-num';
-  import { buildPlaygroundLink } from '$lib/utils/playground';
-  import { getPurl } from '$lib/utils/purl';
-  import { getSession } from '$lib/utils/session.svelte';
+  import CopyButton from '#lib/components/CopyButton.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import LicenseExpression from '#lib/components/LicenseExpression.svelte';
+  import OwnersList from '#lib/components/OwnersList.svelte';
+  import Tooltip from '#lib/components/Tooltip.svelte';
+  import { dateToLocaleString } from '#lib/utils/datetime.ts';
+  import { formatShortNum } from '#lib/utils/format-short-num.ts';
+  import { buildPlaygroundLink } from '#lib/utils/playground.ts';
+  import { getPurl } from '#lib/utils/purl.ts';
+  import { getSession } from '#lib/utils/session.svelte.ts';
   import Edition from './Edition.svelte';
   import InstallInstructions from './InstallInstructions.svelte';
   import Link, { simplifyUrl } from './Link.svelte';
   import Msrv from './Msrv.svelte';
+  import SourceCodeLinks from './SourceCodeLinks.svelte';
 
   const PLAYGROUND_TOOLTIP =
     'The top 100 crates are available on the Rust Playground for you to try out directly in your browser.';
@@ -38,6 +40,7 @@
     requestedVersion?: boolean;
     playgroundCratesPromise: Promise<PlaygroundCrate[]>;
     docsRsStatusPromise: Promise<DocsRsStatus | null>;
+    cdnBase: string;
   }
 
   let {
@@ -48,6 +51,7 @@
     requestedVersion = false,
     playgroundCratesPromise,
     docsRsStatusPromise,
+    cdnBase,
   }: Props = $props();
 
   let session = getSession();
@@ -58,7 +62,7 @@
     return homepage && (!repository || simplifyUrl(repository) !== simplifyUrl(homepage));
   });
 
-  let reportUrl = $derived(`${resolve('/support')}?crate=${encodeURIComponent(crate.name)}&inquire=crate-violation`);
+  let reportUrl = $derived(resolve(`/support?crate=${encodeURIComponent(crate.name)}&inquire=crate-violation`));
 
   let purl = $derived(getPurl(crate.name, version.num));
 
@@ -92,7 +96,7 @@
         {formatDistanceToNow(version.created_at, { addSuffix: true })}
         <Tooltip>
           Release date:
-          {format(version.created_at, 'PPP')}
+          {dateToLocaleString(version.created_at)}
         </Tooltip>
       </span>
     </time>
@@ -171,10 +175,19 @@
     </div>
   </div>
 
-  {#if !version.yanked}
-    <div data-test-install>
-      <h2 class="heading">Install</h2>
+  <div data-test-install>
+    <h2 class="heading">Install</h2>
 
+    {#if version.yanked}
+      <div class="yanked-notice" data-test-yanked-install-notice>
+        <Icon class="i-mdi:alert-outline" />
+        <strong>This version has been yanked</strong>
+        <p>
+          Cargo won't use it for new dependencies. Projects that already have it in their Cargo.lock file can keep using
+          it.
+        </p>
+      </div>
+    {:else}
       <InstallInstructions
         crate={crate.name}
         version={version.num}
@@ -182,8 +195,10 @@
         hasLib={version.has_lib !== false}
         binNames={version.bin_names?.filter(Boolean as unknown as (name: string | null) => name is string)}
       />
-    </div>
-  {/if}
+    {/if}
+
+    <SourceCodeLinks crate={crate.name} version={version.num} {cdnBase} />
+  </div>
 
   {#snippet linksSection(docsRsStatus: DocsRsStatus | null)}
     {@const documentationLink = computeDocumentationLink(docsRsStatus)}
@@ -255,7 +270,6 @@
     {/await}
 
     {#if session.currentUser}
-      <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a href={reportUrl} data-test-id="link-crate-report" class="report-button button button--red button--small">
         Report crate
       </a>
@@ -331,9 +345,9 @@
     cursor: pointer;
 
     &:focus {
-      outline: 2px solid var(--yellow500);
+      outline: 2px solid var(--focus-ring-color);
       outline-offset: 1px;
-      border-radius: var(--space-3xs);
+      border-radius: var(--border-radius-small);
     }
   }
 
@@ -364,13 +378,49 @@
     }
 
     &:focus {
-      outline: 2px solid var(--yellow500);
+      outline: 2px solid var(--focus-ring-color);
       outline-offset: 1px;
-      border-radius: var(--space-3xs);
+      border-radius: var(--border-radius-small);
     }
 
     :global(.icon) {
       margin: 0;
+    }
+  }
+
+  .yanked-notice {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    align-items: center;
+    column-gap: var(--space-2xs);
+    /* Keeps the text aligned with the sidebar column while the card extends to the left */
+    margin-left: calc(-1 * var(--space-xs));
+    padding: var(--space-2xs) var(--space-xs);
+    font-size: 13px;
+    line-height: 1.5;
+    background: var(--surface);
+    border-left: 3px solid var(--yellow500);
+    border-radius: var(--border-radius-small);
+    box-shadow: var(--surface-shadow-muted);
+
+    :global(.icon) {
+      color: var(--yellow700);
+    }
+
+    strong {
+      font-size: 14px;
+    }
+
+    p {
+      grid-column: 2;
+      margin: 0;
+    }
+
+    /* The stacked sidebar has no room to the left of the column, so the card spans the full screen width instead */
+    @media only screen and (max-width: 889px) {
+      margin-inline: calc(-1 * var(--main-layout-padding));
+      padding-inline: var(--main-layout-padding);
+      border-radius: 0;
     }
   }
 
@@ -383,7 +433,7 @@
   .categories {
     margin: 0;
     padding-left: 20px;
-    line-height: 1.5;
+    line-height: var(--line-height-body);
   }
 
   .report-button,

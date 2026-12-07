@@ -20,9 +20,11 @@ use crates_io::metrics::consts::METER_NAME;
 use crates_io::metrics::{WorkerMetrics, meter_provider};
 use crates_io::ssh;
 use crates_io::storage::Storage;
-use crates_io::worker::{RunnerExt, WorkerContext};
+use crates_io::worker::{
+    QUEUE_BACKFILL, QUEUE_CLOUDFRONT, QUEUE_DOWNLOADS, QUEUE_REPOSITORY, RunnerExt, WorkerContext,
+};
 use crates_io_docs_rs::RealDocsRsClient;
-use crates_io_env_vars::{required_var, var, var_parsed};
+use crates_io_env_vars::{required_var, var, var_bool, var_parsed};
 use crates_io_fastly::Fastly;
 use crates_io_github::{GitHubClient, RealGitHubClient};
 use crates_io_github_app::{GitHubApp, GitHubAppClient};
@@ -30,6 +32,7 @@ use crates_io_index::RepositoryConfig;
 use crates_io_og_image::OgImageGenerator;
 use crates_io_team_repo::TeamRepoImpl;
 use crates_io_worker::Runner;
+use crates_io_zulip::RealZulipClient;
 use object_store::prefix::PrefixStore;
 use reqwest::Client;
 use std::sync::Arc;
@@ -39,17 +42,8 @@ use url::Url;
 
 const DEFAULT_POOL_SIZE: usize = 10;
 
-pub fn run() -> anyhow::Result<()> {
-    let _sentry = crates_io::sentry::init();
-
-    // Initialize logging
-    crates_io::util::tracing::init();
-
-    let _span = info_span!("swirl.run");
-
+pub fn run(mut config: SharedConfig) -> anyhow::Result<()> {
     info!("Booting runner");
-
-    let mut config = SharedConfig::from_environment()?;
 
     // Override the pool size for the background worker
     config.db.primary.pool_size = var_parsed("DB_WORKER_POOL_SIZE")?.unwrap_or(DEFAULT_POOL_SIZE);
@@ -77,7 +71,7 @@ pub fn run() -> anyhow::Result<()> {
         }
     }
 
-    if var("HEROKU")?.is_some() {
+    if var_bool("HEROKU")?.unwrap_or(false) {
         ssh::write_known_hosts_file()?;
     }
 
@@ -103,6 +97,15 @@ pub fn run() -> anyhow::Result<()> {
 
     let docs_rs = RealDocsRsClient::from_environment().map(|cl| Box::new(cl) as _);
 
+    let zulip = config.zulip.as_ref().map(|config| {
+        let client = RealZulipClient::builder()
+            .bot_email(&config.bot_email)
+            .api_key(config.api_key.clone())
+            .build();
+
+        Box::new(client) as _
+    });
+
     let github: Arc<dyn GitHubClient> = Arc::new(RealGitHubClient::new(http_client));
     let index_sync_github_app = build_index_sync_github_app(config.index_archive_url.as_ref())?;
     let sync_github_app = build_sync_github_app()?;
@@ -121,6 +124,7 @@ pub fn run() -> anyhow::Result<()> {
         .deadpool(deadpool.clone())
         .emails(emails)
         .maybe_docs_rs(docs_rs)
+        .maybe_zulip(zulip)
         .team_repo(Box::new(team_repo))
         .maybe_index_sync_github_app(index_sync_github_app)
         .maybe_sync_github_app(sync_github_app)
@@ -139,10 +143,10 @@ pub fn run() -> anyhow::Result<()> {
 
     let runner = Runner::new(deadpool, ctx.clone())
         .configure_default_queue(|queue| queue.num_workers(5))
-        .configure_queue("downloads", |queue| queue.num_workers(1))
-        .configure_queue("repository", |queue| queue.num_workers(1))
-        .configure_queue("cloudfront", |queue| queue.num_workers(1))
-        .configure_queue("backfill", |queue| {
+        .configure_queue(QUEUE_DOWNLOADS, |queue| queue.num_workers(1))
+        .configure_queue(QUEUE_REPOSITORY, |queue| queue.num_workers(1))
+        .configure_queue(QUEUE_CLOUDFRONT, |queue| queue.num_workers(1))
+        .configure_queue(QUEUE_BACKFILL, |queue| {
             queue.num_workers(ctx.config.backfill_workers)
         })
         .register_crates_io_job_types();

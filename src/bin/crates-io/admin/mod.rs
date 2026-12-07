@@ -1,3 +1,7 @@
+use crates_io::config::SharedConfig;
+use tracing::Instrument;
+use tracing::field::Empty;
+
 mod analyze_crates;
 mod backfill_target_metadata;
 mod build_crate_zips;
@@ -42,15 +46,26 @@ pub enum Command {
 }
 
 #[tokio::main]
-pub async fn run(command: Command) -> anyhow::Result<()> {
-    let _sentry = crates_io::sentry::init();
+pub async fn run(config: SharedConfig, command: Command) -> anyhow::Result<()> {
+    let span = info_span!(
+        "admin.command",
+        command = ?command,
+        otel.status_code = Empty,
+        otel.status_description = Empty,
+    );
 
-    // Initialize logging
-    crates_io::util::tracing::init();
+    let result = run_command(config, command).instrument(span.clone()).await;
+    match &result {
+        Ok(()) => span.record("otel.status_code", "OK"),
+        Err(error) => span
+            .record("otel.status_code", "ERROR")
+            .record("otel.status_description", format_args!("{error:#}")),
+    };
 
-    let span = info_span!("admin.command", command = tracing::field::Empty);
-    span.record("command", tracing::field::debug(&command));
+    result
+}
 
+async fn run_command(config: SharedConfig, command: Command) -> anyhow::Result<()> {
     match command {
         Command::AnalyzeCrates(opts) => analyze_crates::run(opts).await,
         Command::BackfillTargetMetadata(opts) => backfill_target_metadata::run(opts).await,
@@ -61,7 +76,7 @@ pub async fn run(command: Command) -> anyhow::Result<()> {
         Command::Populate(opts) => populate::run(opts).await,
         Command::RenderReadmes(opts) => render_readmes::run(opts).await,
         Command::SyncIndex(opts) => sync_index::run(opts).await,
-        Command::TestEmail(opts) => test_email::run(opts).await,
+        Command::TestEmail(opts) => test_email::run(config, opts).await,
         Command::VerifyToken(opts) => verify_token::run(opts).await,
         Command::Migrate(opts) => migrate::run(opts).await,
         Command::UploadIndex(opts) => upload_index::run(opts).await,

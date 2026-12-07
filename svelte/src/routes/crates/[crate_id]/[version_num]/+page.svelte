@@ -1,5 +1,5 @@
 <script lang="ts">
-  import CrateVersionPage from '$lib/components/CrateVersionPage.svelte';
+  import CrateVersionPage from '#lib/components/CrateVersionPage.svelte';
 
   let { data } = $props();
 
@@ -18,6 +18,7 @@
   readmePromise={data.readmePromise}
   playgroundCratesPromise={data.playgroundCratesPromise}
   docsRsStatusPromise={data.docsRsStatusPromise}
+  cdnBase={data.cdnBase}
   unmaintained={data.unmaintained}
   {downloadsPromise}
   nativeReplacement={data.nativeReplacements[data.crate.name]}

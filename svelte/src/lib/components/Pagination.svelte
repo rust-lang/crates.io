@@ -1,11 +1,11 @@
 <script lang="ts">
-  import type { PaginationState } from '$lib/utils/pagination';
+  import type { PaginationState } from '#lib/utils/pagination.ts';
 
   import { page } from '$app/state';
   import { SvelteURLSearchParams } from 'svelte/reactivity';
 
-  import Icon from '$lib/components/Icon.svelte';
-  import Tooltip from '$lib/components/Tooltip.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import Tooltip from '#lib/components/Tooltip.svelte';
 
   interface Props {
     pagination: PaginationState;
@@ -14,7 +14,7 @@
   let { pagination }: Props = $props();
 
   function buildPageUrl(pageNum: number): string {
-    let params = new SvelteURLSearchParams(page.url.searchParams);
+    let params = new SvelteURLSearchParams(page.url.search);
     params.set('page', String(pageNum));
     return `?${params.toString()}`;
   }
@@ -95,7 +95,7 @@
     color: var(--main-color-light);
     text-decoration: none;
     padding: var(--space-3xs) var(--space-2xs);
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
   }
 
   a:hover {

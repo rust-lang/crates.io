@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { afterNavigate, goto } from '$app/navigation';
+  import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
 
-  import Icon from '$lib/components/Icon.svelte';
-  import { getSearchFormContext } from '$lib/search-form.svelte';
+  import Icon from '#lib/components/Icon.svelte';
+  import { getSearchFormContext } from '#lib/search-form.svelte.ts';
 
   interface Props {
     size?: 'big';
@@ -19,19 +20,21 @@
   // Svelte only sets the attribute on mount and never removes it, and
   // SvelteKit's `reset_focus()` refocuses any `[autofocus]` element after
   // each client-side navigation, which would steal focus back to the
-  // search bar on every nav once the attribute has been set.
-  let hasAutoFocused = false;
-  afterNavigate(() => {
-    if (autofocus && !hasAutoFocused) {
-      hasAutoFocused = true;
+  // search bar on every nav once the attribute has been set. `afterNavigate()`
+  // is not an option either, because SvelteKit can run the callbacks of the
+  // initial navigation before this component has mounted.
+  onMount(() => {
+    if (autofocus) {
       inputElement?.focus();
     }
   });
 
-  function search(event: SubmitEvent) {
+  async function search(event: SubmitEvent) {
     event.preventDefault();
-    // eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() doesn't support query params
-    goto(`${resolve('/search')}?q=${encodeURIComponent(searchFormContext.value)}`, { keepFocus: true });
+    // `reset: false` keeps focus in the search input, but also skips the scroll
+    // reset, so scroll to the top manually like a regular navigation would.
+    await goto(resolve(`/search?q=${encodeURIComponent(searchFormContext.value)}`), { reset: false });
+    globalThis.scrollTo(0, 0);
   }
 
   function handleKeydown(event: KeyboardEvent) {
@@ -103,7 +106,7 @@
 
 <style>
   .form {
-    --border-radius: 5000px;
+    --border-radius: var(--border-radius-pill);
     --submit-icon-size: 1.5em;
     --submit-button-padding-left: var(--space-3xs);
     --submit-button-padding-right: var(--space-2xs);
@@ -129,7 +132,7 @@
 
   .input-lg,
   .input-sm {
-    --search-form-focus-shadow: 0 0 0 var(--space-3xs) var(--yellow500);
+    --search-form-focus-shadow: 0 0 0 var(--space-3xs) var(--focus-ring-color);
 
     border: none;
     color: light-dark(black, var(--main-color));

@@ -1,16 +1,16 @@
 <script lang="ts">
-  import type { ManifestFile } from '$lib/utils/zip-archive';
+  import type { ManifestFile } from '#lib/utils/zip-archive.ts';
 
   import { goto } from '$app/navigation';
   import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import prettyBytes from 'pretty-bytes';
 
-  import { getColorScheme } from '$lib/color-scheme.svelte';
-  import CodeViewer from '$lib/components/CodeViewer.svelte';
-  import CrateHeader from '$lib/components/CrateHeader.svelte';
-  import FileTree from '$lib/components/FileTree.svelte';
-  import { loadFile } from '$lib/utils/zip-archive';
+  import { getColorScheme } from '#lib/color-scheme.svelte.ts';
+  import CodeViewer from '#lib/components/CodeViewer.svelte';
+  import CrateHeader from '#lib/components/CrateHeader.svelte';
+  import FileTree from '#lib/components/FileTree.svelte';
+  import { loadFile } from '#lib/utils/zip-archive.ts';
 
   type FileState =
     | { kind: 'loading' }
@@ -48,10 +48,12 @@
     let path = selectedPath;
     if (!path) return;
 
-    void showFile(path);
+    let controller = new AbortController();
+    void showFile(path, controller.signal);
+    return () => controller.abort();
   });
 
-  async function showFile(path: string) {
+  async function showFile(path: string, signal: AbortSignal) {
     let file = filesByPath.get(path);
     if (!file) {
       fileState = { kind: 'error', message: `File "${path}" was not found in this archive.` };
@@ -59,11 +61,11 @@
     }
 
     try {
-      let result = await loadFile(fetch, cdnBase, crate.name, version.num, file);
+      let result = await loadFile(fetch, cdnBase, crate.name, version.num, file, signal);
 
       // Drop a stale result if a newer navigation superseded this
       // load while it was in flight.
-      if (selectedPath !== path) return;
+      if (signal.aborted) return;
 
       if (result === null) {
         fileState = { kind: 'unavailable' };
@@ -73,7 +75,7 @@
         fileState = { kind: 'content', file, text: result.text };
       }
     } catch (error) {
-      if (selectedPath !== path) return;
+      if (signal.aborted) return;
 
       let message = error instanceof Error ? error.message : String(error);
       fileState = { kind: 'error', message };
@@ -89,7 +91,7 @@
       path,
     });
 
-    void goto(href, { keepFocus: true, noScroll: true });
+    void goto(href, { reset: false });
   }
 
   function updateLineHash(hash: string) {
@@ -102,7 +104,7 @@
     });
     let lineHref = (hash ? `${href}${hash}` : href) as typeof href;
 
-    void goto(lineHref, { keepFocus: true, noScroll: true, replaceState: true });
+    void goto(lineHref, { reset: false, replace: true });
   }
 </script>
 
@@ -173,9 +175,9 @@
   }
 
   .tree-panel {
-    background-color: light-dark(white, #141413);
-    border-radius: var(--space-3xs);
-    box-shadow: 0 2px 3px light-dark(hsla(51, 50%, 44%, 0.35), #232321);
+    background-color: var(--surface);
+    border-radius: var(--border-radius-small);
+    box-shadow: var(--surface-shadow-muted);
     overflow: hidden;
   }
 
@@ -183,9 +185,9 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    background-color: light-dark(white, #141413);
-    border-radius: var(--space-3xs);
-    box-shadow: 0 2px 3px light-dark(hsla(51, 50%, 44%, 0.35), #232321);
+    background-color: var(--surface);
+    border-radius: var(--border-radius-small);
+    box-shadow: var(--surface-shadow-muted);
     overflow: hidden;
   }
 

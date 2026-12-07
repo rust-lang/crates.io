@@ -1,11 +1,12 @@
 import type { operations } from '@crates-io/api-client';
-import type { NotificationsContext } from '$lib/notifications.svelte';
+import type { NotificationsContext } from '#lib/notifications.svelte.ts';
 
 import { createContext } from 'svelte';
-import { invalidateAll } from '$app/navigation';
+import { goto, invalidateAll } from '$app/navigation';
 import { resolve } from '$app/paths';
+import { page } from '$app/state';
 import { createClient } from '@crates-io/api-client';
-import { SvelteDate } from 'svelte/reactivity';
+import { SvelteDate, SvelteURLSearchParams } from 'svelte/reactivity';
 
 import * as localStorage from './local-storage';
 
@@ -103,8 +104,6 @@ export class SessionState {
     );
   }
 
-  // TODO: integrate with Sentry (`sentry.setUser({ id })` after loading user)
-
   #client: ApiClient;
   #notifications?: NotificationsContext;
   #sudoTimeout: ReturnType<typeof setTimeout> | null = null;
@@ -199,25 +198,38 @@ export class SessionState {
     });
 
     if (!data) {
-      let detail = (error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+      let detail = error?.errors?.[0]?.detail;
       this.#notifications?.error(detail ? `Failed to log in: ${detail}` : 'Failed to log in');
       this.state = 'logged-out';
       return;
     }
 
     if (data.status === 'signup_required') {
-      this.#notifications?.error('Signup is currently not possible.');
       this.state = 'logged-out';
+
+      // `/signup` can show an expired session error with a login button. Refresh the page without adding a history entry.
+      if (page.route.id === '/signup') {
+        await invalidateAll();
+        return;
+      }
+
+      let returnTo = page.url.pathname + page.url.search + page.url.hash;
+      await goto(resolve(`/signup?${new SvelteURLSearchParams({ returnTo })}`), { refreshAll: true });
       return;
     }
 
+    await this.completeLogin();
+
+    await invalidateAll();
+  }
+
+  /** Loads the current user after the server establishes an authenticated session. */
+  async completeLogin(): Promise<void> {
     localStorage.setItem(LOGIN_KEY, '1');
 
     let user = await loadUser(this.#client);
     this.currentUser = user;
     this.state = user ? 'logged-in' : 'logged-out';
-
-    await invalidateAll();
   }
 
   async logout(): Promise<void> {

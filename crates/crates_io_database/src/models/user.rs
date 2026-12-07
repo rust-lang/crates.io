@@ -1,9 +1,7 @@
 use bon::Builder;
 use chrono::{DateTime, Utc};
-use diesel::dsl::{exists, sql};
+use diesel::dsl::exists;
 use diesel::prelude::*;
-use diesel::sql_types::Integer;
-use diesel::upsert::excluded;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::Serialize;
 
@@ -46,7 +44,8 @@ pub fn users_by_username<'a>(username: &'a str) -> _ {
 pub struct PublicUser {
     pub id: i32,
     pub name: Option<String>,
-    pub gh_login: String,
+    #[diesel(select_expression = oauth_github::login.nullable())]
+    pub gh_login: Option<String>,
     #[diesel(select_expression = oauth_github::avatar.nullable())]
     pub gh_avatar: Option<String>,
     #[diesel(select_expression = github_username_matches())]
@@ -83,8 +82,10 @@ impl PublicUser {
 pub struct User {
     pub id: i32,
     pub name: Option<String>,
-    pub gh_id: i32,
-    pub gh_login: String,
+    #[diesel(select_expression = oauth_github::account_id.nullable())]
+    pub gh_id: Option<i64>,
+    #[diesel(select_expression = oauth_github::login.nullable())]
+    pub gh_login: Option<String>,
     #[diesel(select_expression = oauth_github::avatar.nullable())]
     pub gh_avatar: Option<String>,
     #[diesel(select_expression = oauth_github::encrypted_token.nullable())]
@@ -96,6 +97,7 @@ pub struct User {
     pub publish_notifications: bool,
     pub username: String,
     pub created_at: Option<DateTime<Utc>>,
+    pub session_epoch: i32,
 }
 
 impl User {
@@ -146,10 +148,10 @@ impl User {
 #[derive(Insertable, Debug, Builder)]
 #[diesel(table_name = users, check_for_backend(diesel::pg::Pg))]
 pub struct NewUser<'a> {
-    pub gh_id: i32,
-    pub gh_login: &'a str,
     pub username: &'a str,
     pub name: Option<&'a str>,
+    #[builder(default)]
+    pub is_admin: bool,
 }
 
 impl NewUser<'_> {
@@ -157,35 +159,6 @@ impl NewUser<'_> {
     pub async fn insert(&self, mut conn: &AsyncPgConnection) -> QueryResult<i32> {
         diesel::insert_into(users::table)
             .values(self)
-            .returning(users::id)
-            .get_result(&mut conn)
-            .await
-    }
-
-    /// Inserts the user into the database, or updates an existing one.
-    ///
-    /// This currently works because `users::gh_id` is unique. When we switch to `users::username`
-    /// being the unique key, we should NOT upsert based solely on matching usernames, because we
-    /// might be trying to create a new user who is trying to create their account with a username
-    /// that has already been claimed.
-    pub async fn insert_or_update(&self, mut conn: &AsyncPgConnection) -> QueryResult<i32> {
-        diesel::insert_into(users::table)
-            .values(self)
-            // We need the `WHERE gh_id > 0` condition here because `gh_id` set
-            // to `-1` indicates that we were unable to find a GitHub ID for
-            // the associated GitHub login at the time that we backfilled
-            // GitHub IDs. Therefore, there are multiple records in production
-            // that have a `gh_id` of `-1` so we need to exclude those when
-            // considering uniqueness of `gh_id` values. The `> 0` condition isn't
-            // necessary for most fields in the database to be used as a conflict
-            // target :)
-            .on_conflict(sql::<Integer>("(gh_id) WHERE gh_id > 0"))
-            .do_update()
-            .set((
-                users::gh_login.eq(excluded(users::gh_login)),
-                users::username.eq(excluded(users::username)),
-                users::name.eq(excluded(users::name)),
-            ))
             .returning(users::id)
             .get_result(&mut conn)
             .await

@@ -2,8 +2,8 @@
   import type { Snippet } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
 
-  import * as Dropdown from '$lib/components/dropdown';
-  import Icon from '$lib/components/Icon.svelte';
+  import * as Dropdown from '#lib/components/dropdown/index.ts';
+  import Icon from '#lib/components/Icon.svelte';
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
     current: string;
@@ -20,7 +20,7 @@
       {current}
     </Dropdown.Trigger>
 
-    <Dropdown.Menu>
+    <Dropdown.Menu placement="bottom-end">
       {@render children()}
     </Dropdown.Menu>
   </Dropdown.Root>
@@ -36,7 +36,7 @@
       font-size: 85%;
       padding: var(--space-2xs);
       border: none;
-      border-radius: var(--space-3xs);
+      border-radius: var(--border-radius-small);
     }
 
     & :global(.icon) {

@@ -1,5 +1,6 @@
 import { db } from '../../../index.js';
 import { serializeGitLabConfig } from '../../../serializers/trustpub/gitlab-config.js';
+import { findCrateByName } from '../../../utils/crates.js';
 import { notFoundError } from '../../../utils/handlers.js';
 import { http } from '../../../utils/openapi-http.js';
 import { getSession } from '../../../utils/session.js';
@@ -15,7 +16,7 @@ export default http.get('/api/v1/trusted_publishing/gitlab_configs', ({ query, r
     return response('4XX').json({ errors: [{ detail: 'missing or invalid filter' }] }, { status: 400 });
   }
 
-  let crate = db.crate.findFirst(q => q.where({ name: crateName }));
+  let crate = findCrateByName(crateName);
   if (!crate) return response('4XX').json(notFoundError(), { status: 404 });
 
   // Check if the user is an owner of the crate

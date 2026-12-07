@@ -3,11 +3,11 @@
   import { resolve } from '$app/paths';
   import { createClient } from '@crates-io/api-client';
 
-  import Alert from '$lib/components/Alert.svelte';
-  import LoadingSpinner from '$lib/components/LoadingSpinner.svelte';
-  import PageTitle from '$lib/components/PageTitle.svelte';
-  import WorkflowVerification from '$lib/components/WorkflowVerification.svelte';
-  import { getNotifications } from '$lib/notifications.svelte';
+  import Alert from '#lib/components/Alert.svelte';
+  import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
+  import PageTitle from '#lib/components/PageTitle.svelte';
+  import WorkflowVerification from '#lib/components/WorkflowVerification.svelte';
+  import { getNotifications } from '#lib/notifications.svelte.ts';
 
   type Publisher = 'GitHub' | 'GitLab';
 
@@ -149,12 +149,12 @@
       }
 
       if (!result.response.ok) {
-        let detail = (result.error as unknown as { errors?: { detail?: string }[] })?.errors?.[0]?.detail;
+        let detail = result.error?.errors?.[0]?.detail;
         throw new Error(detail ?? '');
       }
 
       notifications.success('Trusted Publishing configuration added successfully');
-      await goto(resolve('/crates/[crate_id]/settings', { crate_id }));
+      await goto(resolve('/crates/[crate_id]/settings', { crate_id }), { refreshAll: true });
     } catch (error) {
       let message = 'An error has occurred while adding the Trusted Publishing configuration';
       if (error instanceof Error && error.message) {
@@ -272,8 +272,10 @@
               <a
                 href="https://github.com/{repository}/blob/HEAD/.github/workflows/"
                 target="_blank"
-                rel="noopener noreferrer">.github/workflows/</a
+                rel="noopener noreferrer"
               >
+                .github/workflows/
+              </a>
             {:else}
               .github/workflows/
             {/if}
@@ -309,8 +311,9 @@
         The name of the
         <a
           href="https://docs.github.com/en/actions/deployment/targeting-different-environments/using-environments-for-deployment"
-          >GitHub Actions environment</a
         >
+          GitHub Actions environment
+        </a>
         that the above workflow uses for publishing. This should be configured in the repository settings. A dedicated publishing
         environment is not required, but is
         <strong>strongly recommended</strong>, especially if your repository has maintainers with commit access who
@@ -443,7 +446,7 @@
 
 <style>
   .form {
-    max-width: 600px;
+    max-width: var(--form-max-width);
     margin: var(--space-m) auto;
   }
 
@@ -461,7 +464,7 @@
     --dropdown-icon-light: icon('i-mdi:menu-down', 'black');
     --dropdown-icon-dark: icon('i-mdi:menu-down', 'white');
 
-    max-width: 600px;
+    max-width: var(--form-max-width);
     width: 100%;
     padding-right: var(--space-m);
     background-image: var(--dropdown-icon-light);
@@ -487,7 +490,7 @@
   }
 
   .input {
-    max-width: 600px;
+    max-width: var(--form-max-width);
     width: 100%;
   }
 
@@ -498,7 +501,7 @@
   }
 
   .add-button {
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
 
     :global(.spinner) {
       margin-left: var(--space-2xs);
@@ -506,7 +509,7 @@
   }
 
   .cancel-button {
-    border-radius: var(--space-3xs);
+    border-radius: var(--border-radius-small);
   }
 
   .gitlab-wip-notice {

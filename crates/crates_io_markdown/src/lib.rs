@@ -98,18 +98,16 @@ impl<'a> MarkdownRenderer<'a> {
             .multiline_block_quotes(true)
             .strikethrough(true)
             .table(true)
-            .tagfilter(true)
             .tasklist(true)
             .header_id_prefix("user-content-".to_string())
             .header_id_prefix_in_href(true)
             .footnotes(true)
             .build();
 
-        let options = options::Options {
-            render: render_options,
-            extension: extension_options,
-            ..options::Options::default()
-        };
+        let options = options::Options::builder()
+            .render(render_options)
+            .extension(extension_options)
+            .build();
 
         let arena = Arena::new();
         let root = parse_document(&arena, text, &options);
@@ -146,7 +144,8 @@ fn canon_base_url(mut base_url: String) -> String {
 
 /// Sanitize relative URLs in Markdown files.
 struct SanitizeUrl {
-    base_url: Option<String>,
+    /// Repository base URL and the host's path prefix for file views.
+    base_url: Option<(String, &'static str)>,
     base_dir: String,
 }
 
@@ -154,11 +153,14 @@ impl SanitizeUrl {
     fn new(base_url: Option<&str>, base_dir: &str) -> Self {
         let base_url = base_url
             .and_then(|base_url| Url::parse(base_url).ok())
-            .and_then(|url| match url.host_str() {
-                Some("github.com") | Some("gitlab.com") | Some("bitbucket.org") => {
-                    Some(canon_base_url(url.into()))
-                }
-                _ => None,
+            .and_then(|url| {
+                let file_view = match url.host_str()? {
+                    "github.com" | "gitlab.com" => "blob/HEAD",
+                    // Bitbucket has no `blob` route
+                    "bitbucket.org" => "src/HEAD",
+                    _ => return None,
+                };
+                Some((canon_base_url(url.into()), file_view))
             });
         Self {
             base_url,
@@ -235,22 +237,26 @@ impl UrlRelativeEvaluate<'_> for SanitizeUrl {
             return None;
         }
 
-        self.base_url.as_ref().map(|base_url| {
+        self.base_url.as_ref().map(|(base_url, file_view)| {
             let mut new_url = base_url.clone();
-            // Assumes GitHub’s URL scheme. GitHub renders text and markdown
-            // better in the "blob" view, but images need to be served raw.
+            // Text and markdown render better in the host’s file view, but
+            // images need to be served raw.
             let MediaUrl {
                 is_media,
                 add_sanitize_query,
             } = is_media_url(url);
-            new_url += if is_media { "raw/HEAD" } else { "blob/HEAD" };
+            new_url += if is_media { "raw/HEAD" } else { file_view };
 
-            let mut path = String::new();
-            if !self.base_dir.is_empty() {
-                path.push_str(&self.base_dir);
-                path.push('/');
-            }
-            path.push_str(url.strip_prefix('/').unwrap_or(url));
+            let path = match url.strip_prefix('/') {
+                Some(root_rel_url) => root_rel_url.to_string(),
+                None => {
+                    if self.base_dir.is_empty() {
+                        url.to_string()
+                    } else {
+                        format!("{}/{url}", self.base_dir)
+                    }
+                }
+            };
 
             let (path, rest) = match path.find(['?', '#']) {
                 Some(index) => path.split_at(index),
@@ -290,8 +296,9 @@ static MARKDOWN_EXTENSIONS: [&str; 7] =
 ///
 /// The `base_url` parameter will be used as the base for any relative links found in the
 /// Markdown, as long as its host part is github.com, gitlab.com, or bitbucket.org.  The
-/// supplied URL will be used as a directory base whether or not the relative link is
-/// prefixed with '/'.  If `None` is passed, relative links will be omitted.
+/// supplied URL will be used as a directory base unless the relative link is prefixed
+/// with '/' and is then resolved from the repository root.  If `None` is passed,
+/// relative links will be omitted.
 ///
 /// # Examples
 ///
@@ -359,18 +366,15 @@ mod tests {
     #[test]
     fn text_with_script_tag() {
         let text = "foo_readme\n\n<script>alert('Hello World')</script>";
-        assert_snapshot!(markdown_to_html(text, None, ""), @r"
-        <p>foo_readme</p>
-        &lt;script&gt;alert('Hello World')&lt;/script&gt;
-        ");
+        assert_snapshot!(markdown_to_html(text, None, ""), @"<p>foo_readme</p>");
     }
 
     #[test]
     fn text_with_iframe_tag() {
         let text = "foo_readme\n\n<iframe>alert('Hello World')</iframe>";
-        assert_snapshot!(markdown_to_html(text, None, ""), @r"
+        assert_snapshot!(markdown_to_html(text, None, ""), @"
         <p>foo_readme</p>
-        &lt;iframe&gt;alert('Hello World')&lt;/iframe&gt;
+        alert('Hello World')
         ");
     }
 
@@ -514,13 +518,17 @@ There can also be some text in between!
 
     #[test]
     fn relative_links() {
-        let absolute = "[hi](/hi)";
         let relative = "[there](there)";
         let image = "![alt](img.png)";
         let html_image = "<img src=\"img.png\" alt=\"alt\">";
         let svg = "![alt](sanitize.svg)";
 
-        for host in &["github.com", "gitlab.com", "bitbucket.org"] {
+        for (host, file_view) in [
+            ("github.com", "blob"),
+            ("gitlab.com", "blob"),
+            // Bitbucket has no `blob` route, its file view is `src`.
+            ("bitbucket.org", "src"),
+        ] {
             for (&extra_slash, &dot_git) in [true, false].iter().zip(&[true, false]) {
                 let url = format!(
                     "https://{}/rust-lang/test{}{}",
@@ -529,19 +537,11 @@ There can also be some text in between!
                     if extra_slash { "/" } else { "" },
                 );
 
-                let result = markdown_to_html(absolute, Some(&url), "");
-                assert_eq!(
-                    result,
-                    format!(
-                        "<p><a href=\"https://{host}/rust-lang/test/blob/HEAD/hi\" rel=\"nofollow noopener noreferrer\">hi</a></p>\n"
-                    )
-                );
-
                 let result = markdown_to_html(relative, Some(&url), "");
                 assert_eq!(
                     result,
                     format!(
-                        "<p><a href=\"https://{host}/rust-lang/test/blob/HEAD/there\" rel=\"nofollow noopener noreferrer\">there</a></p>\n"
+                        "<p><a href=\"https://{host}/rust-lang/test/{file_view}/HEAD/there\" rel=\"nofollow noopener noreferrer\">there</a></p>\n"
                     )
                 );
 
@@ -587,11 +587,31 @@ There can also be some text in between!
             }
         }
 
-        let result = markdown_to_html(absolute, Some("https://google.com/"), "");
+        let result = markdown_to_html("[hi](./hi)", Some("https://google.com/"), "");
         assert_eq!(
             result,
             "<p><a rel=\"nofollow noopener noreferrer\">hi</a></p>\n"
         );
+    }
+
+    #[test]
+    fn root_relative_links() {
+        for (host, file_view) in [
+            ("github.com", "blob"),
+            ("gitlab.com", "blob"),
+            ("bitbucket.org", "src"),
+        ] {
+            let markdown = "[munch](/tasty/munchies)";
+            let base_url = format!("https://{host}/sheepshead/ocean-menu");
+            let expected = format!(
+                "<p><a href=\"https://{host}/sheepshead/ocean-menu/{file_view}/HEAD/tasty/munchies\" rel=\"nofollow noopener noreferrer\">munch</a></p>\n"
+            );
+            assert_eq!(markdown_to_html(markdown, Some(&base_url), ""), expected);
+            assert_eq!(
+                markdown_to_html(markdown, Some(&base_url), "tasty"),
+                expected
+            );
+        }
     }
 
     #[test]
@@ -646,7 +666,8 @@ There can also be some text in between!
         assert_snapshot!(text_to_html("*[lobster](docs/lobster)*", "s1/s2/readme.md", Some("https://github.com/rust-lang/test"), Some("path/in/vcs")), @r#"<p><em><a href="https://github.com/rust-lang/test/blob/HEAD/path/in/vcs/s1/s2/docs/lobster" rel="nofollow noopener noreferrer">lobster</a></em></p>"#);
         assert_snapshot!(text_to_html("*[lobster](docs/lobster)*", "../README.md", Some("https://github.com/rust-lang/test"), Some("crate")), @r#"<p><em><a href="https://github.com/rust-lang/test/blob/HEAD/docs/lobster" rel="nofollow noopener noreferrer">lobster</a></em></p>"#);
         assert_snapshot!(text_to_html("[docs](../docs/index.html?source=../README.md#intro)", "subdir/README.md", Some("https://github.com/rust-lang/test"), None), @r#"<p><a href="https://github.com/rust-lang/test/blob/HEAD/docs/index.html?source=../README.md#intro" rel="nofollow noopener noreferrer">docs</a></p>"#);
-        assert_snapshot!(text_to_html("[guide](/guide.md)", "subdir/README.md", Some("https://github.com/rust-lang/test"), None), @r#"<p><a href="https://github.com/rust-lang/test/blob/HEAD/subdir/guide.md" rel="nofollow noopener noreferrer">guide</a></p>"#);
+        assert_snapshot!(text_to_html("[guide](/guide.md)", "subdir/README.md", Some("https://github.com/rust-lang/test"), None), @r#"<p><a href="https://github.com/rust-lang/test/blob/HEAD/guide.md" rel="nofollow noopener noreferrer">guide</a></p>"#);
+        assert_snapshot!(text_to_html("[guide](./guide.md)", "subdir/README.md", Some("https://github.com/rust-lang/test"), None), @r#"<p><a href="https://github.com/rust-lang/test/blob/HEAD/subdir/guide.md" rel="nofollow noopener noreferrer">guide</a></p>"#);
     }
 
     #[test]

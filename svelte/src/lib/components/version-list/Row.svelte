@@ -3,19 +3,21 @@
   import type { HTMLAttributes } from 'svelte/elements';
 
   import { resolve } from '$app/paths';
-  import { format, formatDistanceToNow, formatISO } from 'date-fns';
+  import { formatDistanceToNow, formatISO } from 'date-fns';
   import prettyBytes from 'pretty-bytes';
   import semverParse from 'semver/functions/parse';
 
-  import Edition from '$lib/components/crate-sidebar/Edition.svelte';
-  import Msrv from '$lib/components/crate-sidebar/Msrv.svelte';
-  import * as Dropdown from '$lib/components/dropdown';
-  import Icon from '$lib/components/Icon.svelte';
-  import LicenseExpression from '$lib/components/LicenseExpression.svelte';
-  import PrivilegedAction from '$lib/components/PrivilegedAction.svelte';
-  import Tooltip from '$lib/components/Tooltip.svelte';
-  import UserAvatar from '$lib/components/UserAvatar.svelte';
-  import YankButton from '$lib/components/YankButton.svelte';
+  import Avatar from '#lib/components/Avatar.svelte';
+  import Edition from '#lib/components/crate-sidebar/Edition.svelte';
+  import Msrv from '#lib/components/crate-sidebar/Msrv.svelte';
+  import * as Dropdown from '#lib/components/dropdown/index.ts';
+  import Icon from '#lib/components/Icon.svelte';
+  import LicenseExpression from '#lib/components/LicenseExpression.svelte';
+  import PrivilegedAction from '#lib/components/PrivilegedAction.svelte';
+  import Tooltip from '#lib/components/Tooltip.svelte';
+  import UsernameMismatchNote from '#lib/components/UsernameMismatchNote.svelte';
+  import YankButton from '#lib/components/YankButton.svelte';
+  import { dateToLocaleString } from '#lib/utils/datetime.ts';
 
   const EIGHT_DAYS = 8 * 24 * 60 * 60 * 1000;
 
@@ -56,6 +58,13 @@
     if (!semver) return null;
     let major = semver.major;
     return major >= 100 ? String(major) : `${major}.${major === 0 ? semver.minor : 'x'}`;
+  });
+
+  let status = $derived.by(() => {
+    if (version.yanked) return 'yanked';
+    if (isPrerelease) return 'prerelease';
+    if (isHighestOfReleaseTrack) return 'latest';
+    return null;
   });
 
   let isNew = $derived(Date.now() - new Date(version.created_at).getTime() < EIGHT_DAYS);
@@ -105,14 +114,7 @@
   });
 </script>
 
-<div
-  class="row"
-  class:latest={isHighestOfReleaseTrack}
-  class:yanked={version.yanked}
-  class:prerelease={isPrerelease}
-  class:focused
-  {...others}
->
+<div class={['row', status, { focused }]} {...others}>
   <div class="version">
     <div class="release-track" data-test-release-track>
       {#if version.yanked}
@@ -125,9 +127,12 @@
         <span aria-hidden="true">{releaseTrack}</span>
         <span class="sr-only">
           Release track {releaseTrack}
-          {#if isPrerelease || isHighestOfReleaseTrack}
-            ({#if isPrerelease}prerelease{/if}{#if isPrerelease && isHighestOfReleaseTrack},
-            {/if}{#if isHighestOfReleaseTrack}latest{/if})
+          {#if isPrerelease && isHighestOfReleaseTrack}
+            (prerelease, latest)
+          {:else if isPrerelease}
+            (prerelease)
+          {:else if isHighestOfReleaseTrack}
+            (latest)
           {/if}
         </span>
       {/if}
@@ -144,10 +149,13 @@
             Release Track:
             {releaseTrack}
             {#if isPrerelease || isHighestOfReleaseTrack}
-              ({#if isPrerelease}<span class="rt-prerelease">prerelease</span
-                >{/if}{#if isPrerelease && isHighestOfReleaseTrack},&nbsp;{/if}{#if isHighestOfReleaseTrack}<span
-                  class="rt-latest">latest</span
-                >{/if})
+              ({#if isPrerelease}<span class="rt-prerelease">
+                  prerelease
+                </span>{/if}{#if isPrerelease && isHighestOfReleaseTrack},&nbsp;{/if}{#if isHighestOfReleaseTrack}<span
+                  class="rt-latest"
+                >
+                  latest
+                </span>{/if})
             {/if}
           {/if}
         </div>
@@ -169,11 +177,15 @@
   <div class="metadata" role="list" aria-label="Version metadata">
     <div class="metadata-row" role="presentation">
       {#if publishedBy}
+        {@const mismatched = !publishedBy.github_username_matches}
         <span class="publisher" role="listitem">
           by
           <a href={resolve('/users/[user_id]', { user_id: publishedBy.login })}>
-            <UserAvatar user={publishedBy} class="avatar" aria-hidden="true" />
+            <Avatar owner={publishedBy} {mismatched} class={['avatar', { mismatched }]} aria-hidden="true" />
             {publishedBy.name ?? publishedBy.login}
+            {#if mismatched}
+              <UsernameMismatchNote login={publishedBy.login} />
+            {/if}
           </a>
         </span>
       {:else if trustpubPublisher}
@@ -205,7 +217,7 @@
         {formatDistanceToNow(version.created_at, { addSuffix: true })}
 
         <Tooltip>
-          {format(version.created_at, 'PPP')}
+          {dateToLocaleString(version.created_at)}
           {#if isNew}
             (<span class="new">new</span>)
           {/if}
@@ -279,13 +291,13 @@
   </div>
 
   <PrivilegedAction userAuthorised={isOwner} class="actions">
-    <Dropdown.Root class="dropdown" data-test-actions-menu>
+    <Dropdown.Root class="dropdown">
       <Dropdown.Trigger hideArrow class="trigger" data-test-actions-toggle>
         <Icon class="i-heroicons:ellipsis-horizontal-circle" />
         <span class="sr-only">Actions</span>
       </Dropdown.Trigger>
 
-      <Dropdown.Menu class="menu">
+      <Dropdown.Menu placement="bottom-end" class="version-actions-menu" data-test-actions-menu>
         <Dropdown.Item>
           <YankButton {crateName} {version} onChanged={onVersionChanged} class="button-reset menu-button" />
         </Dropdown.Item>
@@ -309,17 +321,17 @@
 <style>
   .row {
     --bg-color: light-dark(var(--grey200), #242422);
-    --hover-bg-color: light-dark(hsl(217, 37%, 98%), hsl(204, 3%, 11%));
+    --hover-bg-color: var(--surface-hover);
     --fg-color: light-dark(var(--grey700), #ccc);
-    --shadow: 0 1px 3px light-dark(hsla(51, 90%, 42%, 0.35), #232321);
+    --shadow: var(--surface-shadow);
 
     display: flex;
     align-items: center;
     position: relative;
-    font-size: 18px;
+    font-size: var(--list-row-font-size);
     padding: var(--space-s) var(--space-m);
-    background-color: light-dark(white, #141413);
-    border-radius: var(--space-3xs);
+    background-color: var(--surface);
+    border-radius: var(--border-radius-small);
     box-shadow: var(--shadow);
     transition: all var(--transition-slow);
 
@@ -330,9 +342,7 @@
     }
 
     &.focused {
-      box-shadow:
-        0 0 0 3px var(--yellow500),
-        var(--shadow);
+      box-shadow: var(--focus-ring-shadow), var(--shadow);
     }
 
     &.latest {
@@ -367,11 +377,11 @@
       background: none;
       border: none;
       padding: 0;
-      border-radius: 99999px;
+      border-radius: var(--border-radius-pill);
       color: var(--grey600);
 
       &:hover {
-        border-radius: 99999px;
+        border-radius: var(--border-radius-pill);
         color: var(--grey900);
         background-color: white;
       }
@@ -381,24 +391,18 @@
         height: 2em;
       }
     }
+  }
 
-    :global(.menu) {
-      top: 100%;
-      right: 0;
-      min-width: max-content;
-    }
+  :global(.version-actions-menu .menu-button) {
+    align-items: center;
+    gap: var(--space-2xs);
+    cursor: pointer;
+    text-transform: capitalize;
 
-    :global(.menu-button) {
-      align-items: center;
-      gap: var(--space-2xs);
-      cursor: pointer;
-      text-transform: capitalize;
-
-      &[disabled] {
-        background: linear-gradient(to bottom, var(--bg-color-top-light) 0%, var(--bg-color-bottom-light) 100%);
-        color: var(--disabled-text-color) !important;
-        cursor: not-allowed;
-      }
+    &[disabled] {
+      background: linear-gradient(to bottom, var(--bg-color-top-light) 0%, var(--bg-color-bottom-light) 100%);
+      color: var(--disabled-text-color) !important;
+      cursor: not-allowed;
     }
   }
 
@@ -497,8 +501,8 @@
     margin-left: var(--space-m);
     color: light-dark(var(--grey600), #d1cfc7);
     text-transform: uppercase;
-    letter-spacing: 0.7px;
-    font-size: 13px;
+    letter-spacing: var(--list-row-metadata-letter-spacing);
+    font-size: var(--list-row-metadata-font-size);
     --icon-size: 1.25em;
 
     :global(a) {
@@ -531,13 +535,14 @@
   }
 
   .metadata :global(.avatar) {
-    height: 1.5em;
-    width: auto;
+    --avatar-size: 1.5em;
+    --avatar-shadow: 0 1px 1px light-dark(var(--grey600), var(--surface-shadow-color-muted));
     margin-left: var(--space-4xs);
     margin-bottom: -0.4em;
-    border-radius: 50%;
-    box-shadow: 0 1px 1px 0 var(--grey600);
-    padding: 1px;
+
+    &.mismatched {
+      margin-right: var(--space-4xs);
+    }
   }
 
   .metadata-row {

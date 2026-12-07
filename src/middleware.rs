@@ -1,5 +1,6 @@
 pub mod block_traffic;
 pub mod cargo_compat;
+pub mod cdn_auth;
 mod common_headers;
 pub mod context;
 mod debug;
@@ -10,9 +11,9 @@ pub mod real_ip;
 mod require_user_agent;
 mod static_or_continue;
 mod svelte_redirect;
+mod trace_request;
 mod update_metrics;
 
-use ::sentry::integrations::tower as sentry_tower;
 use axum::Router;
 use axum::middleware::{ResponseAxumBodyLayer, from_fn, from_fn_with_state};
 use axum_extra::either::Either;
@@ -24,6 +25,7 @@ use tower_http::add_extension::AddExtensionLayer;
 use tower_http::catch_panic::CatchPanicLayer;
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
+use tower_http::trace::TraceLayer;
 
 use crate::Env;
 use crate::server::ServerContext;
@@ -40,8 +42,6 @@ pub fn apply_axum_middleware(ctx: ServerContext, router: Router<()>) -> Router {
     // See also https://github.com/rust-lang/crates.io/pull/7443.
 
     let middlewares_1 = tower::ServiceBuilder::new()
-        .layer(sentry_tower::NewSentryLayer::new_from_top())
-        .layer(sentry_tower::SentryHttpLayer::new().enable_transaction())
         .layer(from_fn(self::real_ip::middleware))
         .layer(from_fn(log_request::log_requests))
         .layer(CatchPanicLayer::new())
@@ -55,7 +55,11 @@ pub fn apply_axum_middleware(ctx: ServerContext, router: Router<()>) -> Router {
             from_fn(debug::debug_requests)
         }));
 
+    let cdn_auth_token = config.cdn_auth_token.clone();
+    let cdn_auth_layer = cdn_auth_token.map(|t| from_fn_with_state(t, cdn_auth::middleware));
+
     let middlewares_2 = tower::ServiceBuilder::new()
+        .layer(option_layer(cdn_auth_layer))
         .layer(from_fn_with_state(
             ctx.config.cargo_compat_status_code_config,
             cargo_compat::middleware,
@@ -90,6 +94,12 @@ pub fn apply_axum_middleware(ctx: ServerContext, router: Router<()>) -> Router {
         ))
         .layer(RequestBodyTimeoutLayer::new(Duration::from_secs(30)))
         .layer(CompressionLayer::new().quality(CompressionLevel::Fastest))
+        .layer(
+            TraceLayer::new_for_http()
+                .make_span_with(trace_request::make_span)
+                .on_response(trace_request::on_response)
+                .on_failure(()),
+        )
 }
 
 pub fn conditional_layer<L, F: FnOnce() -> L>(
