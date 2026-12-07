@@ -336,8 +336,8 @@ importers:
         specifier: 7.8.6
         version: 7.8.6
       valibot:
-        specifier: 1.5.0
-        version: 1.5.0(typescript@6.0.3)
+        specifier: 1.6.0
+        version: 1.6.0(typescript@6.0.3)
     devDependencies:
       '@types/semver':
         specifier: 7.8.0
@@ -4737,8 +4737,8 @@ packages:
     resolution: {integrity: sha512-vIYxrBCC/N/K+Js3qSN88go7kIfNPssr/hHCesKCQNAjmgvYS2oqr69kIufEG+O4+PfezOH4EbIeHCfFov8ZgQ==}
     hasBin: true
 
-  valibot@1.5.0:
-    resolution: {integrity: sha512-nil6AkP2TChWL43Z5uJ6GTxX01CUA+g8LWUM+N/rB9NBbkUMaUsi9PUNzlUPgoKASgmx9f7eGOYpJ04/fSa6FQ==}
+  valibot@1.6.0:
+    resolution: {integrity: sha512-r8Cpu38zehdfONp8KbtWDDAFR3S3sklmSm0hAn61yC5WUKJvMr4LTds+c3kQqkjw4bKliHlo29doqZk0mbiTXQ==}
     peerDependencies:
       typescript: '>=5'
     peerDependenciesMeta:
@@ -9246,7 +9246,7 @@ snapshots:
   uuid@11.1.1:
     optional: true
 
-  valibot@1.5.0(typescript@6.0.3):
+  valibot@1.6.0(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
 
