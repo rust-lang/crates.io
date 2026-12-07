@@ -398,8 +398,8 @@ importers:
         specifier: 1.7.2
         version: 1.7.2(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@pierre/trees':
-        specifier: 1.0.0
-        version: 1.0.0(patch_hash=5d1f61ba1e6131801a8c4e50d881404d6614a9deb2b8d9cd56c7e7a6af8fbdc0)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.6.0)
+        specifier: 1.1.0
+        version: 1.1.0(patch_hash=5d1f61ba1e6131801a8c4e50d881404d6614a9deb2b8d9cd56c7e7a6af8fbdc0)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.6.0)
       '@shikijs/themes':
         specifier: 4.6.0
         version: 4.6.0
@@ -1659,8 +1659,8 @@ packages:
       shiki:
         optional: true
 
-  '@pierre/trees@1.0.0':
-    resolution: {integrity: sha512-skHNPs4LK1nScFrSvMwN4LnZyHfFf1M7I9ivWePecFqWSYYJYdgKUFCaxPBL0MPY/Z8c3q0yhl8bkkzdDfotug==}
+  '@pierre/trees@1.1.0':
+    resolution: {integrity: sha512-jlwQ00D6yb9NrzPhMew7MOipeo3V0wjp62koFoLeclvLlmjfJSUmo1Wudnxm25DU1SCKLuLLldytzoJi2x+8aw==}
     peerDependencies:
       react: ^18.3.1 || ^19.0.0
       react-dom: ^18.3.1 || ^19.0.0
@@ -5954,7 +5954,7 @@ snapshots:
       react-dom: 19.3.1(react@19.3.1)
       shiki: 4.6.0
 
-  '@pierre/trees@1.0.0(patch_hash=5d1f61ba1e6131801a8c4e50d881404d6614a9deb2b8d9cd56c7e7a6af8fbdc0)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.6.0)':
+  '@pierre/trees@1.1.0(patch_hash=5d1f61ba1e6131801a8c4e50d881404d6614a9deb2b8d9cd56c7e7a6af8fbdc0)(@pierre/theme@2.1.0)(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.6.0)':
     dependencies:
       '@pierre/theming': 1.0.2(@pierre/theme@2.1.0)(@shikijs/themes@4.6.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(shiki@4.6.0)
       preact: 11.0.0-beta.0
