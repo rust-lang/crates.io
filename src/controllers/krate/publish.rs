@@ -292,9 +292,10 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         compatibility: TarballCompatibility::Strict,
     };
     let tarball_info = process_tarball(&pkg_name, &*tarball_bytes, policy).await?;
-    tarball_info
-        .target_metadata
+    let target_metadata = &tarball_info.target_metadata;
+    target_metadata
         .require_existing_sources()
+        .and_then(|()| target_metadata.require_exact_readme(&tarball_info.manifest))
         .map_err(|error| bad_request(error.to_string()))?;
 
     // `unwrap()` is safe here since `process_tarball()` validates that

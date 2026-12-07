@@ -201,6 +201,31 @@ async fn preserves_missing_source_files() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn accepts_case_mismatched_readme() {
+    let (app, _, user) = TestApp::full().with_user().await;
+    let mut conn = app.db_conn().await;
+    let version_id = create_version(&mut conn, user.as_model().id).await;
+    let cargo_toml = br#"
+        [package]
+        name = "target-metadata"
+        version = "1.0.0"
+        readme = "README.md"
+    "#;
+    upload_source_archive(&app, cargo_toml, &[("Readme.md", b"")]).await;
+
+    run_job(&app, &conn, version_id).await;
+
+    let metadata = assert_some!(target_metadata(&mut conn, version_id).await);
+    assert_json_snapshot!(metadata.0, @r#"
+    {
+      "readme": {
+        "path": "Readme.md"
+      }
+    }
+    "#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn leaves_metadata_uncollected_when_the_zip_is_missing() {
     let (app, _, user) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;

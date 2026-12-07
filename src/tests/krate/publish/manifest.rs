@@ -289,7 +289,8 @@ readme = "README.md"
 
     let response = publish_with_readme(manifest, "Readme.md").await;
 
-    assert_snapshot!(response.status(), @"200 OK");
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"README source file `README.md` only exists as `Readme.md` in the package"}]}"#);
 }
 
 #[tokio::test(flavor = "multi_thread")]

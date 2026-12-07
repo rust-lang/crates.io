@@ -2,6 +2,7 @@ use crates_io_cargo_toml::{
     Manifest,
     target_metadata::{Error, SourceFile, TargetMetadata, TargetMetadataAnalysis},
 };
+use insta::assert_snapshot;
 use serde_json::{Value, json};
 use std::str::FromStr;
 use std::time::{Duration, Instant};
@@ -470,4 +471,57 @@ fn matches_readme_case_insensitively() {
     let files = ["Cargo.toml", "README.md", "readme.md"];
     let readme = extract_readme(r#"readme = "readme.md""#, &files);
     assert_eq!(readme, json!({ "path": "readme.md" }));
+}
+
+fn exact_readme_error(readme: &str, files: &[&str]) -> Option<String> {
+    let mut manifest = Manifest::from_str(&readme_manifest(readme)).unwrap();
+    let metadata = TargetMetadata::extract(&mut manifest, files.iter().copied()).unwrap();
+    let result = metadata.require_exact_readme(&manifest);
+    result.err().map(|error| error.to_string())
+}
+
+#[test]
+fn accepts_exact_readme() {
+    let files = ["Cargo.toml", "README.md", "readme.md", "docs/README.md"];
+    let readmes = [
+        r#"readme = "README.md""#,
+        r#"readme = "./README.md""#,
+        r#"readme = "docs/README.md""#,
+        "readme = true",
+    ];
+
+    for readme in readmes {
+        assert_eq!(exact_readme_error(readme, &files), None, "{readme}");
+    }
+}
+
+#[test]
+fn ignores_undeclared_readme() {
+    let files = ["Cargo.toml", "readme.md"];
+    for readme in ["", "readme = false"] {
+        assert_eq!(exact_readme_error(readme, &files), None, "{readme}");
+    }
+}
+
+#[test]
+fn leaves_missing_readme_to_require_existing_sources() {
+    let files = ["Cargo.toml"];
+    for readme in [r#"readme = "README.md""#, r#"readme = "../README.md""#] {
+        assert_eq!(exact_readme_error(readme, &files), None, "{readme}");
+    }
+}
+
+#[test]
+fn rejects_readme_case_mismatch() {
+    let files = ["Cargo.toml", "Readme.md"];
+    let error = exact_readme_error(r#"readme = "README.md""#, &files).unwrap();
+    assert_snapshot!(error, @"README source file `README.md` only exists as `Readme.md` in the package");
+
+    let files = ["Cargo.toml", "readme.md"];
+    let error = exact_readme_error("readme = true", &files).unwrap();
+    assert_snapshot!(error, @"README source file `README.md` only exists as `readme.md` in the package");
+
+    let files = ["Cargo.toml", "Docs/README.md"];
+    let error = exact_readme_error(r#"readme = "./docs/README.md""#, &files).unwrap();
+    assert_snapshot!(error, @"README source file `docs/README.md` only exists as `Docs/README.md` in the package");
 }

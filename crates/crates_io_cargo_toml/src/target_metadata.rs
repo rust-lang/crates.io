@@ -200,6 +200,26 @@ impl TargetMetadata {
 
         Ok(())
     }
+
+    /// Returns an error if the declared README only matches a file whose path
+    /// differs in case.
+    ///
+    /// Cargo 1.62 and later always package the declared README under its
+    /// exact path.
+    pub fn require_exact_readme(&self, manifest: &Manifest) -> Result<(), Error> {
+        if let Some(readme) = &self.readme
+            && readme.exists
+            && let Some(declared) = declared_readme(manifest)
+        {
+            let path = utf8_path(&normalize_path(declared)?);
+            if readme.path != path {
+                let found = readme.path.clone();
+                return Err(Error::ReadmeCaseMismatch { path, found });
+            }
+        }
+
+        Ok(())
+    }
 }
 
 /// An error encountered while extracting or validating package target metadata.
@@ -229,6 +249,14 @@ pub enum Error {
         target: String,
         /// The package-relative source path.
         path: String,
+    },
+    /// The declared README only matches a file whose path differs in case.
+    #[error("README source file `{path}` only exists as `{found}` in the package")]
+    ReadmeCaseMismatch {
+        /// The declared package-relative README path.
+        path: String,
+        /// The package-relative path of the file that differs only in case.
+        found: String,
     },
 }
 
