@@ -53,6 +53,7 @@ TarballInfo {
         build: None,
         lib: None,
         bins: [],
+        readme: None,
     },
     vcs_info: None,
 }

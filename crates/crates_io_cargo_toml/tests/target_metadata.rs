@@ -377,3 +377,97 @@ fn rejects_unresolved_targets() {
 
     insta::assert_snapshot!(error, @"binary `tool` target is missing its `path` field");
 }
+
+fn readme_manifest(readme: &str) -> String {
+    format!(
+        r#"
+        [package]
+        name = "target-demo"
+        version = "1.0.0"
+        {readme}
+        "#
+    )
+}
+
+fn extract_readme(readme: &str, files: &[&str]) -> Value {
+    let metadata = extract(&readme_manifest(readme), files).unwrap();
+    to_json(metadata.readme)
+}
+
+#[test]
+fn extracts_declared_readme() {
+    let files = ["Cargo.toml", "docs/README.md"];
+    let readme = extract_readme(r#"readme = "./docs/README.md""#, &files);
+    assert_eq!(readme, json!({ "path": "docs/README.md" }));
+
+    let readme = extract_readme(r#"readme = "docs/missing.md""#, &files);
+    let expected = json!({ "path": "docs/missing.md", "exists": false });
+    assert_eq!(readme, expected);
+}
+
+#[test]
+fn preserves_readme_outside_the_package() {
+    let files = ["Cargo.toml", "README.md"];
+
+    let readme = extract_readme(r#"readme = "../README.md""#, &files);
+    let expected = json!({ "path": "../README.md", "exists": false });
+    assert_eq!(readme, expected);
+
+    let readme = extract_readme(r#"readme = "/README.md""#, &files);
+    let expected = json!({ "path": "/README.md", "exists": false });
+    assert_eq!(readme, expected);
+
+    let readme = extract_readme(r#"readme = ".""#, &files);
+    let expected = json!({ "path": ".", "exists": false });
+    assert_eq!(readme, expected);
+}
+
+#[test]
+fn uses_readme_md_for_enabled_readme() {
+    let readme = extract_readme("readme = true", &["Cargo.toml", "README.md", "README"]);
+    assert_eq!(readme, json!({ "path": "README.md" }));
+
+    let readme = extract_readme("readme = true", &["Cargo.toml", "README"]);
+    assert_eq!(readme, json!({ "path": "README.md", "exists": false }));
+}
+
+#[test]
+fn respects_disabled_readme() {
+    let readme = extract_readme("readme = false", &["Cargo.toml", "README.md"]);
+    assert_eq!(readme, Value::Null);
+}
+
+#[test]
+fn detects_default_readme() {
+    let files = ["Cargo.toml", "README", "README.md", "README.txt"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "README.md" }));
+
+    let files = ["Cargo.toml", "README.txt", "README"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "README.txt" }));
+
+    let files = ["Cargo.toml", "README"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "README" }));
+
+    let files = ["Cargo.toml", "Readme.md", "readme.txt"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "Readme.md" }));
+
+    let files = ["Cargo.toml", "readme.md", "README"];
+    assert_eq!(extract_readme("", &files), json!({ "path": "readme.md" }));
+
+    let files = ["Cargo.toml", "docs/README.md"];
+    assert_eq!(extract_readme("", &files), Value::Null);
+}
+
+#[test]
+fn matches_readme_case_insensitively() {
+    let files = ["Cargo.toml", "docs/readme.md"];
+    let readme = extract_readme(r#"readme = "docs/README.md""#, &files);
+    assert_eq!(readme, json!({ "path": "docs/readme.md" }));
+
+    let readme = extract_readme("readme = true", &["Cargo.toml", "Readme.md"]);
+    assert_eq!(readme, json!({ "path": "Readme.md" }));
+
+    let files = ["Cargo.toml", "README.md", "readme.md"];
+    let readme = extract_readme(r#"readme = "readme.md""#, &files);
+    assert_eq!(readme, json!({ "path": "readme.md" }));
+}

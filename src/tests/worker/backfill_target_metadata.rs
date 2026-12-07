@@ -116,6 +116,7 @@ async fn backfills_target_metadata() {
         &app,
         cargo_toml,
         &[
+            ("README.md", b"# Target metadata"),
             ("build/custom.rs", b"fn main() {}"),
             ("src/lib.rs", b""),
             ("src/tool.rs", b"fn main() {}"),
@@ -141,7 +142,10 @@ async fn backfills_target_metadata() {
           "path": "src/tool.rs",
           "name": "tool"
         }
-      ]
+      ],
+      "readme": {
+        "path": "README.md"
+      }
     }
     "#);
 }
