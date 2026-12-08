@@ -31,6 +31,7 @@ use crate::util::RequestUtils;
 use crate::util::no_store;
 use crate::util::string_excl_null::StringExclNull;
 use crates_io_database::fns::{array_agg, canon_crate_name, lower};
+use crates_io_database::utils::like::escape_like;
 
 /// The maximum number of crates that are ranked by relevance for a search
 /// query (see [`FilterParams::relevance_candidate_ids`]).
@@ -486,7 +487,8 @@ impl FilterParams {
                 ),
             );
         } else if let Some(letter) = self.letter {
-            let pattern = format!("{}%", letter.to_lowercase());
+            let letter = letter.to_lowercase().to_string();
+            let pattern = format!("{}%", escape_like(&letter));
             query = query.filter(canon_crate_name(crates::name).like(pattern));
         } else if let Some(user_id) = self.user_id {
             query = query.filter(

@@ -947,13 +947,13 @@ async fn letter_with_like_special_characters() -> anyhow::Result<()> {
         .await;
 
     for json in search_both(&anon, "letter=_").await {
-        assert_eq!(json.crates.len(), 1);
-        assert_eq!(json.meta.total, 1);
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
     }
 
     for json in search_both(&anon, "letter=%25").await {
-        assert_eq!(json.crates.len(), 1);
-        assert_eq!(json.meta.total, 1);
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
     }
 
     Ok(())
