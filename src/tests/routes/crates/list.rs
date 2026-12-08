@@ -917,12 +917,12 @@ async fn search_with_like_special_characters() -> anyhow::Result<()> {
 
     // Partial words like `oo` and `ba` avoid additional full-text search matches.
     let cases: &[(&str, &[&str])] = &[
-        ("foo-bar", &["foo-bar", "foo_bar_baz", "fooxbar"]),
-        ("foo_bar", &["foo-bar", "foo_bar_baz", "fooxbar"]),
-        ("FOO-BAR", &["foo-bar", "foo_bar_baz", "fooxbar"]),
-        ("oo-ba", &["foo-bar", "foo_bar_baz", "fooxbar"]),
-        ("oo%25ba", &["foo-bar", "foo_bar_baz", "fooxbar"]),
-        ("oo%5C-ba", &["foo-bar", "foo_bar_baz"]),
+        ("foo-bar", &["foo-bar", "foo_bar_baz"]),
+        ("foo_bar", &["foo-bar", "foo_bar_baz"]),
+        ("FOO-BAR", &["foo-bar", "foo_bar_baz"]),
+        ("oo-ba", &["foo-bar", "foo_bar_baz"]),
+        ("oo%25ba", &[]),
+        ("oo%5C-ba", &[]),
     ];
 
     for &(q, expected) in cases {
