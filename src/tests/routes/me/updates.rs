@@ -12,7 +12,7 @@ use insta::assert_snapshot;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
-struct R {
+struct UpdatesResponse {
     versions: Vec<EncodableVersion>,
     meta: Meta,
 }
@@ -55,7 +55,7 @@ async fn following() {
         .expect_build(&mut conn)
         .await;
 
-    let r: R = user.get("/api/v1/me/updates").await.good();
+    let r: UpdatesResponse = user.get("/api/v1/me/updates").await.good();
     assert_that!(r.versions, is_empty());
     assert!(!r.meta.more);
 
@@ -66,7 +66,7 @@ async fn following() {
         .await
         .good();
 
-    let r: R = user.get("/api/v1/me/updates").await.good();
+    let r: UpdatesResponse = user.get("/api/v1/me/updates").await.good();
     assert_that!(r.versions, len(eq(2)));
     assert!(!r.meta.more);
     let foo_version = r
@@ -85,7 +85,7 @@ async fn following() {
         user_model.username
     );
 
-    let r: R = user
+    let r: UpdatesResponse = user
         .get_with_query("/api/v1/me/updates", "per_page=1")
         .await
         .good();
@@ -95,7 +95,7 @@ async fn following() {
     user.delete::<OkBool>("/api/v1/crates/bar_fighters/follow")
         .await
         .good();
-    let r: R = user
+    let r: UpdatesResponse = user
         .get_with_query("/api/v1/me/updates", "page=2&per_page=1")
         .await
         .good();
