@@ -11,6 +11,17 @@ use googletest::prelude::*;
 use insta::assert_snapshot;
 use serde::Deserialize;
 
+#[derive(Deserialize)]
+struct R {
+    versions: Vec<EncodableVersion>,
+    meta: Meta,
+}
+
+#[derive(Deserialize)]
+struct Meta {
+    more: bool,
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn api_token_cannot_get_user_updates() {
     let (_, _, _, token) = TestApp::init().with_token().await;
@@ -20,16 +31,6 @@ async fn api_token_cannot_get_user_updates() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn following() {
-    #[derive(Deserialize)]
-    struct R {
-        versions: Vec<EncodableVersion>,
-        meta: Meta,
-    }
-    #[derive(Deserialize)]
-    struct Meta {
-        more: bool,
-    }
-
     let (app, _, user) = TestApp::init().with_user().await;
     let mut conn = app.db_conn().await;
     let user_model = user.as_model();
