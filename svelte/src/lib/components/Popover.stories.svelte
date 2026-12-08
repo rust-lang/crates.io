@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { Placement, Side } from '@floating-ui/dom';
 
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import Popover from './Popover.svelte';
 

@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { DownloadChartData, Version, VersionDownload } from './data';
 
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import DownloadChart from './DownloadChart.svelte';
 
