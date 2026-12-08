@@ -1,7 +1,7 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import SessionDecorator from '#lib/storybook/SessionDecorator.svelte';
   import CrateHeader from './CrateHeader.svelte';

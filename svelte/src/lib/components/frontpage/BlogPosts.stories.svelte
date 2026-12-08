@@ -2,7 +2,7 @@
   import type { BlogPost } from '#lib/utils/blog.ts';
   import type { BlogPostsState } from './BlogPosts.svelte';
 
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import BlogPosts from './BlogPosts.svelte';
 

@@ -52,7 +52,6 @@
     "@iconify-json/simple-icons": "1.2.104",
     "@storybook/addon-a11y": "11.0.2",
     "@storybook/addon-docs": "11.0.2",
-    "@storybook/addon-svelte-csf": "5.1.6",
     "@storybook/addon-vitest": "11.0.2",
     "@storybook/sveltekit": "11.0.2",
     "@sveltejs/adapter-static": "4.0.1",

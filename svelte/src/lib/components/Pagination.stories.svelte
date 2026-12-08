@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import { calculatePagination } from '#lib/utils/pagination.ts';
   import Pagination from './Pagination.svelte';

@@ -2,7 +2,7 @@
   import type { components } from '@crates-io/api-client';
   import type { PlaygroundCrate } from '#lib/utils/playground.ts';
 
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import CrateSidebar from './CrateSidebar.svelte';
 

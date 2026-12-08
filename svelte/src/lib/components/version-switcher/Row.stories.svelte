@@ -1,6 +1,6 @@
 <script module lang="ts">
   import { resolve } from '$app/paths';
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import Row from './Row.svelte';
 

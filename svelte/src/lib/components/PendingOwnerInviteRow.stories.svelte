@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import NotificationDecorator from '#lib/storybook/NotificationDecorator.svelte';
   import PendingOwnerInviteRow from './PendingOwnerInviteRow.svelte';

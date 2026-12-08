@@ -1,5 +1,5 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import { defineMeta } from '@storybook/sveltekit';
 
   import { loadMermaid } from '#lib/attachments/mermaid.ts';
   import RenderedHtml from './RenderedHtml.svelte';
