@@ -14,8 +14,8 @@ crates_io_cargo_toml = { path = "../crates_io_cargo_toml" }
 crates_io_index = { path = "../crates_io_index" }
 crates_io_validation = { path = "../crates_io_validation" }
 derive_more = { version = "=2.1.1", features = ["display"] }
-diesel = { version = "=2.4.0", features = ["serde_json", "chrono"] }
-diesel-async = { version = "=0.10.0", features = ["postgres"] }
+diesel = { version = "=2.4.1", features = ["serde_json", "chrono"] }
+diesel-async = { version = "=0.10.1", features = ["postgres"] }
 diesel_full_text_search = "=2.3.1"
 rand = "=0.10.4"
 secrecy = "=0.10.3"
