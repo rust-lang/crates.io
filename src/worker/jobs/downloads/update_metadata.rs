@@ -2,7 +2,7 @@ use crate::schema::version_downloads;
 use crate::worker::WorkerContext;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
-use diesel::sql_types::BigInt;
+use diesel::sql_types::{BigInt, Integer, Nullable};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -39,6 +39,9 @@ async fn update(conn: &mut AsyncPgConnection) -> QueryResult<()> {
     // holding locks on any of the involved tables for too long.
     const BATCH_SIZE: i64 = 5_000;
 
+    // The number of crates per batch when syncing reverse dependencies.
+    const SYNC_BATCH_SIZE: i64 = 1_000;
+
     let start_time = Instant::now();
     loop {
         let update_count = batch_update(BATCH_SIZE, conn).await?;
@@ -57,8 +60,7 @@ async fn update(conn: &mut AsyncPgConnection) -> QueryResult<()> {
 
     // The batches above can change a crate's downloads several times, so the
     // reverse dependencies are synced once afterwards.
-    let query = include_str!("sync_reverse_dependencies.sql");
-    let sync_count = diesel::sql_query(query).execute(conn).await?;
+    let sync_count = sync_reverse_dependencies(SYNC_BATCH_SIZE, conn).await?;
     info!("Updated {sync_count} reverse dependencies");
 
     // Anything older than 24 hours ago will be frozen and will not be queried
@@ -107,6 +109,42 @@ async fn batch_update(batch_size: i64, conn: &mut AsyncPgConnection) -> QueryRes
         .await?;
 
     Ok(result.count)
+}
+
+/// Copies the crate download counts to the `reverse_dependencies` table and
+/// returns the number of updated rows.
+///
+/// Each batch of `batch_size` crates is a separate statement. Outside of a
+/// transaction, its row locks are released when the statement finishes, so
+/// publishes don't have to wait for the whole sync.
+#[instrument(skip_all)]
+async fn sync_reverse_dependencies(
+    batch_size: i64,
+    conn: &mut AsyncPgConnection,
+) -> QueryResult<i64> {
+    #[derive(QueryableByName)]
+    struct Batch {
+        #[diesel(sql_type = Nullable<Integer>)]
+        last_crate_id: Option<i32>,
+        #[diesel(sql_type = BigInt)]
+        count: i64,
+    }
+
+    let mut last_crate_id = 0;
+    let mut total_count = 0;
+    loop {
+        let batch = diesel::sql_query(include_str!("sync_reverse_dependencies.sql"))
+            .bind::<Integer, _>(last_crate_id)
+            .bind::<BigInt, _>(batch_size)
+            .get_result::<Batch>(conn)
+            .await?;
+
+        total_count += batch.count;
+        match batch.last_crate_id {
+            Some(crate_id) => last_crate_id = crate_id,
+            None => return Ok(total_count),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -236,6 +274,49 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(dependent_downloads, [3, 3]);
+    }
+
+    #[tokio::test]
+    async fn syncs_reverse_dependencies_in_batches() {
+        // Every crate gets its own batch.
+        const BATCH_SIZE: i64 = 1;
+
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+
+        let user_id = user(&mut conn).await;
+
+        // This crate has no dependencies, so the first batch updates no rows.
+        let target = CrateBuilder::new("target", user_id)
+            .expect_build(&mut conn)
+            .await;
+
+        for (name, downloads) in [("a", 30), ("b", 20)] {
+            let version = VersionBuilder::new("1.0.0").dependency(&target, None);
+            let dependent = CrateBuilder::new(name, user_id)
+                .version(version)
+                .expect_build(&mut conn)
+                .await;
+
+            diesel::update(crate_downloads::table.find(dependent.id))
+                .set(crate_downloads::downloads.eq(downloads))
+                .execute(&mut conn)
+                .await
+                .unwrap();
+        }
+
+        let count = sync_reverse_dependencies(BATCH_SIZE, &mut conn)
+            .await
+            .unwrap();
+        assert_eq!(count, 2);
+
+        let dependent_downloads: Vec<i64> = reverse_dependencies::table
+            .order(reverse_dependencies::dependent_crate_id)
+            .select(reverse_dependencies::dependent_downloads)
+            .load(&mut conn)
+            .await
+            .unwrap();
+        assert_eq!(dependent_downloads, [30, 20]);
     }
 
     #[tokio::test]
