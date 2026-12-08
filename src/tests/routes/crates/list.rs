@@ -900,6 +900,43 @@ async fn loose_search_order() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn search_with_like_special_characters() -> anyhow::Result<()> {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+    let user = user.as_model();
+
+    CrateBuilder::new("foo-bar", user.id)
+        .expect_build(&mut conn)
+        .await;
+    CrateBuilder::new("foo_bar_baz", user.id)
+        .expect_build(&mut conn)
+        .await;
+    CrateBuilder::new("fooxbar", user.id)
+        .expect_build(&mut conn)
+        .await;
+
+    // Partial words like `oo` and `ba` avoid additional full-text search matches.
+    let cases: &[(&str, &[&str])] = &[
+        ("foo-bar", &["foo-bar", "foo_bar_baz", "fooxbar"]),
+        ("foo_bar", &["foo-bar", "foo_bar_baz", "fooxbar"]),
+        ("FOO-BAR", &["foo-bar", "foo_bar_baz", "fooxbar"]),
+        ("oo-ba", &["foo-bar", "foo_bar_baz", "fooxbar"]),
+        ("oo%25ba", &["foo-bar", "foo_bar_baz", "fooxbar"]),
+        ("oo%5C-ba", &["foo-bar", "foo_bar_baz"]),
+    ];
+
+    for &(q, expected) in cases {
+        let query = format!("sort=alpha&q={q}");
+        for json in search_both(&anon, &query).await {
+            let names: Vec<_> = json.crates.iter().map(|krate| &krate.name).collect();
+            assert_eq!(names, expected, "q={q}");
+        }
+    }
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn index_include_yanked() -> anyhow::Result<()> {
     let (app, anon, user) = TestApp::init().with_user().await;
     let mut conn = app.db_conn().await;
