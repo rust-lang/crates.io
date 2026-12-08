@@ -982,13 +982,13 @@ async fn category_with_like_special_characters() -> anyhow::Result<()> {
     }
 
     for json in search_both(&anon, "category=cat_").await {
-        assert_eq!(json.crates.len(), 1);
-        assert_eq!(json.meta.total, 1);
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
     }
 
     for json in search_both(&anon, "category=%25").await {
-        assert_eq!(json.crates.len(), 1);
-        assert_eq!(json.meta.total, 1);
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
     }
 
     Ok(())

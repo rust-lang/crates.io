@@ -449,6 +449,7 @@ impl FilterParams {
         }
 
         if let Some(cat) = &self.category {
+            let subcategory_pattern = format!("{}::%", escape_like(cat));
             query = query.filter(
                 crates::id.eq_any(
                     crates_categories::table
@@ -457,7 +458,7 @@ impl FilterParams {
                         .filter(
                             categories::slug
                                 .eq(cat.as_str())
-                                .or(categories::slug.like(format!("{cat}::%"))),
+                                .or(categories::slug.like(subcategory_pattern)),
                         ),
                 ),
             );
