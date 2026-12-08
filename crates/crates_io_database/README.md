@@ -17,8 +17,8 @@ diesel print-schema > crates/crates_io_database/src/schema.rs
 
 Note that there is also a `schema.patch` file in this package, since the output
 of `diesel-cli` needs to be tweaked a little for our purposes. For example,
-it currently does not support printing materialized views in the same way as
-regular tables, so we have to manually add them to the schema file.
+it prints all columns of views as nullable, so we have to manually correct
+their types in the schema file.
 
 If you need to update the patch file, you can do so by following these steps:
 
