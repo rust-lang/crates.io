@@ -10,8 +10,8 @@ workspace = true
 [dependencies]
 anyhow = "=1.0.105"
 crates_io_env_vars = { path = "../crates_io_env_vars" }
-diesel = { version = "=2.4.0", features = ["postgres", "r2d2"] }
-diesel-async = { version = "=0.10.0", features = ["postgres"] }
+diesel = { version = "=2.4.1", features = ["postgres", "r2d2"] }
+diesel-async = { version = "=0.10.1", features = ["postgres"] }
 diesel_migrations = { version = "=2.4.0", features = ["postgres"] }
 rand = "=0.10.4"
 tempfile = "=3.27.0"
