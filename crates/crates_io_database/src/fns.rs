@@ -5,7 +5,16 @@ use diesel::sql_types::{
 };
 
 define_sql_function!(#[aggregate] fn array_agg<T: SingleValue>(x: T) -> Array<T>);
-define_sql_function!(fn canon_crate_name(x: Text) -> Text);
+define_sql_function! {
+    /// Normalizes a crate name so that names which only differ in letter case
+    /// or in `-` versus `_` compare as equal.
+    ///
+    /// The result is the name in lowercase with every `-` replaced by `_`, so
+    /// both `Foo-Bar` and `foo_bar` become `foo_bar`. Crate names must be
+    /// unique under this normalization, which the unique `index_crates_name`
+    /// index on `canon_crate_name(name)` enforces.
+    fn canon_crate_name(x: Text) -> Text;
+}
 define_sql_function!(fn canon_username(x: Text) -> Text);
 define_sql_function!(fn to_char(a: Date, b: Text) -> Text);
 define_sql_function!(fn lower<T: SingleValue>(x: T) -> T);
