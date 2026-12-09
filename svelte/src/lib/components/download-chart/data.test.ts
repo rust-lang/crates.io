@@ -410,6 +410,21 @@ describe('toChartData()', () => {
       ],
     });
   });
+
+  it('orders datasets by version number', () => {
+    let versions = [
+      createVersion(1, '1.10.0', '2020-12-01'),
+      createVersion(2, '1.2.0', '2020-12-01'),
+      createVersion(3, '1.9.0-beta.1', '2020-12-01'),
+      createVersion(4, '1.9.0', '2020-12-01'),
+    ];
+    let versionDownloads = versions.map(v => ({ version: v.id, date: '2020-12-30', downloads: 1 }));
+    let data = { versionDownloads, extraDownloads: [], versions };
+
+    let result = toChartData(data, new Date('2020-12-30T12:34:56Z'));
+
+    expect(result.datasets.map(d => d.label)).toEqual(['1.10.0', '1.9.0', '1.9.0-beta.1', '1.2.0']);
+  });
 });
 
 function exampleData(): DownloadChartData {

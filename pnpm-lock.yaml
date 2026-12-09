@@ -332,16 +332,13 @@ importers:
       openapi-msw:
         specifier: 2.1.1
         version: 2.1.1(msw@3.0.9(@types/node@26.6.11)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)))
-      semver:
-        specifier: 7.8.6
-        version: 7.8.6
       valibot:
         specifier: 1.6.0
         version: 1.6.0(typescript@6.0.3)
+      verkit:
+        specifier: 0.5.0
+        version: 0.5.0
     devDependencies:
-      '@types/semver':
-        specifier: 7.8.0
-        version: 7.8.0
       vite:
         specifier: 8.4.1
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1)
@@ -421,12 +418,12 @@ importers:
       pretty-bytes:
         specifier: 7.2.0
         version: 7.2.0
-      semver:
-        specifier: 7.8.6
-        version: 7.8.6
       shiki:
         specifier: 4.6.0
         version: 4.6.0
+      verkit:
+        specifier: 0.5.0
+        version: 0.5.0
     devDependencies:
       '@chromatic-com/storybook':
         specifier: 5.6.0
@@ -473,9 +470,6 @@ importers:
       '@types/node':
         specifier: 26.6.11
         version: 26.6.11
-      '@types/semver':
-        specifier: 7.8.0
-        version: 7.8.0
       '@unocss/preset-icons':
         specifier: 66.13.1
         version: 66.13.1
@@ -2122,9 +2116,6 @@ packages:
 
   '@types/react@19.3.3':
     resolution: {integrity: sha512-K8uWpJc4teiuOPdiP1umjeA9rGMgVPiXuoL66fcS1QlwBT1WMqY8PORmub9FadopIs+RCW6siYEs7Lpq+vDlog==}
-
-  '@types/semver@7.8.0':
-    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/set-cookie-parser@2.4.10':
     resolution: {integrity: sha512-GGmQVGpQWUe5qglJozEjZV/5dyxbOOZ0LHe/lqyWssB88Y4svNfst0uqBVscdDeIKl5Jy5+aPSvy7mI9tYRguw==}
@@ -4523,6 +4514,10 @@ packages:
       typescript:
         optional: true
 
+  verkit@0.5.0:
+    resolution: {integrity: sha512-u4J1hr6Y+C/hit34GwL3eIcUf3wngT8TlYUjK7tk0jxydKLAq3sYvifjdTDA6U3KCKRcQCQDGf/srjxfZF3l7g==}
+    engines: {node: '>=18.12.0'}
+
   vfile-message@4.0.4:
     resolution: {integrity: sha512-66ycRswIkNmHH9PHku7ADtv5RVwgIrOcuv3J8Svz6h4qgGRrKVa+9/neuKyJZUXyOpYwLTvS+whZ4R2urHHgQg==}
 
@@ -6206,8 +6201,6 @@ snapshots:
   '@types/react@19.3.3':
     dependencies:
       csstype: 3.2.4
-
-  '@types/semver@7.8.0': {}
 
   '@types/set-cookie-parser@2.4.10':
     dependencies:
@@ -8758,6 +8751,8 @@ snapshots:
   valibot@1.6.0(typescript@6.0.3):
     optionalDependencies:
       typescript: 6.0.3
+
+  verkit@0.5.0: {}
 
   vfile-message@4.0.4:
     dependencies:

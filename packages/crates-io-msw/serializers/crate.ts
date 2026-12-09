@@ -1,8 +1,7 @@
 import type { components } from '@crates-io/api-client';
 import type { Crate } from '../models/index.js';
 
-import prerelease from 'semver/functions/prerelease.js';
-import semverSort from 'semver/functions/rsort.js';
+import { isPrerelease, sortReversed } from 'verkit';
 
 import { db } from '../index.js';
 import { compareDates } from '../utils/dates.js';
@@ -20,8 +19,7 @@ export function serializeCrate(
   }
 
   let versionsByNum = Object.fromEntries(versions.map(it => [it.num, it]));
-  let versionNums = Object.keys(versionsByNum);
-  semverSort(versionNums, { loose: true });
+  let versionNums = sortReversed(Object.keys(versionsByNum), { loose: true });
 
   let defaultVersion = calculateDefaultVersion(versions)!;
   let maxVersion = '0.0.0';
@@ -31,7 +29,7 @@ export function serializeCrate(
   if (calculateVersions) {
     let unyankedVersions = versionNums.filter(it => !versionsByNum[it].yanked);
     maxVersion = unyankedVersions[0] ?? '0.0.0';
-    maxStableVersion = unyankedVersions.find(it => !prerelease(it, { loose: true })) ?? null;
+    maxStableVersion = unyankedVersions.find(it => !isPrerelease(it, { loose: true })) ?? null;
 
     let newestVersions = versions.filter(it => !it.yanked).toSorted((a, b) => compareDates(b.updated_at, a.updated_at));
     newestVersion = newestVersions[0]?.num ?? '0.0.0';
