@@ -8,8 +8,19 @@ use diesel::prelude::*;
 use diesel::update;
 use diesel_async::RunQueryDsl;
 use googletest::prelude::*;
-use insta::assert_snapshot;
+use insta::{assert_compact_debug_snapshot, assert_snapshot};
 use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct UpdatesResponse {
+    versions: Vec<EncodableVersion>,
+    meta: Meta,
+}
+
+#[derive(Deserialize)]
+struct Meta {
+    more: bool,
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn api_token_cannot_get_user_updates() {
@@ -20,16 +31,6 @@ async fn api_token_cannot_get_user_updates() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn following() {
-    #[derive(Deserialize)]
-    struct R {
-        versions: Vec<EncodableVersion>,
-        meta: Meta,
-    }
-    #[derive(Deserialize)]
-    struct Meta {
-        more: bool,
-    }
-
     let (app, _, user) = TestApp::init().with_user().await;
     let mut conn = app.db_conn().await;
     let user_model = user.as_model();
@@ -54,7 +55,7 @@ async fn following() {
         .expect_build(&mut conn)
         .await;
 
-    let r: R = user.get("/api/v1/me/updates").await.good();
+    let r: UpdatesResponse = user.get("/api/v1/me/updates").await.good();
     assert_that!(r.versions, is_empty());
     assert!(!r.meta.more);
 
@@ -65,7 +66,7 @@ async fn following() {
         .await
         .good();
 
-    let r: R = user.get("/api/v1/me/updates").await.good();
+    let r: UpdatesResponse = user.get("/api/v1/me/updates").await.good();
     assert_that!(r.versions, len(eq(2)));
     assert!(!r.meta.more);
     let foo_version = r
@@ -84,7 +85,7 @@ async fn following() {
         user_model.username
     );
 
-    let r: R = user
+    let r: UpdatesResponse = user
         .get_with_query("/api/v1/me/updates", "per_page=1")
         .await
         .good();
@@ -94,7 +95,7 @@ async fn following() {
     user.delete::<OkBool>("/api/v1/crates/bar_fighters/follow")
         .await
         .good();
-    let r: R = user
+    let r: UpdatesResponse = user
         .get_with_query("/api/v1/me/updates", "page=2&per_page=1")
         .await
         .good();
@@ -106,4 +107,52 @@ async fn following() {
         .await;
     assert_snapshot!(response.status(), @"400 Bad Request");
     assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"Failed to deserialize query string: page: invalid value: integer `0`, expected a nonzero u32"}]}"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn versions_are_sorted_across_pages() {
+    let (app, _, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+    let user_id = user.as_model().id;
+
+    let other_user = app.db_new_user("other").await;
+
+    let version = |num, date: &str| VersionBuilder::new(num).created_at(date.parse().unwrap());
+
+    CrateBuilder::new("foo", user_id)
+        .version(version("1.0.0", "2020-01-03T00:00:00Z"))
+        .version(version("2.0.0", "2020-01-01T00:00:00Z"))
+        .expect_build(&mut conn)
+        .await;
+
+    CrateBuilder::new("bar", user_id)
+        .version(version("1.0.0", "2020-01-02T00:00:00Z"))
+        .version(version("2.0.0", "2020-01-04T00:00:00Z"))
+        .expect_build(&mut conn)
+        .await;
+
+    CrateBuilder::new("unfollowed", user_id)
+        .version(version("1.0.0", "2020-01-05T00:00:00Z"))
+        .expect_build(&mut conn)
+        .await;
+
+    let url = "/api/v1/crates/foo/follow";
+    user.put::<OkBool>(url, "").await.good();
+
+    let url = "/api/v1/crates/bar/follow";
+    user.put::<OkBool>(url, "").await.good();
+
+    let url = "/api/v1/crates/unfollowed/follow";
+    other_user.put::<OkBool>(url, "").await.good();
+
+    let mut pages = Vec::new();
+    for page in 1..=3 {
+        let url = format!("/api/v1/me/updates?page={page}&per_page=2");
+        let r: UpdatesResponse = user.get(&url).await.good();
+
+        let versions = r.versions.iter().map(|v| format!("{}@{}", v.krate, v.num));
+        pages.push(versions.collect::<Vec<_>>());
+    }
+
+    assert_compact_debug_snapshot!(pages, @r#"[["bar@2.0.0", "foo@1.0.0"], ["bar@1.0.0", "foo@2.0.0"], []]"#);
 }

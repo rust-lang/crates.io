@@ -1,9 +1,8 @@
 use crate::auth::AuthCheck;
-use crate::controllers::helpers::Paginate;
-use crate::controllers::helpers::pagination::{Paginated, PaginationOptions};
+use crate::controllers::helpers::pagination::PaginationOptions;
 use crate::models::krate::CrateName;
-use crate::models::{CrateOwner, Follow, OwnerKind, PublicUser, User, Version, VersionOwnerAction};
-use crate::schema::{crate_owners, crates, emails, follows, oauth_github, users, versions};
+use crate::models::{CrateOwner, OwnerKind, PublicUser, User, Version, VersionOwnerAction};
+use crate::schema::{crate_owners, crates, emails, oauth_github, users, versions};
 use crate::server::ServerContext;
 use crate::util::errors::AppResult;
 use crate::util::no_store;
@@ -12,6 +11,7 @@ use axum::Json;
 use axum_extra::TypedHeader;
 use axum_extra::headers::CacheControl;
 use diesel::prelude::*;
+use diesel::sql_types::{BigInt, Integer};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use futures_util::FutureExt;
 use http::request::Parts;
@@ -137,20 +137,19 @@ pub async fn get_authenticated_user_updates(
     let mut conn = ctx.db_read_prefer_primary().await?;
     let auth = AuthCheck::only_cookie().check(&req, &mut conn).await?;
 
-    let user = auth.user();
+    let pagination = PaginationOptions::builder().gather(&req)?;
+    let version_ids = followed_version_ids(&mut conn, auth.user_id(), &pagination).await?;
+    let more = version_ids.len() as i64 >= pagination.per_page;
 
-    let followed_crates = Follow::belonging_to(user).select(follows::crate_id);
-    let query = versions::table
+    let data = versions::table
         .inner_join(crates::table)
         .left_outer_join(users::table.left_join(oauth_github::table))
-        .filter(crates::id.eq_any(followed_crates))
+        .filter(versions::id.eq_any(version_ids))
         .order(versions::created_at.desc())
         .select(<(Version, CrateName, Option<PublicUser>)>::as_select())
-        .pages_pagination(PaginationOptions::builder().gather(&req)?);
+        .load(&mut conn)
+        .await?;
 
-    let data: Paginated<(Version, CrateName, Option<PublicUser>)> = query.load(&mut conn).await?;
-
-    let more = data.next_page_params().is_some();
     let versions = data.iter().map(|(v, ..)| v).collect::<Vec<_>>();
     let actions = VersionOwnerAction::for_versions(&conn, &versions).await?;
     let data = data
@@ -172,4 +171,47 @@ pub async fn get_authenticated_user_updates(
             meta: UpdatesResponseMeta { more },
         }),
     ))
+}
+
+/// Loads the IDs of one page of versions of the crates that the user follows,
+/// sorted from newest to oldest.
+async fn followed_version_ids(
+    conn: &mut AsyncPgConnection,
+    user_id: i32,
+    pagination: &PaginationOptions,
+) -> QueryResult<Vec<i32>> {
+    #[derive(QueryableByName)]
+    struct Row {
+        #[diesel(sql_type = Integer)]
+        id: i32,
+    }
+
+    // The CTE makes PostgreSQL find the versions of the followed crates before
+    // it sorts them. In a single query, the `LIMIT` can make it scan all versions
+    // from newest to oldest instead, which is slow if the followed crates have
+    // few recent versions.
+    //
+    // `MATERIALIZED` is required because PostgreSQL otherwise inlines the CTE,
+    // which turns this back into a single query.
+    let query = r#"
+        WITH followed_versions AS MATERIALIZED (
+            SELECT versions.id, versions.created_at
+            FROM follows
+            JOIN versions ON versions.crate_id = follows.crate_id
+            WHERE follows.user_id = $1
+        )
+        SELECT id
+        FROM followed_versions
+        ORDER BY created_at DESC
+        LIMIT $2 OFFSET $3
+    "#;
+
+    let rows: Vec<Row> = diesel::sql_query(query)
+        .bind::<Integer, _>(user_id)
+        .bind::<BigInt, _>(pagination.per_page)
+        .bind::<BigInt, _>(pagination.offset().unwrap_or(0))
+        .load(conn)
+        .await?;
+
+    Ok(rows.into_iter().map(|row| row.id).collect())
 }

@@ -241,10 +241,6 @@ impl<T> Paginated<T> {
     fn is_explicit_page(&self) -> bool {
         matches!(&self.options.page, Page::Numeric(_))
     }
-
-    pub(crate) fn iter(&self) -> impl Iterator<Item = &T> {
-        self.records_and_total.iter().map(|row| &row.record)
-    }
 }
 
 impl<T: 'static> IntoIterator for Paginated<T> {
