@@ -515,3 +515,18 @@ test('includes default_version', async function () {
     keywords: null,
   });
 });
+
+test('calculates max versions in semver order', async function () {
+  let crate = await db.crate.create({ name: 'rand' });
+  await db.version.create({ crate, num: '1.2.0' });
+  await db.version.create({ crate, num: '1.10.0-beta.1' });
+  await db.version.create({ crate, num: '1.9.0' });
+  await db.version.create({ crate, num: '1.11.0', yanked: true });
+
+  let response = await fetch('/api/v1/crates/rand');
+  expect(response.status).toBe(200);
+
+  let { crate: payload } = await response.json();
+  expect(payload.max_version).toBe('1.10.0-beta.1');
+  expect(payload.max_stable_version).toBe('1.9.0');
+});
