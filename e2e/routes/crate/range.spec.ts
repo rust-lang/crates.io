@@ -44,6 +44,20 @@ test.describe('Route | crate.range', { tag: '@routes' }, () => {
     await expect(page.locator('[data-test-notification-message]')).toHaveCount(0);
   });
 
+  test('happy path with multiple cargo style comparators', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'foo' });
+    await msw.db.version.create({ crate, num: '1.4.2' });
+    await msw.db.version.create({ crate, num: '1.3.4' });
+    await msw.db.version.create({ crate, num: '1.3.3' });
+    await msw.db.version.create({ crate, num: '1.2.6' });
+
+    await page.goto('/crates/foo/range/>=1.2.0, <1.4.0, <1.3.4');
+    await expect(page.locator('[data-test-404-page]')).toBeVisible();
+    await expect(page.locator('[data-test-title]')).toHaveText(
+      'foo: No matching version found for >=1.2.0, <1.4.0, <1.3.4',
+    );
+  });
+
   test('ignores yanked versions if possible', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'foo' });
     await msw.db.version.create({ crate, num: '1.0.0' });
