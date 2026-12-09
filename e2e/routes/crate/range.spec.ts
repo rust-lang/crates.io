@@ -52,10 +52,10 @@ test.describe('Route | crate.range', { tag: '@routes' }, () => {
     await msw.db.version.create({ crate, num: '1.2.6' });
 
     await page.goto('/crates/foo/range/>=1.2.0, <1.4.0, <1.3.4');
-    await expect(page.locator('[data-test-404-page]')).toBeVisible();
-    await expect(page.locator('[data-test-title]')).toHaveText(
-      'foo: No matching version found for >=1.2.0, <1.4.0, <1.3.4',
-    );
+    await expect(page).toHaveURL(`/crates/foo/1.3.3`);
+    await expect(page.locator('[data-test-crate-name]')).toHaveText('foo');
+    await expect(page.locator('[data-test-crate-version]')).toHaveText('v1.3.3');
+    await expect(page.locator('[data-test-notification-message]')).toHaveCount(0);
   });
 
   test('ignores yanked versions if possible', async ({ page, msw }) => {

@@ -6,7 +6,7 @@ import maxSatisfying from 'semver/ranges/max-satisfying';
 import { loadApi } from '#lib/utils/api.ts';
 
 function cargoRangeToNpm(range: string): string {
-  return range.replace(',', ' ');
+  return range.replaceAll(',', ' ');
 }
 
 export async function load({ fetch, params, parent }) {
