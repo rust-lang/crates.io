@@ -79,3 +79,38 @@ async fn get_fk_constraint_definitions(column_name: &str) -> Vec<TableNameAndCon
         .await
         .unwrap()
 }
+
+/// Postgres only accepts `IMMUTABLE` functions in index expressions, because an
+/// index stores the computed values. Single-`SELECT` SQL functions get inlined
+/// before that check runs, so a missing volatility label goes unnoticed when
+/// the index is created. This test lists the functions that lack the label.
+#[tokio::test]
+async fn all_functions_in_index_expressions_are_immutable() {
+    let test_db = TestDatabase::new();
+    let mut conn = test_db.async_connect().await;
+
+    let names: Vec<String> = diesel::sql_query(
+        "SELECT DISTINCT p.proname AS name
+         FROM pg_depend d
+         JOIN pg_index i ON i.indexrelid = d.objid
+         JOIN pg_proc p ON p.oid = d.refobjid
+         WHERE d.classid = 'pg_class'::regclass
+           AND d.refclassid = 'pg_proc'::regclass
+           AND p.provolatile <> 'i'
+         ORDER BY name",
+    )
+    .load::<FunctionName>(&mut conn)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| row.name)
+    .collect();
+
+    assert_eq!(names, ["canon_crate_name"]);
+}
+
+#[derive(QueryableByName)]
+struct FunctionName {
+    #[diesel(sql_type = Text)]
+    name: String,
+}
