@@ -5,7 +5,7 @@
   import { resolve } from '$app/paths';
   import { formatDistanceToNow, formatISO } from 'date-fns';
   import prettyBytes from 'pretty-bytes';
-  import semverParse from 'semver/functions/parse';
+  import { tryParse } from 'verkit';
 
   import Avatar from '#lib/components/Avatar.svelte';
   import Edition from '#lib/components/crate-sidebar/Edition.svelte';
@@ -50,9 +50,9 @@
 
   let focused = $state(false);
 
-  let semver = $derived(semverParse(version.num, { loose: true }));
+  let semver = $derived(tryParse(version.num, { loose: true }));
 
-  let isPrerelease = $derived(Boolean(semver?.prerelease.length));
+  let isPrerelease = $derived(Boolean(semver?.prerelease?.length));
 
   let releaseTrack = $derived.by(() => {
     if (!semver) return null;

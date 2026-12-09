@@ -40,8 +40,8 @@
     "micromark": "4.0.3",
     "micromark-extension-gfm": "3.0.0",
     "pretty-bytes": "7.2.0",
-    "semver": "7.8.6",
-    "shiki": "4.6.0"
+    "shiki": "4.6.0",
+    "verkit": "0.5.0"
   },
   "devDependencies": {
     "@chromatic-com/storybook": "5.6.0",
@@ -59,7 +59,6 @@
     "@sveltejs/kit": "3.5.0",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@types/node": "26.6.11",
-    "@types/semver": "7.8.0",
     "@unocss/preset-icons": "66.13.1",
     "@unocss/transformer-directives": "66.13.1",
     "@unocss/vite": "66.13.1",

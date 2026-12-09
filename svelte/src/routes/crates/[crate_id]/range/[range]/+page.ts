@@ -1,7 +1,7 @@
 import { resolve } from '$app/paths';
 import { createClient } from '@crates-io/api-client';
 import { error, redirect } from '@sveltejs/kit';
-import maxSatisfying from 'semver/ranges/max-satisfying';
+import { findMaxSatisfying } from 'verkit';
 
 import { loadApi } from '#lib/utils/api.ts';
 
@@ -26,7 +26,7 @@ export async function load({ fetch, params, parent }) {
   let unyankedVersionNums = versions.filter(v => !v.yanked).map(v => v.num);
 
   let npmRange = cargoRangeToNpm(range);
-  let versionNum = maxSatisfying(unyankedVersionNums, npmRange) ?? maxSatisfying(allVersionNums, npmRange);
+  let versionNum = findMaxSatisfying(unyankedVersionNums, npmRange) ?? findMaxSatisfying(allVersionNums, npmRange);
 
   if (versionNum) {
     redirect(302, resolve('/crates/[crate_id]/[version_num]', { crate_id: crateName, version_num: versionNum }));

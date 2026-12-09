@@ -2,7 +2,7 @@ import type { components } from '@crates-io/api-client';
 import type { ChartDataset } from 'chart.js';
 
 import { addMinutes, subDays as brokenSubDays, subMinutes } from 'date-fns';
-import semverSort from 'semver/functions/sort';
+import { sort } from 'verkit';
 
 // Re-export API types for convenience
 export type Version = components['schemas']['Version'];
@@ -65,7 +65,7 @@ export function toChartData(data: DownloadChartData | null, now: Date): { datase
 
   let versionsList = [...versions.keys()];
   try {
-    semverSort(versionsList, { loose: true });
+    versionsList = sort(versionsList, { loose: true });
   } catch {
     // Catches exceptions thrown when a version number is invalid
     // see issue #3295
