@@ -1,4 +1,4 @@
-import compareSemver from 'semver/functions/compare-loose.js';
+import { compare } from 'verkit';
 
 import { db } from '../../index.js';
 import { serializeVersion } from '../../serializers/version.js';
@@ -24,7 +24,7 @@ export default http.get('/api/v1/crates/{name}/versions', ({ request, params, re
   versions =
     sort == 'date'
       ? versions.toSorted((a, b) => b.id - a.id)
-      : versions.toSorted((a, b) => compareSemver(b.num, a.num));
+      : versions.toSorted((a, b) => compare(b.num, a.num, { loose: true }));
 
   let total = versions.length;
 

@@ -1,4 +1,4 @@
-import semverParse from 'semver/functions/parse.js';
+import { tryParse } from 'verkit';
 
 import { compareDates } from './dates.js';
 import { calculateDefaultVersion } from './default-version.js';
@@ -20,7 +20,7 @@ interface ReleaseTrack {
 export function calculateReleaseTracks(versions: Version[]) {
   let versionsByTrack = new Map<string, Version[]>();
   for (let version of versions) {
-    let semver = semverParse(version.num, { loose: true });
+    let semver = tryParse(version.num, { loose: true });
     if (!semver) continue;
     let name = semver.major == 0 ? `0.${semver.minor}` : `${semver.major}`;
     let trackVersions = versionsByTrack.get(name) ?? [];
