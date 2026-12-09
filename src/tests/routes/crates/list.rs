@@ -937,6 +937,64 @@ async fn search_with_like_special_characters() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn letter_with_like_special_characters() -> anyhow::Result<()> {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+    let user = user.as_model();
+
+    CrateBuilder::new("foo", user.id)
+        .expect_build(&mut conn)
+        .await;
+
+    for json in search_both(&anon, "letter=_").await {
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
+    }
+
+    for json in search_both(&anon, "letter=%25").await {
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
+    }
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn category_with_like_special_characters() -> anyhow::Result<()> {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+    let user = user.as_model();
+
+    let krate = CrateBuilder::new("foo", user.id)
+        .expect_build(&mut conn)
+        .await;
+
+    insert_into(categories::table)
+        .values(new_category("Category 1::Bar", "cat1::bar", "Bar crates"))
+        .execute(&mut conn)
+        .await?;
+
+    Category::update_crate(&mut conn, krate.id, &["cat1::bar"]).await?;
+
+    for json in search_both(&anon, "category=cat1").await {
+        assert_eq!(json.crates.len(), 1);
+        assert_eq!(json.meta.total, 1);
+    }
+
+    for json in search_both(&anon, "category=cat_").await {
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
+    }
+
+    for json in search_both(&anon, "category=%25").await {
+        assert_eq!(json.crates.len(), 0);
+        assert_eq!(json.meta.total, 0);
+    }
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn index_include_yanked() -> anyhow::Result<()> {
     let (app, anon, user) = TestApp::init().with_user().await;
     let mut conn = app.db_conn().await;

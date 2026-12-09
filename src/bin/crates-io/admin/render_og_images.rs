@@ -2,6 +2,7 @@ use anyhow::{Context, Result};
 use crates_io::db;
 use crates_io::schema::{background_jobs, crates};
 use crates_io::worker::jobs::GenerateOgImage;
+use crates_io_database::utils::like::escape_like;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
@@ -40,7 +41,8 @@ pub async fn run(opts: Opts) -> Result<()> {
         let mut query = crates::table.select(crates::name).into_boxed();
 
         if let Some(prefix) = &opts.prefix {
-            query = query.filter(crates::name.like(format!("{prefix}%")));
+            let pattern = format!("{}%", escape_like(prefix));
+            query = query.filter(crates::name.like(pattern));
         }
 
         query

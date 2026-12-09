@@ -2,6 +2,7 @@ use crate::fns::canon_crate_name;
 use crate::models::version::TopVersions;
 use crate::models::{CrateOwner, Owner, OwnerKind, PublicUser, User, Version};
 use crate::schema::*;
+use crate::utils::like::escape_like;
 use chrono::{DateTime, Utc};
 use diesel::associations::Identifiable;
 use diesel::dsl;
@@ -146,12 +147,7 @@ impl Crate {
         if name.len() > 2 {
             // `-` is escaped too because `canon_crate_name()` turns it into `_`,
             // which is a wildcard in `LIKE` patterns.
-            let escaped_name = name
-                .replace('\\', r"\\")
-                .replace('%', r"\%")
-                .replace('_', r"\_")
-                .replace('-', r"\-");
-
+            let escaped_name = escape_like(name).replace('-', r"\-");
             let pattern = format!("%{escaped_name}%");
             Box::new(canon_crate_name(crates::name).like(canon_crate_name(pattern)))
         } else {
