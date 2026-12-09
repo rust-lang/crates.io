@@ -106,7 +106,7 @@ async fn all_functions_in_index_expressions_are_immutable() {
     .map(|row| row.name)
     .collect();
 
-    assert_eq!(names, ["canon_crate_name"]);
+    assert_eq!(names, Vec::<String>::new());
 }
 
 #[derive(QueryableByName)]
