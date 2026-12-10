@@ -157,7 +157,7 @@ tar = { version = "=0.4.46", default-features = false }
 tar-codec = { version = "=0.0.20", default-features = false }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
-tikv-jemallocator = { version = "=0.7.0", features = ['unprefixed_malloc_on_supported_platforms', 'profiling'] }
+tikv-jemallocator = { version = "=0.8.0", features = ['unprefixed_malloc_on_supported_platforms', 'profiling'] }
 tokio = { workspace = true }
 tokio-postgres = "=0.7.19"
 tokio-util = "=0.7.20"
