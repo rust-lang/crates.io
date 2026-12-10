@@ -212,8 +212,8 @@ async fn test_unknown_key() -> anyhow::Result<()> {
 
     mock_key_store
         .expect_get_oidc_key()
-        .with(always())
-        .returning(|_| Ok(None));
+        .with(always(), always())
+        .returning(|_, _| Ok(None));
 
     let (app, client, cookie) = TestApp::full()
         .with_oidc_keystore(GITLAB_ISSUER_URL, mock_key_store)
@@ -240,8 +240,8 @@ async fn test_key_store_error() -> anyhow::Result<()> {
 
     mock_key_store
         .expect_get_oidc_key()
-        .with(always())
-        .returning(|_| Err(anyhow::anyhow!("Failed to load OIDC key set")));
+        .with(always(), always())
+        .returning(|_, _| Err(anyhow::anyhow!("Failed to load OIDC key set")));
 
     let (app, client, cookie) = TestApp::full()
         .with_oidc_keystore(GITLAB_ISSUER_URL, mock_key_store)

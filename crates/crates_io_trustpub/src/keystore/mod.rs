@@ -54,9 +54,18 @@ impl OidcKey {
 pub trait OidcKeyStore: Send + Sync {
     /// Fetches an [`OidcKey`] from the key store using the provided `key_id`.
     ///
+    /// The `algorithm` is the one declared in the token header. A cached key
+    /// bound to a different algorithm triggers a refresh of the key set, just
+    /// like a missing key. The returned key may still be bound to a different
+    /// algorithm, in which case token validation rejects the token.
+    ///
     /// If the key is not found on the server, it will return `None`. If there
     /// is an error while fetching the key, it will return an error.
-    async fn get_oidc_key(&self, key_id: &str) -> anyhow::Result<Option<OidcKey>>;
+    async fn get_oidc_key(
+        &self,
+        key_id: &str,
+        algorithm: Algorithm,
+    ) -> anyhow::Result<Option<OidcKey>>;
 }
 
 #[cfg(feature = "test-helpers")]
@@ -70,8 +79,8 @@ impl MockOidcKeyStore {
         let mut mock = Self::new();
 
         mock.expect_get_oidc_key()
-            .with(eq(KEY_ID))
-            .returning(|_| Ok(Some(DECODING_KEY.clone())));
+            .with(eq(KEY_ID), always())
+            .returning(|_, _| Ok(Some(DECODING_KEY.clone())));
 
         mock
     }

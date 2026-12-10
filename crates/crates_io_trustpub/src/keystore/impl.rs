@@ -1,6 +1,7 @@
 use super::load_jwks::load_jwks;
 use super::{OidcKey, OidcKeyStore};
 use async_trait::async_trait;
+use jsonwebtoken::Algorithm;
 use jsonwebtoken::jwk::JwkSet;
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -10,8 +11,9 @@ use tracing::warn;
 /// The main implementation of the [`OidcKeyStore`] trait.
 ///
 /// This struct fetches OIDC keys from a remote provider and caches them. If
-/// a key is not found in the cache, it will attempt to refresh the cached
-/// key set, unless the cache has just recently been refreshed.
+/// a key is not found in the cache, or is bound to a different algorithm than
+/// requested, it will attempt to refresh the cached key set, unless the cache
+/// has just recently been refreshed.
 pub struct RealOidcKeyStore {
     issuer_uri: String,
     client: reqwest::Client,
@@ -85,10 +87,18 @@ impl RealOidcKeyStore {
 
 #[async_trait]
 impl OidcKeyStore for RealOidcKeyStore {
-    async fn get_oidc_key(&self, key_id: &str) -> anyhow::Result<Option<OidcKey>> {
-        // First, try to get the key with just a read lock.
+    async fn get_oidc_key(
+        &self,
+        key_id: &str,
+        algorithm: Algorithm,
+    ) -> anyhow::Result<Option<OidcKey>> {
+        // First, try to get the key with just a read lock. A key bound to a
+        // different algorithm is treated like a missing key, so that the
+        // refresh below picks up a changed `alg` in the key set.
         let cache = self.cache.read().await;
-        if let Some(key) = cache.keys.get(key_id) {
+        if let Some(key) = cache.keys.get(key_id)
+            && key.algorithm == algorithm
+        {
             return Ok(Some(key.clone()));
         }
 
@@ -98,8 +108,9 @@ impl OidcKeyStore for RealOidcKeyStore {
         let mut cache = self.cache.write().await;
         if cache.recently_updated() {
             // If we're in a cooldown from a previous refresh, return
-            // whatever is in the cache, which will probably be None
-            // given the previous check under the read lock.
+            // whatever is in the cache, which will probably be None or
+            // a key with a different algorithm given the previous check
+            // under the read lock.
             return Ok(cache.keys.get(key_id).cloned());
         }
 
@@ -115,7 +126,6 @@ impl OidcKeyStore for RealOidcKeyStore {
 mod tests {
     use super::*;
     use claims::assert_some;
-    use jsonwebtoken::Algorithm;
     use serde_json::{Value, json};
 
     fn rsa_key(key_id: &str) -> Value {
@@ -297,7 +307,7 @@ mod tests {
             .await;
 
         let store = RealOidcKeyStore::new(issuer_uri);
-        let key = assert_some!(store.get_oidc_key("a").await?);
+        let key = assert_some!(store.get_oidc_key("a", Algorithm::RS256).await?);
         assert_eq!(key.algorithm, Algorithm::RS256);
 
         // The provider now declares a different algorithm for the same key ID.
@@ -305,15 +315,15 @@ mod tests {
         let mut rs512 = rsa_key("a");
         rs512["alg"] = json!("RS512");
         let jwks_mock = mock_jwks_endpoint(&mut server, vec![rs512])
-            .expect(0)
+            .expect(1)
             .create_async()
             .await;
 
         // Move the cache out of the refresh cooldown.
         store.cache.write().await.last_update = None;
 
-        let key = assert_some!(store.get_oidc_key("a").await?);
-        assert_eq!(key.algorithm, Algorithm::RS256);
+        let key = assert_some!(store.get_oidc_key("a", Algorithm::RS512).await?);
+        assert_eq!(key.algorithm, Algorithm::RS512);
         jwks_mock.assert_async().await;
 
         Ok(())

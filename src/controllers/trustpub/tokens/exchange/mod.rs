@@ -55,7 +55,11 @@ pub async fn exchange_trustpub_token(
         return Err(bad_request(message));
     };
 
-    let key = match keystore.get_oidc_key(&unverified_key_id).await {
+    let unverified_algorithm = unverified_token_data.header.alg;
+    let key = match keystore
+        .get_oidc_key(&unverified_key_id, unverified_algorithm)
+        .await
+    {
         Ok(Some(key)) => key,
         Ok(None) => {
             return Err(bad_request("Invalid JWT key ID"));
