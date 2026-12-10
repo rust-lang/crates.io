@@ -1,0 +1,52 @@
+# crates.io
+
+> crates.io is the package registry of the Rust programming language and the default registry of Cargo, the Rust build tool and package manager. Most crate data is available as static files on a CDN. The crates.io API is a last resort for data that the static files do not contain.
+
+### Data sources
+
+- Sparse index: `https://index.crates.io/`. One file per crate in newline-delimited JSON, with one line per version. Example: `https://index.crates.io/se/rd/serde`. Served from the CDN.
+- Database dump: `https://static.crates.io/db-dump.zip`. All public crates.io data as CSV files, refreshed every 24 hours. The server supports HTTP range requests, so a client can read a single CSV file without downloading the full archive. The URL redirects, so follow redirects. `README.md` in the archive describes the files. Served from the CDN.
+- Crate files: `https://static.crates.io/crates/{name}/{name}-{version}.crate`. Each file is a gzipped tarball of the published source. Served from the CDN.
+- Crate zip files: `https://static.crates.io/crates/{name}/{name}-{version}.zip`, with a JSON manifest at the same URL plus `.json`. The zip holds the same files as the crate file, each compressed separately. For each file, the manifest lists `path`, `data_offset`, `compressed_size`, `compression` (`deflate` or `store`) and the `sha256` of the uncompressed contents. To read a single file, fetch it from the zip with the header `Range: bytes={data_offset}-{data_offset + compressed_size - 1}`, and decompress it as raw DEFLATE when `compression` is `deflate`. Served from the CDN.
+- Historical download counts: `https://static.crates.io/archive/version-downloads/`. Daily download counts per version since November 2014, as CSV files. The database dump contains only the last 90 days. Served from the CDN.
+- RSS feeds: `https://static.crates.io/rss/crates.xml` lists new crates, `https://static.crates.io/rss/updates.xml` lists new versions, and `https://static.crates.io/rss/crates/{name}.xml` lists new versions of one crate. Served from the CDN.
+- API: `https://crates.io/api/v1/`, described by `https://crates.io/api/openapi.json`. Served by the crates.io servers. Use it as a last resort.
+
+### Which source to use
+
+- Versions, dependencies, features, checksums or yanked status of a crate: sparse index
+- Description, repository, owners or categories of a crate: database dump
+- Download counts: database dump for totals and the last 90 days, historical download counts for older days
+- Reverse dependencies: `dependencies.csv` in the database dump
+- Many searches, or broad matching over crate names and descriptions: `crates.csv` in the database dump. A single search may use the API.
+- Single files of a crate version, such as `Cargo.toml` or the README: crate zip files
+- Full source code of a crate version: crate files, or the repository URL from the database dump
+- New crates and versions: RSS feeds
+- Documentation: [docs.rs](https://docs.rs/llms.txt). crates.io does not host documentation.
+
+### API usage
+
+crates.io runs the API and the website on a small number of servers. All other data sources are served from a CDN. Get data from the CDN whenever it has the data, and keep API traffic low.
+
+- The API allows a maximum of 1 request per second. Clients that exceed this limit receive HTTP 429 responses.
+- Stay within this limit. Do not spread requests across several IP addresses or clients to get around it.
+- Every request to crates.io must send a `User-Agent` header that names your tool and gives contact information, for example `my_tool (https://example.com/my_tool)`. crates.io rejects requests without a `User-Agent` header. The contact information lets the crates.io team reach the operator if a client causes problems.
+- Before you send requests, ask the user which contact information to put in the `User-Agent` header, and explain that the crates.io data access policy requires it. Use the user's email address only when the user agrees.
+
+### Publishing
+
+Publishing new crates and new versions is rate limited per user. The crates.io team grants exceptions only in rare cases. Before publishing many crates, such as a large workspace, tell the user that publishing will be slow and that they will likely hit these limits.
+
+## Reference
+
+- [Cargo index format](https://doc.rust-lang.org/cargo/reference/registry-index.html): sparse index paths and file format
+- [Cargo registry web API](https://doc.rust-lang.org/cargo/reference/registry-web-api.html): the API endpoints that Cargo uses
+
+## Contact
+
+- [GitHub Discussions](https://github.com/rust-lang/crates.io/discussions): questions about crates.io and its data
+- [help@crates.io](mailto:help@crates.io): support email
+
+## Support crates.io
+
+- [Rust Foundation on GitHub Sponsors](https://github.com/sponsors/rustfoundation/): crates.io is run by the Rust project and supported by the Rust Foundation.

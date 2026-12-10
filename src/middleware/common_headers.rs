@@ -16,11 +16,12 @@ pub async fn add_common_headers(request: Request, next: Next) -> impl IntoRespon
 
     let path = request.uri().path();
 
-    const STATIC_FILES: [&str; 6] = [
+    const STATIC_FILES: [&str; 7] = [
         "/github-auth-loading.html",
         "/github-redirect.html",
         "/favicon.ico",
         "/robots.txt",
+        "/llms.txt",
         "/opensearch.xml",
         "/.well-known/security.txt",
     ];
