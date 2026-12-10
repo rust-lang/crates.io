@@ -11,9 +11,9 @@ import VersionSwitcher from './VersionSwitcher.svelte';
 
 afterEach(() => db.reset());
 
-async function renderSwitcher() {
+async function renderSwitcher(nums = ['1.0.0', '1.1.0', '1.2.0']) {
   let crate = await db.crate.create({ name: 'foo' });
-  for (let num of ['1.0.0', '1.1.0', '1.2.0']) {
+  for (let num of nums) {
     await db.version.create({ crate, num });
   }
 
@@ -28,6 +28,7 @@ describe('version-switcher/VersionSwitcher', () => {
   let trigger = page.getByRole('button', { name: 'v1.1.0' });
   let rows = page.getByCSS('[data-test-row]');
   let dialog = page.getByRole('dialog', { name: 'foo versions' });
+  let search = page.getByRole('searchbox', { name: 'Search versions' });
 
   test('shows the versions in a popover on wide screens', async ({ worker }) => {
     worker.use(...handlers);
@@ -40,6 +41,7 @@ describe('version-switcher/VersionSwitcher', () => {
     await expect.poll(() => rows.all()).toHaveLength(3);
     await expect.element(rows.nth(1)).toHaveAttribute('aria-current', 'page');
     await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(search).toHaveFocus();
 
     await userEvent.click(rows.nth(0));
     await expect.element(rows.nth(0)).not.toBeInTheDocument();
@@ -54,6 +56,8 @@ describe('version-switcher/VersionSwitcher', () => {
     await userEvent.click(trigger);
     await expect.element(dialog).toBeVisible();
     await expect.poll(() => rows.all()).toHaveLength(3);
+    // The on-screen keyboard would cover the list.
+    await expect.element(search).not.toHaveFocus();
 
     await userEvent.click(rows.nth(0));
     await expect.element(dialog).not.toBeInTheDocument();
@@ -73,5 +77,20 @@ describe('version-switcher/VersionSwitcher', () => {
     await userEvent.unhover(trigger);
     await userEvent.hover(trigger);
     expect(loadMore).not.toHaveBeenCalled();
+  });
+
+  test('searches all versions of the crate', async ({ worker }) => {
+    worker.use(...handlers);
+    await page.viewport(1280, 800);
+    await renderSwitcher(Array.from({ length: 120 }, (_, i) => `1.0.${i}`));
+
+    await userEvent.click(trigger);
+    await expect.element(rows.first()).toBeVisible();
+
+    // `1.0.5` is not on the pages loaded so far.
+    await expect.element(page.getByCSS('[data-test-row][href="#1.0.5"]')).not.toBeInTheDocument();
+    await userEvent.type(search, '1.0.5');
+    await expect.poll(() => rows.all()).toHaveLength(1);
+    await expect.element(rows.nth(0)).toHaveAttribute('href', '#1.0.5');
   });
 });

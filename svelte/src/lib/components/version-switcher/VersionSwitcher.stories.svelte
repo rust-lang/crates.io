@@ -19,6 +19,7 @@
     isComplete: true,
     error: false,
     loadMore: () => Promise.resolve(),
+    loadAll: () => Promise.resolve(),
   };
 
   function versionHref(num: string) {
