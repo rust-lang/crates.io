@@ -90,10 +90,22 @@
     updated every 24 hours.
   </p>
 
+  <p>The latest dump is available in two formats with the same contents:</p>
+
+  <ul>
+    <li>
+      <a href="https://static.crates.io/db-dump.zip">https://static.crates.io/db-dump.zip</a>:<br />
+      Individual files, such as <code>crates.csv</code>, can be downloaded on their own using HTTP range requests.
+    </li>
+    <li>
+      <a href="https://static.crates.io/db-dump.tar.gz">https://static.crates.io/db-dump.tar.gz</a>:<br />
+      Can be extracted on the fly, without storing the full archive on disk.
+    </li>
+  </ul>
+
   <p>
-    The latest dump is available at the address
-    <a href="https://static.crates.io/db-dump.tar.gz">https://static.crates.io/db-dump.tar.gz</a>. Information on using
-    the dump is contained in the tarball. You can find the changelog for database dumps in
+    Information on using the dump is contained in the <code>README.md</code> file of each archive. You can find the
+    changelog for database dumps in
     <a href="https://github.com/rust-lang/crates.io/issues/3617">GitHub issue #3617</a>.
   </p>
 
