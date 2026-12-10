@@ -246,6 +246,7 @@ mod tests {
         assert_that!(
             filenames,
             container_eq([
+                "notes.csv",
                 "2024-08-01.csv",
                 "2024-07-31.csv",
                 "2024-07-30.csv",
@@ -267,6 +268,8 @@ mod tests {
             ("2024-07-30.csv", 124),
             ("2024-08-01.csv", 138),
             ("2024-07-29.csv", 234),
+            // A CSV file whose name is not a date.
+            ("notes.csv", 10),
             // Now for the junk that we want to ignore. Let's put in an index.
             ("index.html", 40),
             // And a nested file that isn't CSV at all.
