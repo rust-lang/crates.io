@@ -12,7 +12,6 @@ use crate::worker::jobs::{
 };
 use axum::Json;
 use axum::body::{Body, Bytes};
-use chrono::{DateTime, SecondsFormat, Utc};
 use crates_io_cargo_toml::{Dependency, DepsSet, TargetDepsSet};
 use crates_io_tarball::{TarballCompatibility, TarballError, TarballPolicy, process_tarball};
 use crates_io_validation::{
@@ -27,6 +26,7 @@ use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use futures_util::TryStreamExt;
 use http::StatusCode;
 use http::request::Parts;
+use jiff::Timestamp;
 use secrecy::ExposeSecret;
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
@@ -162,9 +162,9 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
 
     let mut conn = ctx.db_write().await?;
 
-    let deleted_crate: Option<(String, DateTime<Utc>)> = deleted_crates::table
+    let deleted_crate: Option<(String, Timestamp)> = deleted_crates::table
         .filter(canon_crate_name(deleted_crates::name).eq(canon_crate_name(&metadata.name)))
-        .filter(deleted_crates::available_at.gt(Utc::now()))
+        .filter(deleted_crates::available_at.gt(Timestamp::now()))
         .select((deleted_crates::name, deleted_crates::available_at))
         .first(&mut conn)
         .await
@@ -174,7 +174,7 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         return Err(bad_request(format!(
             "A crate with the name `{}` was recently deleted. Reuse of this name will be available after {}.",
             deleted_crate.0,
-            deleted_crate.1.to_rfc3339_opts(SecondsFormat::Secs, true)
+            deleted_crate.1.strftime("%FT%TZ")
         )));
     }
 

@@ -52,7 +52,7 @@ impl FullGitHubClaims {
         workflow_filename: &str,
         environment: Option<&str>,
     ) -> Self {
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         Self {
             iss: GITHUB_ISSUER_URL.into(),

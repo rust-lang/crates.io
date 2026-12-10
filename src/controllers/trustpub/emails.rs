@@ -49,10 +49,10 @@ impl ConfigDeletedEmail<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
     use claims::assert_ok;
     use crates_io_test_utils::builders::UserBuilder;
     use insta::assert_snapshot;
+    use jiff::Timestamp;
 
     fn test_user() -> User {
         UserBuilder::new("octocat").build()
@@ -62,8 +62,8 @@ mod tests {
         Crate {
             id: 1,
             name: "my-crate".into(),
-            updated_at: Utc::now(),
-            created_at: Utc::now(),
+            updated_at: Timestamp::now(),
+            created_at: Timestamp::now(),
             description: None,
             homepage: None,
             documentation: None,
@@ -77,7 +77,7 @@ mod tests {
     fn test_github_config(environment: Option<&str>) -> GitHubConfig {
         GitHubConfig {
             id: 1,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             crate_id: 1,
             repository_owner_id: 42,
             repository_owner: "rust-lang".into(),
@@ -90,7 +90,7 @@ mod tests {
     fn test_gitlab_config(environment: Option<&str>) -> GitLabConfig {
         GitLabConfig {
             id: 1,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             crate_id: 1,
             namespace_id: None,
             namespace: "rust-lang".into(),

@@ -1,11 +1,11 @@
 use crate::util::TestApp;
-use chrono::DateTime;
 use crates_io::schema::{crates, versions};
 use crates_io::worker::jobs;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use insta::assert_snapshot;
+use jiff::Timestamp;
 use object_store::ObjectStoreExt;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -42,7 +42,7 @@ async fn create_version(
     version: &str,
     publish_time: &str,
 ) -> anyhow::Result<i32> {
-    let publish_time = DateTime::parse_from_rfc3339(publish_time)?.naive_utc();
+    let publish_time = publish_time.parse::<Timestamp>()?;
 
     let crate_id = crates::table
         .select(crates::id)

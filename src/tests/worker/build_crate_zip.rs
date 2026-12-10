@@ -1,6 +1,5 @@
 use crate::builders::PublishBuilder;
 use crate::util::{RequestHelper, TestApp};
-use chrono::TimeZone;
 use claims::{assert_ok, assert_some};
 use crates_io::schema::versions;
 use crates_io::worker::jobs::BuildCrateZip;
@@ -12,7 +11,7 @@ use object_store::ObjectStoreExt;
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_build_crate_zip_job() {
-    let created_at = chrono::Utc.with_ymd_and_hms(2026, 6, 16, 12, 34, 56);
+    let created_at = "2026-06-16T12:34:56Z".parse::<jiff::Timestamp>();
 
     let (app, _, _, token) = TestApp::full().with_token().await;
     let mut conn = app.db_conn().await;

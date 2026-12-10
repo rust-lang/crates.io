@@ -121,7 +121,7 @@ impl CloudFront {
         mut paths: Vec<String>,
     ) -> Result<(), CloudFrontError> {
         let distribution_id = self.distribution_id(distribution);
-        let now = chrono::offset::Utc::now().timestamp_micros();
+        let now = jiff::Timestamp::now().as_microsecond();
 
         normalize_invalidation_paths(&mut paths);
 

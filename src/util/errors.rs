@@ -22,9 +22,9 @@ use std::fmt;
 
 use crate::middleware::log_request::ErrorField;
 use axum::Extension;
-use chrono::{DateTime, Utc};
 use diesel::result::{DatabaseErrorKind, Error as DieselError};
 use http::StatusCode;
+use jiff::Timestamp;
 use tokio::task::JoinError;
 use tracing::error;
 
@@ -48,9 +48,9 @@ pub fn bad_request<S: ToString>(error: S) -> BoxedAppError {
     custom(StatusCode::BAD_REQUEST, error.to_string())
 }
 
-pub fn account_locked(reason: &str, until: Option<DateTime<Utc>>) -> BoxedAppError {
+pub fn account_locked(reason: &str, until: Option<Timestamp>) -> BoxedAppError {
     let detail = until
-        .map(|until| until.format("%F at %T UTC"))
+        .map(|until| until.strftime("%F at %T UTC"))
         .map(|until| format!("This account is locked until {until}. Reason: {reason}"))
         .unwrap_or_else(|| format!("This account is indefinitely locked. Reason: {reason}"));
 

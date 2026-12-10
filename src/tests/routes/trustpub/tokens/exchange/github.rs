@@ -1,6 +1,5 @@
 use crate::builders::CrateBuilder;
 use crate::util::{MockAnonymousUser, RequestHelper, TestApp};
-use chrono::{DateTime, Utc};
 use claims::assert_ok;
 use crates_io_database::models::trustpub::NewGitHubConfig;
 use crates_io_database::schema::{trustpub_tokens, trustpub_used_jtis};
@@ -12,6 +11,7 @@ use crates_io_trustpub::keystore::MockOidcKeyStore;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use insta::{assert_compact_debug_snapshot, assert_json_snapshot, assert_snapshot};
+use jiff::Timestamp;
 use jsonwebtoken::{EncodingKey, Header};
 use mockall::predicate::*;
 use serde_json::json;
@@ -320,13 +320,13 @@ async fn test_jti_expires_at_includes_leeway() -> anyhow::Result<()> {
 
     let mut conn = client.app().db_conn().await;
 
-    let expires_at: DateTime<Utc> = trustpub_used_jtis::table
+    let expires_at: Timestamp = trustpub_used_jtis::table
         .filter(trustpub_used_jtis::jti.eq(&jti))
         .select(trustpub_used_jtis::expires_at)
         .first(&mut conn)
         .await?;
 
-    let expected = DateTime::<Utc>::from_timestamp(exp, 0).unwrap() + JWT_LEEWAY;
+    let expected = Timestamp::from_second(exp)? + JWT_LEEWAY;
     assert_eq!(expires_at, expected);
 
     Ok(())

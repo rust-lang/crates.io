@@ -18,4 +18,4 @@ pub mod unverified;
 /// security invariant: if the JTI record expires before the JWT signature
 /// does, an attacker who has obtained the JWT can replay it to mint a fresh
 /// upload token.
-pub const JWT_LEEWAY: chrono::Duration = chrono::Duration::seconds(60);
+pub const JWT_LEEWAY: jiff::SignedDuration = jiff::SignedDuration::from_secs(60);

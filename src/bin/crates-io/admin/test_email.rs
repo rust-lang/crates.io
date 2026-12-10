@@ -1,7 +1,7 @@
 use anyhow::Context;
-use chrono::{SecondsFormat, Utc};
 use crates_io::config::SharedConfig;
 use crates_io::email::{EmailMessage, Emails};
+use jiff::Timestamp;
 use minijinja::context;
 
 #[derive(clap::Parser, Debug)]
@@ -37,7 +37,7 @@ pub struct Opts {
 pub async fn run(config: SharedConfig, opts: Opts) -> anyhow::Result<()> {
     let emails = Emails::from_environment(&config);
 
-    let publish_time = Utc::now().to_rfc3339_opts(SecondsFormat::Secs, true);
+    let publish_time = Timestamp::now().strftime("%FT%TZ").to_string();
 
     let email = EmailMessage::from_template(
         "publish_notification",

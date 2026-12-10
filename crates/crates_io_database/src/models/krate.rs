@@ -3,13 +3,13 @@ use crate::models::version::TopVersions;
 use crate::models::{CrateOwner, Owner, OwnerKind, PublicUser, User, Version};
 use crate::schema::*;
 use crate::utils::like::escape_like;
-use chrono::{DateTime, Utc};
 use diesel::associations::Identifiable;
 use diesel::dsl;
 use diesel::pg::Pg;
 use diesel::prelude::*;
 use diesel::sql_types::{Bool, Text};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use secrecy::SecretString;
 use serde::Serialize;
 
@@ -26,8 +26,8 @@ pub struct CrateName {
 pub struct Crate {
     pub id: i32,
     pub name: String,
-    pub updated_at: DateTime<Utc>,
-    pub created_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
+    pub created_at: Timestamp,
     pub description: Option<String>,
     pub homepage: Option<String>,
     pub documentation: Option<String>,

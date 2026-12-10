@@ -6,11 +6,11 @@ use crates_io::views::{
     EncodableCrateOwnerInvitation, EncodableOwner, EncodablePublicUser, InvitationResponse,
 };
 
-use chrono::Utc;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use http::StatusCode;
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -555,8 +555,8 @@ pub async fn expire_invitation(app: &TestApp, crate_id: i32) {
 
     let expiration = app.as_inner().config.ownership_invitations_expiration;
 
-    let now = Utc::now();
-    let created_at = (now - expiration).naive_utc();
+    let now = Timestamp::now();
+    let created_at = now - expiration;
 
     diesel::update(crate_owner_invitations::table)
         .set((

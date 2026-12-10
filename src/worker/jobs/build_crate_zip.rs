@@ -3,13 +3,14 @@ use crate::storage::StorageKey;
 use crate::tasks::spawn_blocking;
 use crate::worker::WorkerContext;
 use anyhow::Context;
-use chrono::{DateTime, Datelike, Timelike, Utc};
 use crates_io_crate_zip::build_zip;
 use crates_io_worker::BackgroundJob;
 use derive_more::Constructor;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use futures_util::StreamExt;
+use jiff::Timestamp;
+use jiff::tz::Offset;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::fs::File;
@@ -99,7 +100,7 @@ struct CrateVersionInfo {
     name: String,
     #[diesel(select_expression = versions::columns::num)]
     version: String,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
 }
 
 impl CrateVersionInfo {
@@ -116,13 +117,14 @@ impl CrateVersionInfo {
 
     /// Converts the publish time to a zip entry timestamp.
     fn created_at(&self) -> anyhow::Result<crates_io_crate_zip::DateTime> {
+        let created_at = Offset::UTC.to_datetime(self.created_at);
         crates_io_crate_zip::DateTime::from_date_and_time(
-            self.created_at.year() as u16,
-            self.created_at.month() as u8,
-            self.created_at.day() as u8,
-            self.created_at.hour() as u8,
-            self.created_at.minute() as u8,
-            self.created_at.second() as u8,
+            created_at.year() as u16,
+            created_at.month() as u8,
+            created_at.day() as u8,
+            created_at.hour() as u8,
+            created_at.minute() as u8,
+            created_at.second() as u8,
         )
         .context("Failed to build zip entry timestamp from publish time")
     }

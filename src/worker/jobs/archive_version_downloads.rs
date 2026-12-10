@@ -4,11 +4,13 @@ use crate::schema::version_downloads;
 use crate::tasks::spawn_blocking;
 use crate::worker::WorkerContext;
 use anyhow::{Context, anyhow};
-use chrono::{NaiveDate, Utc};
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use futures_util::StreamExt;
+use jiff::civil::Date;
+use jiff::tz::Offset;
+use jiff::{Timestamp, ToSpan};
 use object_store::{ObjectStore, ObjectStoreExt};
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -30,19 +32,19 @@ const FILE_NAME: &str = "version_downloads.csv";
 /// successfully uploaded dates are deleted from the database.
 #[derive(Serialize, Deserialize)]
 pub struct ArchiveVersionDownloads {
-    before: NaiveDate,
+    before: Date,
 }
 
 impl ArchiveVersionDownloads {
-    pub fn before(before: NaiveDate) -> Self {
+    pub fn before(before: Date) -> Self {
         Self { before }
     }
 }
 
 impl Default for ArchiveVersionDownloads {
     fn default() -> Self {
-        let history = chrono::Duration::days(i64::from(DOWNLOAD_HISTORY_DAYS));
-        Self::before(Utc::now().date_naive() - history)
+        let today = Offset::UTC.to_datetime(Timestamp::now()).date();
+        Self::before(today - DOWNLOAD_HISTORY_DAYS.days())
     }
 }
 
@@ -87,7 +89,7 @@ impl BackgroundJob for ArchiveVersionDownloads {
 async fn export(
     database_url: &SecretString,
     filename: impl AsRef<Path>,
-    before: &NaiveDate,
+    before: &Date,
 ) -> anyhow::Result<()> {
     let filename = filename.as_ref().as_os_str();
     let filename = filename
@@ -134,7 +136,7 @@ async fn psql(database_url: &SecretString, command: &str) -> anyhow::Result<()> 
 /// to be the `date` and dropped from the resulting files. The date is used as
 /// the filename for the new CSV files, which are created in the same directory
 /// as the original file.
-fn split(path: impl AsRef<Path>) -> anyhow::Result<Vec<NaiveDate>> {
+fn split(path: impl AsRef<Path>) -> anyhow::Result<Vec<Date>> {
     let path = path.as_ref();
 
     info!(path = %path.display(), "Splitting CSV file into multiple files…");
@@ -157,7 +159,7 @@ fn split(path: impl AsRef<Path>) -> anyhow::Result<Vec<NaiveDate>> {
             Entry::Occupied(ref mut occupied) => occupied.get_mut(),
             Entry::Vacant(vacant) => {
                 let date = std::str::from_utf8(date)?;
-                let date = NaiveDate::parse_from_str(date, "%F")?;
+                let date = date.parse::<Date>()?;
 
                 let path = parent_path.join(format!("{date}.csv"));
 
@@ -187,8 +189,8 @@ fn split(path: impl AsRef<Path>) -> anyhow::Result<Vec<NaiveDate>> {
 async fn upload(
     store: &impl ObjectStore,
     directory: impl AsRef<Path>,
-    dates: Vec<NaiveDate>,
-) -> anyhow::Result<Vec<NaiveDate>> {
+    dates: Vec<Date>,
+) -> anyhow::Result<Vec<Date>> {
     // Upload at most 10 files concurrently.
     const MAX_CONCURRENCY: usize = 10;
 
@@ -228,7 +230,7 @@ async fn upload_file(store: &impl ObjectStore, path: impl AsRef<Path>) -> anyhow
 }
 
 /// Deletes version downloads for the given dates from the database.
-async fn delete(conn: &mut AsyncPgConnection, dates: Vec<NaiveDate>) -> anyhow::Result<()> {
+async fn delete(conn: &mut AsyncPgConnection, dates: Vec<Date>) -> anyhow::Result<()> {
     // Delete version downloads for the given dates in chunks to avoid running
     // into the maximum query parameter limit.
     const CHUNK_SIZE: usize = 5000;
@@ -267,7 +269,7 @@ mod tests {
         let csv_path = tempdir.path().join(FILE_NAME);
 
         let database_url = SecretString::from(test_db.url().to_string());
-        let before = NaiveDate::from_ymd_opt(2021, 1, 3).unwrap();
+        let before = jiff::civil::date(2021, 1, 3);
         export(&database_url, &csv_path, &before).await.unwrap();
 
         let content = tokio::fs::read_to_string(&csv_path).await.unwrap();
@@ -284,20 +286,15 @@ mod tests {
     fn test_split() {
         let tempdir = tempdir().unwrap();
         let csv_path = tempdir.path().join(FILE_NAME);
-        std::fs::write(
-            &csv_path,
-            r###"
-            date,version_id,downloads
-            2021-01-01,1,100
-            2021-01-02,1,200
-            2021-01-03,1,300
-            2021-01-01,2,400
-            2021-01-02,2,500
-            2021-01-03,2,600
-            "###
-            .trim(),
-        )
-        .unwrap();
+        let csv = "\
+date,version_id,downloads
+2021-01-01,1,100
+2021-01-02,1,200
+2021-01-03,1,300
+2021-01-01,2,400
+2021-01-02,2,500
+2021-01-03,2,600";
+        std::fs::write(&csv_path, csv).unwrap();
 
         let dates = split(&csv_path).unwrap();
         let dates = dates
@@ -331,9 +328,9 @@ mod tests {
 
         let store = object_store::memory::InMemory::new();
         let dates = vec![
-            NaiveDate::from_ymd_opt(2021, 1, 1).unwrap(),
-            NaiveDate::from_ymd_opt(2021, 1, 2).unwrap(),
-            NaiveDate::from_ymd_opt(2021, 1, 3).unwrap(),
+            jiff::civil::date(2021, 1, 1),
+            jiff::civil::date(2021, 1, 2),
+            jiff::civil::date(2021, 1, 3),
         ];
         upload(&store, &dir_path, dates).await.unwrap();
 
@@ -365,7 +362,7 @@ mod tests {
         let mut conn = test_db.async_connect().await;
         prepare_database(&mut conn).await;
 
-        let dates = vec![NaiveDate::from_ymd_opt(2021, 1, 1).unwrap()];
+        let dates = vec![jiff::civil::date(2021, 1, 1)];
         delete(&mut conn, dates).await.unwrap();
 
         let row_count: i64 = version_downloads::table
@@ -418,7 +415,7 @@ mod tests {
         date: &str,
         downloads: i32,
     ) {
-        let date = NaiveDate::parse_from_str(date, "%F").unwrap();
+        let date = date.parse::<Date>().unwrap();
 
         diesel::insert_into(version_downloads::table)
             .values((

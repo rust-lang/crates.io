@@ -1,8 +1,8 @@
 use crate::SemverVersion;
 use crate::models::Version as FullVersion;
 use crate::schema::{version_downloads, versions};
-use chrono::NaiveDate;
 use diesel::prelude::*;
+use jiff::civil::Date;
 
 /// Default window in days for download statistics and archiving.
 pub const DOWNLOAD_HISTORY_DAYS: i32 = 90;
@@ -15,7 +15,7 @@ pub const DOWNLOAD_HISTORY_DAYS: i32 = 90;
 )]
 pub struct VersionDownload {
     pub version_id: i32,
-    pub date: NaiveDate,
+    pub date: Date,
     pub downloads: i32,
 }
 

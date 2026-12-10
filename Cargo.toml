@@ -170,7 +170,7 @@ tracing-opentelemetry = { version = "=0.34.0", default-features = false }
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "json"] }
 typomania = { version = "=0.2.0", default-features = false }
 url = "=2.5.9"
-utoipa = { version = "=6.0.0", features = ["chrono"] }
+utoipa = { version = "=6.0.0", features = ["chrono", "jiff_0_2"] }
 utoipa-axum = "=0.3.0"
 uuid = { version = "=1.29.3", features = ["v4"] }
 

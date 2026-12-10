@@ -6,6 +6,9 @@ use crate::storage::StorageKey;
 use crate::worker::WorkerContext;
 use crates_io_database::models::CloudFrontDistribution;
 use diesel_async::AsyncPgConnection;
+use jiff::Timestamp;
+use jiff::fmt::rfc2822;
+use jiff::tz::TimeZone;
 use rss::extension::atom::{AtomExtension, Link};
 use rss::extension::{Extension, ExtensionMap};
 use tracing::{info, warn};
@@ -29,6 +32,11 @@ fn channel_defaults(feed_url: String) -> rss::Channel {
         namespaces: [("crates".to_string(), "https://crates.io/".to_string())].into(),
         ..Default::default()
     }
+}
+
+/// Formats `time` as an RFC 2822 date in UTC for the `pubDate` field.
+fn pub_date(time: Timestamp) -> Result<String, jiff::Error> {
+    rfc2822::to_string(&time.to_zoned_datetime(TimeZone::UTC))
 }
 
 /// Builds RSS extensions in the crates.io namespace.

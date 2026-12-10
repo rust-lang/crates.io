@@ -18,7 +18,6 @@ use axum_extra::TypedHeader;
 use axum_extra::headers::CacheControl;
 use axum_extra::json;
 use axum_extra::response::ErasedJson;
-use chrono::{DateTime, Utc};
 use diesel::data_types::PgInterval;
 use diesel::dsl::{IntervalDsl, now};
 use diesel::prelude::*;
@@ -26,6 +25,7 @@ use diesel::sql_types::Timestamptz;
 use diesel_async::RunQueryDsl;
 use http::request::Parts;
 use http::{StatusCode, header};
+use jiff::Timestamp;
 use minijinja::context;
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
@@ -100,7 +100,7 @@ pub struct NewApiToken {
     name: String,
     crate_scopes: Option<Vec<String>>,
     endpoint_scopes: Option<Vec<String>>,
-    expired_at: Option<DateTime<Utc>>,
+    expired_at: Option<Timestamp>,
 }
 
 /// Request body for creating a new API token.

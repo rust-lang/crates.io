@@ -29,7 +29,7 @@ pub struct CloudFrontInvalidationQueueItem {
     pub id: i64,
     pub path: String,
     pub distribution: CloudFrontDistribution,
-    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub created_at: jiff::Timestamp,
 }
 
 #[derive(Debug, Insertable)]

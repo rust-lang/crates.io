@@ -1,20 +1,20 @@
 use crate::builders::PublishBuilder;
 use crate::util::{RequestHelper, TestApp};
-use chrono::{Duration, Utc};
 use crates_io::models::NewDeletedCrate;
 use crates_io_database::schema::deleted_crates;
 use diesel_async::RunQueryDsl;
 use googletest::prelude::*;
 use insta::assert_snapshot;
+use jiff::{SignedDuration, Timestamp};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_recently_deleted_crate_with_same_name() -> anyhow::Result<()> {
     let (app, _, _, token) = TestApp::full().with_token().await;
     let mut conn = app.db_conn().await;
 
-    let now = Utc::now();
-    let created_at = now - Duration::hours(24);
-    let deleted_at = now - Duration::hours(1);
+    let now = Timestamp::now();
+    let created_at = now - SignedDuration::from_hours(24);
+    let deleted_at = now - SignedDuration::from_hours(1);
     let available_at = "2099-12-25T12:34:56Z".parse()?;
 
     let deleted_crate = NewDeletedCrate::builder("actix_web")

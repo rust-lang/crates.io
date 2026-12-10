@@ -1,5 +1,4 @@
 use crate::util::{MockTokenUser, RequestHelper, TestApp};
-use chrono::{TimeDelta, Utc};
 use crates_io_database::models::trustpub::NewToken;
 use crates_io_database::schema::trustpub_tokens;
 use crates_io_trustpub::access_token::AccessToken;
@@ -7,6 +6,7 @@ use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use insta::assert_compact_debug_snapshot;
 use insta::assert_snapshot;
+use jiff::{SignedDuration, Timestamp};
 use secrecy::ExposeSecret;
 use sha2::Sha256;
 use sha2::digest::Output;
@@ -22,7 +22,7 @@ async fn new_token(conn: &mut AsyncPgConnection, crate_id: i32) -> QueryResult<S
     let (token, hashed_token) = generate_token();
 
     let new_token = NewToken {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         hashed_token: hashed_token.as_slice(),
         crate_ids: &[crate_id],
         trustpub_data: None,

@@ -1,11 +1,11 @@
 use crate::builders::PublishBuilder;
 use crate::util::{RequestHelper, TestApp};
-use chrono::{DateTime, Utc};
 use crates_io::rate_limiter::LimitedAction;
 use crates_io::schema::{publish_limit_buckets, publish_rate_overrides};
 use diesel::ExpressionMethods;
 use diesel_async::RunQueryDsl;
 use insta::assert_snapshot;
+use jiff::Timestamp;
 use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -20,7 +20,7 @@ async fn publish_new_crate_ratelimit_hit() {
     // Set up the database so it'll think we've massively ratelimited ourselves
 
     // Ratelimit bucket should next refill in about a year
-    let far_future = Utc::now().naive_utc() + Duration::from_secs(60 * 60 * 24 * 365);
+    let far_future = Timestamp::now() + Duration::from_secs(60 * 60 * 24 * 365);
     diesel::insert_into(publish_limit_buckets::table)
         .values((
             publish_limit_buckets::user_id.eq(token.as_model().user_id),
@@ -56,7 +56,7 @@ async fn publish_new_crate_ratelimit_expires() {
     // Set up the database so it'll think we've massively ratelimited ourselves
 
     // Ratelimit bucket should next refill right now!
-    let just_now = Utc::now().naive_utc() - Duration::from_millis(500);
+    let just_now = Timestamp::now() - Duration::from_millis(500);
     diesel::insert_into(publish_limit_buckets::table)
         .values((
             publish_limit_buckets::user_id.eq(token.as_model().user_id),
@@ -104,7 +104,7 @@ async fn publish_new_crate_override_loosens_ratelimit() {
         .values((
             publish_rate_overrides::user_id.eq(token.as_model().user_id),
             publish_rate_overrides::burst.eq(2),
-            publish_rate_overrides::expires_at.eq(None::<DateTime<Utc>>),
+            publish_rate_overrides::expires_at.eq(None::<Timestamp>),
             publish_rate_overrides::action.eq(LimitedAction::PublishNew),
         ))
         .execute(&mut conn)
@@ -188,7 +188,7 @@ async fn publish_new_crate_expired_override_ignored() {
     let mut conn = app.db_conn().await;
 
     // Add an override so our user gets *2* new tokens (expires, y'know, sometime)
-    let just_now = Utc::now().naive_utc() - Duration::from_secs(1);
+    let just_now = Timestamp::now() - Duration::from_secs(1);
     diesel::insert_into(publish_rate_overrides::table)
         .values((
             publish_rate_overrides::user_id.eq(token.as_model().user_id),
@@ -320,7 +320,7 @@ async fn publish_existing_crate_rate_limited() {
 
     // Reset the rate limit by updating the database timestamp
     let mut conn = app.db_conn().await;
-    let past_time = Utc::now().naive_utc() - RATE_LIMIT - Duration::from_secs(10);
+    let past_time = Timestamp::now() - RATE_LIMIT - Duration::from_secs(10);
 
     diesel::update(publish_limit_buckets::table)
         .filter(publish_limit_buckets::user_id.eq(token.as_model().user_id))

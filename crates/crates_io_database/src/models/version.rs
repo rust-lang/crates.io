@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
 use bon::Builder;
-use chrono::{DateTime, Utc};
 use crates_io_cargo_toml::target_metadata::TargetMetadataAnalysis;
 use crates_io_index::features::FeaturesMap;
 use diesel::deserialize::{self, FromSql};
@@ -11,6 +10,7 @@ use diesel::serialize::{self, Output, ToSql};
 use diesel::sql_types::Jsonb;
 use diesel::{AsExpression, FromSqlRow};
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use serde::Deserialize;
 
 use crate::models::{Crate, PublicUser, TrustpubData};
@@ -41,8 +41,8 @@ pub struct Version {
     pub id: i32,
     pub crate_id: i32,
     pub num: String,
-    pub updated_at: DateTime<Utc>,
-    pub created_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
+    pub created_at: Timestamp,
     pub downloads: i32,
     pub features: serde_json::Value,
     pub yanked: bool,
@@ -123,7 +123,7 @@ pub struct NewVersion<'a> {
     num: &'a str,
     #[builder(default = strip_build_metadata(num))]
     pub num_no_build: &'a str,
-    created_at: Option<&'a DateTime<Utc>>,
+    created_at: Option<&'a Timestamp>,
     yanked: Option<bool>,
     #[builder(default = serde_json::Value::Object(Default::default()))]
     features: serde_json::Value,
@@ -192,10 +192,10 @@ impl TopVersions {
     /// highest version (in semver order) for a collection of date/version pairs.
     pub fn from_date_version_pairs<T>(pairs: T) -> Self
     where
-        T: IntoIterator<Item = (DateTime<Utc>, String)>,
+        T: IntoIterator<Item = (Timestamp, String)>,
     {
         // filter out versions that we can't parse
-        let pairs: Vec<(DateTime<Utc>, semver::Version)> = pairs
+        let pairs: Vec<(Timestamp, semver::Version)> = pairs
             .into_iter()
             .filter_map(|(date, version)| {
                 semver::Version::parse(&version)
@@ -224,11 +224,11 @@ impl TopVersions {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDateTime;
+    use jiff::tz::Offset;
 
     #[track_caller]
-    fn date(str: &str) -> DateTime<Utc> {
-        str.parse::<NaiveDateTime>().unwrap().and_utc()
+    fn date(str: &str) -> Timestamp {
+        Offset::UTC.to_timestamp(str.parse().unwrap()).unwrap()
     }
 
     #[track_caller]

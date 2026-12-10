@@ -30,13 +30,13 @@ use http::{Method, Request};
 
 use axum::body::{Body, Bytes};
 use axum::extract::connect_info::MockConnectInfo;
-use chrono::{DateTime, Utc};
 use cookie::Cookie;
 use crates_io::controllers::session::{EPOCH_KEY, USER_ID_KEY};
 use crates_io::models::token::{CrateScope, EndpointScope, NewApiToken};
 use crates_io::util::token::PlainToken;
 use futures_util::FutureExt;
 use http::header;
+use jiff::Timestamp;
 use secrecy::ExposeSecret;
 use serde_json::json;
 use std::collections::HashMap;
@@ -358,7 +358,7 @@ impl MockCookieUser {
         name: &str,
         crate_scopes: Option<Vec<CrateScope>>,
         endpoint_scopes: Option<Vec<EndpointScope>>,
-        expired_at: Option<DateTime<Utc>>,
+        expired_at: Option<Timestamp>,
     ) -> MockTokenUser {
         let conn = self.app().db_conn().await;
 

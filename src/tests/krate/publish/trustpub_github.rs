@@ -1,6 +1,5 @@
 use crate::builders::{CrateBuilder, PublishBuilder};
 use crate::util::{MockTokenUser, RequestHelper, TestApp};
-use chrono::{TimeDelta, Utc};
 use crates_io::schema::crates;
 use crates_io_database::models::trustpub::NewToken;
 use crates_io_github::{GitHubUser, MockGitHubClient};
@@ -13,6 +12,7 @@ use diesel::QueryResult;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::{SignedDuration, Timestamp};
 use mockall::predicate::*;
 use secrecy::ExposeSecret;
 use serde_json::json;
@@ -166,7 +166,7 @@ async fn new_token(conn: &mut AsyncPgConnection, crate_id: i32) -> QueryResult<S
     let (token, hashed_token) = generate_token();
 
     let new_token = NewToken {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         hashed_token: hashed_token.as_slice(),
         crate_ids: &[crate_id],
         trustpub_data: None,

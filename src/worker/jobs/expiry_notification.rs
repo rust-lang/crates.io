@@ -1,18 +1,18 @@
 use crate::models::ApiToken;
 use crate::schema::api_tokens;
 use crate::{Emails, email::EmailMessage, models::User, worker::WorkerContext};
-use chrono::SecondsFormat;
 use crates_io_worker::BackgroundJob;
 use diesel::dsl::now;
 use diesel::prelude::*;
 use diesel::sql_types::Timestamptz;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::SignedDuration;
 use minijinja::context;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, error, info, instrument, warn};
 
 /// The threshold for the expiry notification.
-const EXPIRY_THRESHOLD: chrono::TimeDelta = chrono::TimeDelta::days(3);
+const EXPIRY_THRESHOLD: SignedDuration = SignedDuration::from_hours(24 * 3);
 
 /// The maximum number of tokens to check per run.
 const MAX_ROWS: i64 = 10000;
@@ -38,7 +38,7 @@ impl BackgroundJob for SendTokenExpiryNotifications {
 
 /// Finds tokens that are about to expire and sends notifications to their owners.
 async fn check(emails: &Emails, conn: &mut AsyncPgConnection) -> anyhow::Result<()> {
-    let before = chrono::Utc::now() + EXPIRY_THRESHOLD;
+    let before = jiff::Timestamp::now() + EXPIRY_THRESHOLD;
     info!("Searching for tokens that will expire before {before}…");
 
     let expired_tokens = find_expiring_tokens(conn, before).await?;
@@ -91,7 +91,7 @@ async fn handle_expiring_token(
                 name => &user.username,
                 token_id => token.id,
                 token_name => &token.name,
-                expiry_date => token.expired_at.unwrap().to_rfc3339_opts(SecondsFormat::Secs, true)
+                expiry_date => token.expired_at.unwrap().strftime("%FT%TZ").to_string()
             },
         )?;
         emails.send(&recipient, email).await?;
@@ -119,18 +119,14 @@ async fn handle_expiring_token(
 /// This function returns at most `MAX_ROWS` tokens.
 pub async fn find_expiring_tokens(
     mut conn: &AsyncPgConnection,
-    before: chrono::DateTime<chrono::Utc>,
+    before: jiff::Timestamp,
 ) -> QueryResult<Vec<ApiToken>> {
     ApiToken::query()
         .filter(api_tokens::revoked.eq(false))
         .filter(api_tokens::expired_at.is_not_null())
         // Ignore already expired tokens
         .filter(api_tokens::expired_at.assume_not_null().gt(now))
-        .filter(
-            api_tokens::expired_at
-                .assume_not_null()
-                .lt(before.naive_utc()),
-        )
+        .filter(api_tokens::expired_at.assume_not_null().lt(before))
         .filter(api_tokens::expiry_notification_at.is_null())
         .order_by(api_tokens::expired_at.asc()) // The most urgent tokens first
         .limit(MAX_ROWS)
@@ -166,14 +162,14 @@ mod tests {
                 api_tokens::name.eq("test_token"),
                 api_tokens::token.eq(token.hashed()),
                 api_tokens::expired_at.eq(now.into_sql::<Timestamptz>().nullable()
-                    + (EXPIRY_THRESHOLD.num_days() - 1).day()),
+                    + (EXPIRY_THRESHOLD.as_hours() / 24 - 1).day()),
             ))
             .returning(ApiToken::as_returning())
             .get_result(&mut conn)
             .await?;
 
         // Insert a few tokens that are not set to expire.
-        let not_expired_offset = EXPIRY_THRESHOLD.num_days() + 1;
+        let not_expired_offset = EXPIRY_THRESHOLD.as_hours() / 24 + 1;
         for i in 0..3 {
             let token = PlainToken::generate();
             diesel::insert_into(api_tokens::table)

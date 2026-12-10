@@ -4,11 +4,11 @@ use crate::{
     worker::WorkerContext,
 };
 use anyhow::anyhow;
-use chrono::Utc;
 use crates_io_github::{GitHubAuth, GitHubError, GitHubUser};
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::{error, info};
 
@@ -176,7 +176,7 @@ impl UpdateUserFromGithub {
                     .filter(oauth_github::account_id.eq(self.account_id))
                     .set((
                         oauth_github::login.eq(&github_user.login),
-                        oauth_github::last_sync.eq(Utc::now()),
+                        oauth_github::last_sync.eq(Timestamp::now()),
                     ))
                     .execute(conn)
                     .await?;

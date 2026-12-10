@@ -1,9 +1,9 @@
 use crate::models::{ApiToken, PublicUser, User, Version};
 use crate::schema::*;
 use bon::Builder;
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, diesel::types::Enum)]
 #[diesel(sql_type = diesel::sql_types::Integer)]
@@ -45,7 +45,7 @@ pub struct VersionOwnerAction {
     pub user_id: i32,
     pub api_token_id: Option<i32>,
     pub action: VersionAction,
-    pub time: DateTime<Utc>,
+    pub time: Timestamp,
 }
 
 impl VersionOwnerAction {

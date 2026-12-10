@@ -11,11 +11,11 @@ use crate::util::errors::{
 };
 use crate::util::token::HashedToken;
 use axum::extract::{FromRequestParts, MatchedPath};
-use chrono::Utc;
 use crates_io_session::SessionExtension;
 use diesel_async::AsyncPgConnection;
 use http::request::Parts;
 use http::{StatusCode, header};
+use jiff::Timestamp;
 use secrecy::{ExposeSecret, SecretString};
 use std::fmt;
 use tracing::instrument;
@@ -554,7 +554,7 @@ pub fn ensure_not_locked(user: &User) -> AppResult<()> {
     if let Some(reason) = &user.account_lock_reason {
         let still_locked = user
             .account_lock_until
-            .map(|until| until > Utc::now())
+            .map(|until| until > Timestamp::now())
             .unwrap_or(true);
 
         if still_locked {

@@ -3,7 +3,6 @@ use crate::util::MockRequestExt;
 use crate::util::insta::api_token_redaction;
 use crate::{RequestHelper, TestApp};
 use base64::{Engine as _, engine::general_purpose};
-use chrono::{TimeDelta, Utc};
 use claims::assert_ok;
 use crates_io::util::token::HashedToken;
 use crates_io::{models::ApiToken, schema::api_tokens};
@@ -16,6 +15,7 @@ use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use googletest::prelude::*;
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::{SignedDuration, Timestamp};
 use p256::ecdsa::{Signature, SigningKey, signature::Signer};
 use p256::pkcs8::DecodePrivateKey;
 use secrecy::ExposeSecret;
@@ -81,7 +81,7 @@ async fn insert_trustpub_token(
     let (token, hashed_token) = generate_trustpub_token();
 
     let new_token = NewToken {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         hashed_token: &hashed_token,
         crate_ids,
         trustpub_data: None,

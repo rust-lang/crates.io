@@ -775,8 +775,8 @@ impl FilterParams {
 mod seek {
     use super::Record;
     use crate::controllers::helpers::pagination::seek;
-    use chrono::Utc;
-    use chrono::serde::ts_microseconds;
+    use jiff::Timestamp;
+    use jiff::fmt::serde::timestamp::microsecond;
 
     seek!(
         pub enum Seek {
@@ -784,13 +784,13 @@ mod seek {
                 id: i32,
             },
             New {
-                #[serde(with = "ts_microseconds")]
-                created_at: chrono::DateTime<Utc>,
+                #[serde(with = "microsecond::required")]
+                created_at: Timestamp,
                 id: i32,
             },
             RecentUpdates {
-                #[serde(with = "ts_microseconds")]
-                updated_at: chrono::DateTime<Utc>,
+                #[serde(with = "microsecond::required")]
+                updated_at: Timestamp,
                 id: i32,
             },
             RecentDownloads {
@@ -850,7 +850,7 @@ mod seek {
 #[diesel(table_name = versions, belongs_to(Crate))]
 pub struct PartialVersion {
     pub crate_id: i32,
-    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub created_at: jiff::Timestamp,
     pub num: String,
 }
 

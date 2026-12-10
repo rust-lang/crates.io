@@ -1,10 +1,10 @@
 use crate::schema::{crates, versions};
 use crate::storage::StorageKey;
 use crate::worker::WorkerContext;
-use chrono::{Duration, Utc};
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 use tracing::info;
 
@@ -12,7 +12,7 @@ use tracing::info;
 pub struct SyncUpdatesFeed;
 
 /// Items younger than this will always be included in the feed.
-const ALWAYS_INCLUDE_AGE: Duration = Duration::minutes(60);
+const ALWAYS_INCLUDE_AGE: SignedDuration = SignedDuration::from_mins(60);
 
 /// The number of items to include in the feed.
 ///
@@ -39,7 +39,7 @@ impl BackgroundJob for SyncUpdatesFeed {
         let items = version_updates
             .into_iter()
             .map(|u| u.into_rss_item(domain))
-            .collect();
+            .collect::<Result<_, _>>()?;
 
         let channel = rss::Channel {
             title: "crates.io: recent updates".to_string(),
@@ -63,7 +63,7 @@ impl BackgroundJob for SyncUpdatesFeed {
 /// then the list will be padded with older versions until [`NUM_ITEMS`] are
 /// returned.
 async fn load_version_updates(mut conn: &AsyncPgConnection) -> QueryResult<Vec<VersionUpdate>> {
-    let threshold_dt = chrono::Utc::now().naive_utc() - ALWAYS_INCLUDE_AGE;
+    let threshold_dt = Timestamp::now() - ALWAYS_INCLUDE_AGE;
 
     let updates = VersionUpdate::query()
         .filter(versions::created_at.gt(threshold_dt))
@@ -93,24 +93,24 @@ struct VersionUpdate {
     #[diesel(select_expression = crates::columns::description)]
     description: Option<String>,
     #[diesel(select_expression = versions::columns::created_at)]
-    time: chrono::DateTime<Utc>,
+    time: Timestamp,
 }
 
 impl VersionUpdate {
-    fn into_rss_item(self, domain: &str) -> rss::Item {
+    fn into_rss_item(self, domain: &str) -> Result<rss::Item, jiff::Error> {
         let title = format!(
             "New crate version published: {} v{}",
             self.name, self.version
         );
         let link = format!("https://{domain}/crates/{}/{}", self.name, self.version);
-        let pub_date = self.time.to_rfc2822();
+        let pub_date = super::pub_date(self.time)?;
 
         let guid = rss::Guid {
             value: link.clone(),
             permalink: true,
         };
 
-        rss::Item {
+        Ok(rss::Item {
             guid: Some(guid),
             title: Some(title),
             link: Some(link),
@@ -118,14 +118,13 @@ impl VersionUpdate {
             pub_date: Some(pub_date),
             extensions: super::crates_extensions([("name", self.name), ("version", self.version)]),
             ..Default::default()
-        }
+        })
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
     use claims::assert_ok;
     use crates_io_test_db::TestDatabase;
     use futures_util::future::join_all;
@@ -140,7 +139,8 @@ mod tests {
         let db = TestDatabase::new();
         let mut conn = db.async_connect().await;
 
-        let now = chrono::Utc::now();
+        const DAY: SignedDuration = SignedDuration::from_hours(24);
+        let now = Timestamp::now();
 
         let updates = assert_ok!(load_version_updates(&conn).await);
         assert_eq!(updates.len(), 0);
@@ -149,10 +149,10 @@ mod tests {
 
         // If there are less than NUM_ITEMS versions, they should all be returned
         let futures = [
-            create_version(&conn, foo, "1.0.0", now - Duration::days(123)),
-            create_version(&conn, foo, "1.0.1", now - Duration::days(110)),
-            create_version(&conn, foo, "1.1.0", now - Duration::days(100)),
-            create_version(&conn, foo, "1.2.0", now - Duration::days(90)),
+            create_version(&conn, foo, "1.0.0", now - DAY * 123),
+            create_version(&conn, foo, "1.0.1", now - DAY * 110),
+            create_version(&conn, foo, "1.1.0", now - DAY * 100),
+            create_version(&conn, foo, "1.2.0", now - DAY * 90),
         ];
         join_all(futures).await;
 
@@ -164,7 +164,7 @@ mod tests {
         let mut futures = Vec::new();
         for i in 1..=NUM_ITEMS {
             let version = format!("1.2.{i}");
-            let publish_time = now - Duration::days(90) + Duration::hours(i);
+            let publish_time = now - DAY * 90 + SignedDuration::from_hours(i);
             futures.push(create_version(&conn, foo, version, publish_time));
         }
         join_all(futures).await;
@@ -177,7 +177,7 @@ mod tests {
         let mut futures = Vec::new();
         for i in 1..=(NUM_ITEMS + 10) {
             let version = format!("1.3.{i}");
-            let publish_time = now - Duration::minutes(30) + Duration::seconds(i);
+            let publish_time = now - SignedDuration::from_mins(30) + SignedDuration::from_secs(i);
             futures.push(create_version(&conn, foo, version, publish_time));
         }
         join_all(futures).await;
@@ -200,7 +200,7 @@ mod tests {
         mut conn: &AsyncPgConnection,
         crate_id: i32,
         version: T,
-        publish_time: DateTime<Utc>,
+        publish_time: Timestamp,
     ) -> impl Future<Output = i32> + use<'_, T> {
         let version = version.into();
         let future = diesel::insert_into(versions::table)

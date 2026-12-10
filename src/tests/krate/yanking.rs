@@ -2,7 +2,6 @@ use crate::VersionResponse;
 use crate::builders::PublishBuilder;
 use crate::routes::crates::versions::yank_unyank::YankRequestHelper;
 use crate::util::{RequestHelper, TestApp};
-use chrono::Utc;
 use claims::assert_some_eq;
 use crates_io::rate_limiter::LimitedAction;
 use crates_io::schema::publish_limit_buckets;
@@ -10,6 +9,7 @@ use diesel::ExpressionMethods;
 use diesel_async::RunQueryDsl;
 use googletest::prelude::*;
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::Timestamp;
 use std::time::Duration;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -90,7 +90,7 @@ async fn yank_ratelimit_hit() {
     // Set up the database so it'll think we've massively rate-limited ourselves.
 
     // Ratelimit bucket should next refill in about a year
-    let far_future = Utc::now().naive_utc() + Duration::from_secs(60 * 60 * 24 * 365);
+    let far_future = Timestamp::now() + Duration::from_secs(60 * 60 * 24 * 365);
     diesel::insert_into(publish_limit_buckets::table)
         .values((
             publish_limit_buckets::user_id.eq(token.as_model().user_id),
@@ -128,7 +128,7 @@ async fn yank_ratelimit_expires() {
     // Set up the database so it'll think we've massively ratelimited ourselves
 
     // Ratelimit bucket should next refill right now!
-    let just_now = Utc::now().naive_utc() - Duration::from_millis(500);
+    let just_now = Timestamp::now() - Duration::from_millis(500);
     diesel::insert_into(publish_limit_buckets::table)
         .values((
             publish_limit_buckets::user_id.eq(token.as_model().user_id),

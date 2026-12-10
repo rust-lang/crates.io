@@ -1,5 +1,4 @@
 use crate::util::TestApp;
-use chrono::{TimeDelta, Utc};
 use crates_io::worker::jobs::trustpub::DeleteExpiredTokens;
 use crates_io_database::models::trustpub::NewToken;
 use crates_io_database::schema::trustpub_tokens;
@@ -7,6 +6,7 @@ use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use insta::assert_compact_debug_snapshot;
+use jiff::{SignedDuration, Timestamp};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_expiry() -> anyhow::Result<()> {
@@ -14,7 +14,7 @@ async fn test_expiry() -> anyhow::Result<()> {
     let mut conn = app.db_conn().await;
 
     let token = NewToken {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         hashed_token: &[0xC0, 0xFF, 0xEE],
         crate_ids: &[1],
         trustpub_data: None,
@@ -22,7 +22,7 @@ async fn test_expiry() -> anyhow::Result<()> {
     token.insert(&conn).await?;
 
     let token = NewToken {
-        expires_at: Utc::now() - TimeDelta::minutes(5),
+        expires_at: Timestamp::now() - SignedDuration::from_mins(5),
         hashed_token: &[0xBA, 0xAD, 0xF0, 0x0D],
         crate_ids: &[2],
         trustpub_data: None,

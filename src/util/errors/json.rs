@@ -8,8 +8,8 @@ use super::{AppError, BoxedAppError};
 
 use crate::middleware::log_request::CauseField;
 use crate::rate_limiter::LimitedAction;
-use chrono::{DateTime, Utc};
 use http::{StatusCode, header};
+use jiff::Timestamp;
 
 /// Generates a response with the provided status and description as JSON
 fn json_error(detail: &str, status: StatusCode) -> Response {
@@ -70,13 +70,13 @@ impl AppError for CustomApiError {
 #[display("Too many requests")]
 pub(crate) struct TooManyRequests {
     pub action: LimitedAction,
-    pub retry_after: DateTime<Utc>,
+    pub retry_after: Timestamp,
 }
 
 impl AppError for TooManyRequests {
     fn response(&self) -> Response {
         const HTTP_DATE_FORMAT: &str = "%a, %d %b %Y %T GMT";
-        let retry_after = self.retry_after.format(HTTP_DATE_FORMAT);
+        let retry_after = self.retry_after.strftime(HTTP_DATE_FORMAT);
 
         let detail = format!(
             "{}. Please try again after {retry_after} and see https://crates.io/docs/rate-limits for more details.",

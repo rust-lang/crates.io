@@ -1,9 +1,9 @@
 use crate::worker::jobs::ArchiveIndexBranch;
 use crate::worker::{QUEUE_REPOSITORY, WorkerContext};
 use anyhow::{Context, anyhow};
-use chrono::Utc;
 use crates_io_github::{CreateCommit, GitHubAuth, parse_github_slug};
 use crates_io_worker::BackgroundJob;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use std::time::Instant;
@@ -150,7 +150,7 @@ async fn squash_index(ctx: &WorkerContext) -> anyhow::Result<()> {
 }
 
 fn snapshot_branch_name() -> String {
-    let now = Utc::now().format("%F");
+    let now = Timestamp::now().strftime("%F");
     format!("snapshot-{now}")
 }
 

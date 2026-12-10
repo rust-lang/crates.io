@@ -1,11 +1,11 @@
 mod scopes;
 
 use bon::Builder;
-use chrono::{DateTime, Utc};
 use diesel::dsl::now;
 use diesel::prelude::*;
 use diesel::sql_types::Timestamptz;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 
 pub use self::scopes::{CrateScope, EndpointScope};
 use crate::models::User;
@@ -24,7 +24,7 @@ pub struct NewApiToken {
     pub crate_scopes: Option<Vec<CrateScope>>,
     /// A list of endpoint scopes or `None` for the `legacy` endpoint scope (see RFC #2947)
     pub endpoint_scopes: Option<Vec<EndpointScope>>,
-    pub expired_at: Option<DateTime<Utc>>,
+    pub expired_at: Option<Timestamp>,
 }
 
 impl NewApiToken {
@@ -54,11 +54,11 @@ pub struct ApiToken {
 
     /// The date and time when the token was created.
     #[schema(example = "2017-01-06T14:23:11Z")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// The date and time when the token was last used.
     #[schema(required = true, example = "2021-10-26T11:32:12Z")]
-    pub last_used_at: Option<DateTime<Utc>>,
+    pub last_used_at: Option<Timestamp>,
 
     #[serde(skip)]
     pub revoked: bool,
@@ -77,7 +77,7 @@ pub struct ApiToken {
 
     /// The date and time when the token will expire, or `null`.
     #[schema(required = true, example = "2030-10-26T11:32:12Z")]
-    pub expired_at: Option<DateTime<Utc>>,
+    pub expired_at: Option<Timestamp>,
 }
 
 impl ApiToken {
@@ -122,7 +122,6 @@ impl ApiToken {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
     use claims::assert_some;
 
     #[test]
@@ -132,18 +131,8 @@ mod tests {
             user_id: 23456,
             revoked: false,
             name: "".to_string(),
-            created_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 11)
-                .unwrap()
-                .and_utc(),
-            last_used_at: Some(
-                NaiveDate::from_ymd_opt(2017, 1, 6)
-                    .unwrap()
-                    .and_hms_opt(14, 23, 12)
-                    .unwrap()
-                    .and_utc(),
-            ),
+            created_at: "2017-01-06T14:23:11Z".parse().unwrap(),
+            last_used_at: Some("2017-01-06T14:23:12Z".parse().unwrap()),
             crate_scopes: None,
             endpoint_scopes: None,
             expired_at: None,

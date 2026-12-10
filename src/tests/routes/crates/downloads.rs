@@ -1,12 +1,13 @@
 use crate::builders::{CrateBuilder, VersionBuilder};
 use crate::util::{MockAnonymousUser, RequestHelper, TestApp};
-use chrono::{Duration, Utc};
 use crates_io::schema::{crates, version_downloads, versions};
 use crates_io::views::EncodableVersionDownload;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use http::StatusCode;
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::Timestamp;
+use jiff::tz::Offset;
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -89,13 +90,14 @@ async fn test_download() {
     assert_dl_count(&anon, "foo_download/1.0.0", None, 1).await;
     assert_dl_count(&anon, "foo_download", None, 1).await;
 
-    let yesterday = (Utc::now().date_naive() + Duration::days(-1)).format("%F");
+    let today = Offset::UTC.to_datetime(Timestamp::now()).date();
+    let yesterday = today.yesterday().unwrap();
     let query = format!("before_date={yesterday}");
     assert_dl_count(&anon, "foo_download/1.0.0", Some(&query), 0).await;
     // crate/downloads always returns the last 90 days and ignores date params
     assert_dl_count(&anon, "foo_download", Some(&query), 1).await;
 
-    let tomorrow = (Utc::now().date_naive() + Duration::days(1)).format("%F");
+    let tomorrow = today.tomorrow().unwrap();
     let query = format!("before_date={tomorrow}");
     assert_dl_count(&anon, "foo_download/1.0.0", Some(&query), 1).await;
     assert_dl_count(&anon, "foo_download", Some(&query), 1).await;
@@ -114,7 +116,7 @@ async fn version_downloads_rejects_date_underflow() {
 
     let url = "/api/v1/crates/foo/1.0.0/downloads";
     let response = anon
-        .get_with_query::<()>(url, "before_date=-262143-01-01")
+        .get_with_query::<()>(url, "before_date=-009999-01-01")
         .await;
 
     assert_snapshot!(response.status(), @"400 Bad Request");

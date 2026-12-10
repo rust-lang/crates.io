@@ -35,26 +35,26 @@ async fn run(conn: &mut AsyncPgConnection) -> QueryResult<()> {
     Ok(())
 }
 
-fn cut_off_date() -> chrono::DateTime<chrono::Utc> {
-    chrono::Utc::now() - chrono::TimeDelta::try_weeks(1).unwrap()
+fn cut_off_date() -> jiff::Timestamp {
+    jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 7)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, Utc};
     use crates_io_test_db::TestDatabase;
     use diesel_async::AsyncPgConnection;
     use insta::assert_debug_snapshot;
+    use jiff::Timestamp;
 
     #[tokio::test]
     async fn test_cleanup() {
         let test_db = TestDatabase::new();
         let mut conn = test_db.async_connect().await;
 
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         let cut_off_date = cut_off_date();
-        let one_hour = chrono::Duration::try_hours(1).unwrap();
+        let one_hour = jiff::SignedDuration::from_hours(1);
 
         let inserts = vec![
             ("very-old-file", cut_off_date - one_hour * 30 * 24),
@@ -85,7 +85,7 @@ mod tests {
     }
 
     /// Insert a list of paths and times into the `processed_log_files` table.
-    async fn insert(conn: &mut AsyncPgConnection, inserts: Vec<(&str, DateTime<Utc>)>) {
+    async fn insert(conn: &mut AsyncPgConnection, inserts: Vec<(&str, Timestamp)>) {
         let inserts = inserts
             .into_iter()
             .map(|(path, time)| {
