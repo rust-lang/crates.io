@@ -2485,9 +2485,9 @@ dependencies = [
 
 [[package]]
 name = "diesel_derives"
-version = "2.4.0"
+version = "2.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "90c0b085880f70a6668dd2365040f4dd07aaf6ebe9e6b8626528efcb0553a780"
+checksum = "bc832d4506caa226aca5e05ac947428b5896643aa9105fa11ee1c716f2def476"
 dependencies = [
  "diesel_attribute_parser",
  "diesel_table_macro_syntax",
