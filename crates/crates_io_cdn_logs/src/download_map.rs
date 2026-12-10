@@ -1,12 +1,12 @@
-use chrono::NaiveDate;
 use derive_more::Deref;
 use foldhash::quality::FixedState;
+use jiff::civil::Date;
 use semver::Version;
 use std::collections::{HashMap, HashSet, hash_map};
 use std::fmt::Debug;
 
 #[derive(Clone, Default, Deref)]
-pub struct DownloadsMap(HashMap<(String, Version, NaiveDate), u64, FixedState>);
+pub struct DownloadsMap(HashMap<(String, Version, Date), u64, FixedState>);
 
 impl DownloadsMap {
     pub fn new() -> Self {
@@ -14,12 +14,12 @@ impl DownloadsMap {
     }
 
     /// Increments the download count for the given crate version on the given date.
-    pub fn add(&mut self, name: String, version: Version, date: NaiveDate) {
+    pub fn add(&mut self, name: String, version: Version, date: Date) {
         self.add_count(name, version, date, 1);
     }
 
     /// Adds `count` downloads for the given crate version on the given date.
-    pub fn add_count(&mut self, name: String, version: Version, date: NaiveDate, count: u64) {
+    pub fn add_count(&mut self, name: String, version: Version, date: Date, count: u64) {
         *self.0.entry((name, version, date)).or_default() += count;
     }
 
@@ -35,8 +35,8 @@ impl DownloadsMap {
 }
 
 impl IntoIterator for DownloadsMap {
-    type Item = ((String, Version, NaiveDate), u64);
-    type IntoIter = hash_map::IntoIter<(String, Version, NaiveDate), u64>;
+    type Item = ((String, Version, Date), u64);
+    type IntoIter = hash_map::IntoIter<(String, Version, Date), u64>;
 
     fn into_iter(self) -> Self::IntoIter {
         self.0.into_iter()
@@ -68,7 +68,6 @@ impl Debug for DownloadsMap {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
     use insta::assert_debug_snapshot;
     use semver::Version;
 
@@ -76,7 +75,7 @@ mod tests {
         downloads.add(
             name.to_string(),
             version.parse::<Version>().unwrap(),
-            date.parse::<NaiveDate>().unwrap(),
+            date.parse::<Date>().unwrap(),
         );
     }
 

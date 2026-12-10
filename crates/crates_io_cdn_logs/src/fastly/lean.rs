@@ -3,8 +3,8 @@
 use crate::DownloadsMap;
 use crate::date::parse_date;
 use anyhow::Context;
-use chrono::NaiveDate;
 use foldhash::quality::FixedState;
+use jiff::civil::Date;
 use semver::Version;
 use std::collections::HashMap;
 
@@ -31,7 +31,7 @@ impl LeanLines {
     }
 }
 
-fn parse(line: &str) -> anyhow::Result<(NaiveDate, &str, Version)> {
+fn parse(line: &str) -> anyhow::Result<(Date, &str, Version)> {
     let (date, rest) = line.split_once('\t').context("Missing crate name")?;
     let (name, version) = rest.split_once('\t').context("Missing version")?;
     anyhow::ensure!(!name.is_empty(), "Missing crate name");

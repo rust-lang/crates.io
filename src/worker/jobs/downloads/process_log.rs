@@ -1,7 +1,6 @@
 use crate::config::CdnLogStorageConfig;
 use crate::worker::{QUEUE_DOWNLOADS, WorkerContext};
 use anyhow::Context;
-use chrono::NaiveDate;
 use crates_io_cdn_logs::{Decompressor, DownloadsMap, count_downloads};
 use crates_io_worker::BackgroundJob;
 use derive_more::Constructor;
@@ -11,6 +10,7 @@ use diesel::{QueryResult, select};
 use diesel_async::pooled_connection::deadpool::Pool;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use futures_util::TryStreamExt;
+use jiff::civil::Date;
 use object_store::aws::AmazonS3Builder;
 use object_store::local::LocalFileSystem;
 use object_store::memory::InMemory;
@@ -183,12 +183,12 @@ table! {
 struct NewDownload {
     name: String,
     version: String,
-    date: NaiveDate,
+    date: Date,
     downloads: i64,
 }
 
-impl From<((String, Version, NaiveDate), u64)> for NewDownload {
-    fn from(((name, version, date), downloads): ((String, Version, NaiveDate), u64)) -> Self {
+impl From<((String, Version, Date), u64)> for NewDownload {
+    fn from(((name, version, date), downloads): ((String, Version, Date), u64)) -> Self {
         Self {
             name,
             version: version.to_string(),
@@ -404,6 +404,7 @@ mod tests {
     use crates_io_test_db::TestDatabase;
     use diesel_async::pooled_connection::AsyncDieselConnectionManager;
     use insta::assert_debug_snapshot;
+    use jiff::ToSpan;
 
     const CLOUDFRONT_PATH: &str =
         "cloudfront/static.crates.io/E35K556QRQDZXW.2024-01-16-16.d01d5f13.gz";
@@ -453,9 +454,9 @@ mod tests {
         let mut conn = db_pool.get().await.unwrap();
         create_crate_and_version("foo", "1.0.0", &mut conn).await;
 
-        let first_date = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
+        let first_date = jiff::civil::date(2024, 1, 1);
         let mut downloads = DownloadsMap::new();
-        for date in first_date.iter_days().take(12_345) {
+        for date in first_date.series(1.day()).take(12_345) {
             downloads.add("foo".to_string(), Version::new(1, 0, 0), date);
         }
 
@@ -558,7 +559,7 @@ mod tests {
     /// [`Vec`] of tuples.
     async fn query_all_version_downloads(
         mut conn: &AsyncPgConnection,
-    ) -> Vec<(String, String, i32, i32, NaiveDate, bool)> {
+    ) -> Vec<(String, String, i32, i32, Date, bool)> {
         version_downloads::table
             .inner_join(versions::table)
             .inner_join(crates::table.on(versions::crate_id.eq(crates::id)))
