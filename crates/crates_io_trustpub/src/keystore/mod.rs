@@ -3,7 +3,7 @@ pub mod load_jwks;
 
 use async_trait::async_trait;
 pub use r#impl::RealOidcKeyStore;
-use jsonwebtoken::errors::Error;
+use jsonwebtoken::errors::{Error, ErrorKind};
 use jsonwebtoken::jwk::Jwk;
 use jsonwebtoken::{Algorithm, DecodingKey};
 
@@ -16,9 +16,28 @@ pub struct OidcKey {
 }
 
 impl OidcKey {
+    /// Creates an [`OidcKey`] from a JWK, bound to the algorithm declared in
+    /// its `alg` parameter (see RFC 8725, section 3.1).
+    ///
+    /// Keys without an `alg`, with an algorithm outside of the allowlist
+    /// below, or with an algorithm that does not match the key type are
+    /// rejected.
     pub fn from_jwk(jwk: &Jwk) -> Result<Self, Error> {
+        let Some(key_algorithm) = jwk.common.key_algorithm else {
+            return Err(ErrorKind::MissingAlgorithm.into());
+        };
+
+        use Algorithm::{ES384, PS256, PS384, PS512, RS256, RS384, RS512};
+        let algorithm = match Algorithm::try_from(key_algorithm)? {
+            algorithm @ (RS256 | RS384 | RS512 | PS256 | PS384 | PS512 | ES384) => algorithm,
+            _ => return Err(ErrorKind::InvalidAlgorithm.into()),
+        };
+
         let decoding_key = DecodingKey::from_jwk(jwk)?;
-        let algorithm = Algorithm::RS256;
+        if algorithm.family() != decoding_key.family() {
+            return Err(ErrorKind::InvalidAlgorithm.into());
+        }
+
         Ok(Self {
             decoding_key,
             algorithm,

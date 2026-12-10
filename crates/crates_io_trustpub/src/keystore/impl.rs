@@ -35,9 +35,9 @@ impl Cache {
 
     /// Updates the key cache with a new JWK Set, replacing all existing keys.
     ///
-    /// This method clears the current cache and populates it with decoding keys
-    /// from the provided JWK Set. Keys without a key ID and keys that cannot be
-    /// turned into a decoding key, for example because of an unsupported
+    /// This method clears the current cache and populates it with keys from
+    /// the provided JWK Set. Keys without a key ID and keys that
+    /// [`OidcKey::from_jwk()`] rejects, for example because of an unsupported
     /// algorithm, are skipped with a warning.
     /// The cache's last update timestamp is set to the current time.
     fn update(&mut self, jwks: &JwkSet) {
@@ -48,7 +48,14 @@ impl Cache {
                     Ok(oidc_key) => {
                         self.keys.insert(key_id.clone(), oidc_key);
                     }
-                    Err(err) => warn!("Skipping unusable OIDC key {key_id}: {err}"),
+                    Err(err) => {
+                        let algorithm = key.common.key_algorithm;
+                        warn!(
+                            oidc_key.id = %key_id,
+                            oidc_key.algorithm = ?algorithm,
+                            "Skipping unusable OIDC key {key_id} with algorithm {algorithm:?}: {err}",
+                        );
+                    }
                 }
             } else {
                 warn!("OIDC key without a key ID found, skipping.");
@@ -227,15 +234,10 @@ mod tests {
         let mut cache = Cache::default();
         cache.update(&jwks);
         let expected = [
-            ("eddsa", Algorithm::RS256),
-            ("es256", Algorithm::RS256),
-            ("es384", Algorithm::RS256),
-            ("hs256", Algorithm::RS256),
-            ("ps256", Algorithm::RS256),
+            ("es384", Algorithm::ES384),
+            ("ps256", Algorithm::PS256),
             ("rs256", Algorithm::RS256),
-            ("rs512", Algorithm::RS256),
-            ("rsa-with-ec-alg", Algorithm::RS256),
-            ("rsa-without-alg", Algorithm::RS256),
+            ("rs512", Algorithm::RS512),
         ];
         assert_eq!(cached_algorithms(&cache), expected);
     }
