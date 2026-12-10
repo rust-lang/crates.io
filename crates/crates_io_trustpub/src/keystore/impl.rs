@@ -271,4 +271,51 @@ mod tests {
         assert!(cache.keys.is_empty());
         assert_some!(cache.last_update);
     }
+
+    fn mock_jwks_endpoint(server: &mut mockito::ServerGuard, keys: Vec<Value>) -> mockito::Mock {
+        server
+            .mock("GET", "/.well-known/jwks")
+            .with_header("content-type", "application/json")
+            .with_body(json!({ "keys": keys }).to_string())
+    }
+
+    #[tokio::test]
+    async fn test_get_oidc_key_with_changed_algorithm() -> anyhow::Result<()> {
+        let mut server = mockito::Server::new_async().await;
+        let issuer_uri = server.url();
+
+        let config = json!({ "jwks_uri": format!("{issuer_uri}/.well-known/jwks") });
+        let _config_mock = server
+            .mock("GET", "/.well-known/openid-configuration")
+            .with_header("content-type", "application/json")
+            .with_body(config.to_string())
+            .create_async()
+            .await;
+
+        let jwks_mock = mock_jwks_endpoint(&mut server, vec![rsa_key("a")])
+            .create_async()
+            .await;
+
+        let store = RealOidcKeyStore::new(issuer_uri);
+        let key = assert_some!(store.get_oidc_key("a").await?);
+        assert_eq!(key.algorithm, Algorithm::RS256);
+
+        // The provider now declares a different algorithm for the same key ID.
+        jwks_mock.remove_async().await;
+        let mut rs512 = rsa_key("a");
+        rs512["alg"] = json!("RS512");
+        let jwks_mock = mock_jwks_endpoint(&mut server, vec![rs512])
+            .expect(0)
+            .create_async()
+            .await;
+
+        // Move the cache out of the refresh cooldown.
+        store.cache.write().await.last_update = None;
+
+        let key = assert_some!(store.get_oidc_key("a").await?);
+        assert_eq!(key.algorithm, Algorithm::RS256);
+        jwks_mock.assert_async().await;
+
+        Ok(())
+    }
 }
