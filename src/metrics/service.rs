@@ -1,6 +1,7 @@
 use crate::schema::{background_jobs, crates, versions};
 use crate::util::errors::AppResult;
 use chrono::Duration;
+use diesel::data_types::PgInterval;
 use diesel::dsl::{count_star, min, now};
 use diesel::prelude::*;
 use diesel::sql_types::Interval;
@@ -49,12 +50,13 @@ impl ServiceMetricsSnapshot {
                 count_star(),
                 oldest_age,
             ))
-            .load::<(String, i16, i64, Duration)>(conn)
+            .load::<(String, i16, i64, PgInterval)>(conn)
             .await?;
 
         let background_jobs = queued_jobs
             .into_iter()
             .map(|(job, priority, count, oldest_age)| {
+                let oldest_age = interval_to_duration(oldest_age);
                 let stats = BackgroundJobStats { count, oldest_age };
                 ((priority.to_string(), job), stats)
             })
@@ -66,6 +68,14 @@ impl ServiceMetricsSnapshot {
             background_jobs,
         })
     }
+}
+
+/// Converts the result of a timestamp subtraction to a duration.
+///
+/// Postgres expresses timestamp differences as days of exactly 24 hours plus a
+/// time of day and never sets the months part.
+fn interval_to_duration(interval: PgInterval) -> Duration {
+    Duration::days(interval.days.into()) + Duration::microseconds(interval.microseconds)
 }
 
 #[cfg(test)]
