@@ -103,7 +103,7 @@ let runner = Runner::new(connection_pool, app_context)
         queue.num_workers(2).poll_interval(Duration::from_secs(5))
     });
 
-let handle = runner.start();
+let mut handle = runner.start();
 handle.wait_for_shutdown().await;
 ```
 
