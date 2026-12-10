@@ -32,7 +32,7 @@
                 {% for file in files %}
                     <tr>
                         <td><a href="{{ file.name }}">{{ file.name }}</a></td>
-                        <td style="padding-left: 1em; text-align: right">{{ file.size }}</td>
+                        <td style="padding-left: 1em; text-align: right">{{ file.size | filesize }}</td>
                     </tr>
                 {% endfor %}
             </tbody>

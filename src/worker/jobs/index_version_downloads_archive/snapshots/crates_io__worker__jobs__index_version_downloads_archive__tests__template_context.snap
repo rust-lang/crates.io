@@ -36,22 +36,22 @@ expression: files.to_html()?
                 
                     <tr>
                         <td><a href="2024-08-01.csv">2024-08-01.csv</a></td>
-                        <td style="padding-left: 1em; text-align: right">138</td>
+                        <td style="padding-left: 1em; text-align: right">138 B</td>
                     </tr>
                 
                     <tr>
                         <td><a href="2024-07-31.csv">2024-07-31.csv</a></td>
-                        <td style="padding-left: 1em; text-align: right">123</td>
+                        <td style="padding-left: 1em; text-align: right">123 B</td>
                     </tr>
                 
                     <tr>
                         <td><a href="2024-07-30.csv">2024-07-30.csv</a></td>
-                        <td style="padding-left: 1em; text-align: right">124</td>
+                        <td style="padding-left: 1em; text-align: right">124 B</td>
                     </tr>
                 
                     <tr>
                         <td><a href="2024-07-29.csv">2024-07-29.csv</a></td>
-                        <td style="padding-left: 1em; text-align: right">234</td>
+                        <td style="padding-left: 1em; text-align: right">234 B</td>
                     </tr>
                 
             </tbody>

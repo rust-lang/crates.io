@@ -129,8 +129,31 @@ impl FileSet {
             files => Serde(self),
         };
 
-        Ok(Environment::new().render_str(template, context)?)
+        let mut env = Environment::new();
+        env.add_filter("filesize", format_size);
+        Ok(env.render_str(template, context)?)
     }
+}
+
+/// Formats a byte count with decimal units, like `4.1 MB`.
+fn format_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+
+    if bytes < 1000 {
+        return format!("{bytes} B");
+    }
+
+    let mut size = bytes as f64 / 1000.;
+    let mut unit = UNITS[0];
+    for next_unit in &UNITS[1..] {
+        if size < 1000. {
+            break;
+        }
+        size /= 1000.;
+        unit = next_unit;
+    }
+
+    format!("{size:.1} {unit}")
 }
 
 #[derive(Serialize, Debug, Eq)]
@@ -190,6 +213,17 @@ mod tests {
     use object_store::memory::InMemory;
 
     use super::*;
+
+    #[test]
+    fn test_format_size() {
+        assert_eq!(format_size(0), "0 B");
+        assert_eq!(format_size(999), "999 B");
+        assert_eq!(format_size(1_000), "1.0 KB");
+        assert_eq!(format_size(45_200), "45.2 KB");
+        assert_eq!(format_size(4_132_447), "4.1 MB");
+        assert_eq!(format_size(3_612_345_678), "3.6 GB");
+        assert_eq!(format_size(1_234_567_890_123), "1.2 TB");
+    }
 
     #[tokio::test]
     async fn test_generate_html() -> anyhow::Result<()> {
