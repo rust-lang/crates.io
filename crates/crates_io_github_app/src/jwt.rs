@@ -1,4 +1,4 @@
-use chrono::Utc;
+use jiff::Timestamp;
 use jsonwebtoken::{Algorithm, EncodingKey, Header, encode};
 use secrecy::SecretString;
 use serde::{Deserialize, Serialize};
@@ -16,7 +16,7 @@ pub struct Claims {
 /// and `exp` is set 9 minutes in the future (below GitHub's 10-minute
 /// maximum). The `iss` claim carries the app's client id.
 pub fn build_jwt(client_id: &str, key: &EncodingKey) -> anyhow::Result<SecretString> {
-    let now = Utc::now().timestamp();
+    let now = Timestamp::now().as_second();
     let claims = Claims {
         iat: now - 60,
         exp: now + 9 * 60,
@@ -50,7 +50,7 @@ mod tests {
         let claims = decode::<Claims>(token.expose_secret(), &decoding_key, &validation)
             .unwrap()
             .claims;
-        let now = Utc::now().timestamp();
+        let now = Timestamp::now().as_second();
 
         let threshold_sec = 5;
         assert_eq!(claims.iss, "Iv1.abc123");

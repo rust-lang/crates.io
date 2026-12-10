@@ -1,7 +1,7 @@
 use anyhow::Context;
 use async_trait::async_trait;
-use chrono::{DateTime, TimeDelta, Utc};
 use header::HeaderName;
+use jiff::{SignedDuration, Timestamp};
 use jsonwebtoken::EncodingKey;
 use reqwest::{Client, StatusCode, header};
 use secrecy::{ExposeSecret, SecretString};
@@ -28,7 +28,7 @@ const GITHUB_API_VERSION: &str = "2022-11-28";
 
 /// Refresh the cached access token when it has less than this much time
 /// left before expiry.
-const REFRESH_MARGIN: TimeDelta = TimeDelta::minutes(5);
+const REFRESH_MARGIN: SignedDuration = SignedDuration::from_mins(5);
 
 /// Total timeout for any single HTTP request against the GitHub API.
 /// 30s guards against a completely hung connection while leaving plenty
@@ -68,7 +68,7 @@ struct State {
 #[derive(Debug, Deserialize)]
 struct AccessToken {
     token: SecretString,
-    expires_at: DateTime<Utc>,
+    expires_at: Timestamp,
 }
 
 impl AccessToken {
@@ -76,7 +76,7 @@ impl AccessToken {
     /// the server-reported `expires_at` minus [`REFRESH_MARGIN`], so
     /// callers always have at least that much time to use the token
     /// before it actually expires.
-    fn valid_until(&self) -> DateTime<Utc> {
+    fn valid_until(&self) -> Timestamp {
         self.expires_at - REFRESH_MARGIN
     }
 }
@@ -211,7 +211,7 @@ impl GitHubApp for GitHubAppClient {
         let mut state = self.state.lock().await;
 
         if let Some(cached) = &state.token
-            && Utc::now() < cached.valid_until()
+            && Timestamp::now() < cached.valid_until()
         {
             debug!(
                 "reusing cached installation access token (expires at {})",
@@ -278,18 +278,17 @@ mod tests {
         GitHubAppClient::with_base_url(CLIENT_ID, TEST_PRIVATE_KEY_PEM, ORG, api_base_url).unwrap()
     }
 
-    fn access_token_body(token: &str, expires_at: DateTime<Utc>) -> String {
+    fn access_token_body(token: &str, expires_at: Timestamp) -> String {
         format!(
             r#"{{"token": "{}", "expires_at": "{}"}}"#,
-            token,
-            expires_at.to_rfc3339()
+            token, expires_at
         )
     }
 
     #[tokio::test]
     async fn cached_token_reused_across_calls() {
         let mut server = mock_server().await;
-        let expires_at = Utc::now() + TimeDelta::hours(1);
+        let expires_at = Timestamp::now() + SignedDuration::from_hours(1);
 
         let _installation_mock = server
             .mock("GET", "/orgs/rust-lang/installation")
@@ -325,7 +324,7 @@ mod tests {
         // Both tokens expire inside the refresh margin, forcing the
         // second call to mint a fresh token while reusing the cached
         // installation id.
-        let soon = Utc::now() + TimeDelta::minutes(1);
+        let soon = Timestamp::now() + SignedDuration::from_mins(1);
 
         let _installation_mock = server
             .mock("GET", "/orgs/rust-lang/installation")
@@ -355,8 +354,8 @@ mod tests {
     #[tokio::test]
     async fn refetches_installation_id_after_404() {
         let mut server = mock_server().await;
-        let soon = Utc::now() + TimeDelta::minutes(1);
-        let far = Utc::now() + TimeDelta::hours(1);
+        let soon = Timestamp::now() + SignedDuration::from_mins(1);
+        let far = Timestamp::now() + SignedDuration::from_hours(1);
 
         // First call primes the cache with installation id 42 and a
         // short-lived token (expires inside the refresh margin, so the
