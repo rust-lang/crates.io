@@ -5,6 +5,7 @@ use anyhow::Context;
 use crates_io_database::models::CloudFrontDistribution;
 use crates_io_worker::BackgroundJob;
 use futures_util::TryStreamExt;
+use jiff::civil::Date;
 use object_store::{ObjectMeta, ObjectStore, ObjectStoreExt};
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
@@ -163,10 +164,17 @@ impl TryFrom<ObjectMeta> for File {
 
     fn try_from(object: ObjectMeta) -> Result<Self, Self::Error> {
         match object.location.filename() {
-            Some(filename) if filename.ends_with(".csv") => Ok(Self {
-                name: filename.to_string(),
-                size: object.size,
-            }),
+            Some(filename) if filename.ends_with(".csv") => {
+                let stem = filename.trim_end_matches(".csv");
+                Date::strptime("%Y-%m-%d", stem).with_context(|| {
+                    format!("ignoring CSV file without a date name: {filename}")
+                })?;
+
+                Ok(Self {
+                    name: filename.to_string(),
+                    size: object.size,
+                })
+            }
             Some(filename) => Err(anyhow::anyhow!("ignoring non-CSV file: {filename}")),
             None => Err(anyhow::anyhow!(
                 "cannot get filename for object: {object:?}"
@@ -246,7 +254,6 @@ mod tests {
         assert_that!(
             filenames,
             container_eq([
-                "notes.csv",
                 "2024-08-01.csv",
                 "2024-07-31.csv",
                 "2024-07-30.csv",

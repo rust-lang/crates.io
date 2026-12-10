@@ -35,11 +35,6 @@ expression: files.to_html()?
             <tbody>
                 
                     <tr>
-                        <td><a href="notes.csv">notes.csv</a></td>
-                        <td style="padding-left: 1em; text-align: right">10</td>
-                    </tr>
-                
-                    <tr>
                         <td><a href="2024-08-01.csv">2024-08-01.csv</a></td>
                         <td style="padding-left: 1em; text-align: right">138</td>
                     </tr>
