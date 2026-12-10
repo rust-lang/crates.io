@@ -1449,7 +1449,6 @@ dependencies = [
  "base64 0.23.1",
  "bon",
  "bytes",
- "chrono",
  "claims",
  "clap",
  "colored 3.1.1",
@@ -2447,7 +2446,6 @@ checksum = "1ac315e5813dd853251e69c1606af087992f6018c73a9e9d19d3b75ff676d35e"
 dependencies = [
  "bitflags 2.13.2",
  "byteorder",
- "chrono",
  "diesel_derives",
  "downcast-rs",
  "itoa",

@@ -109,13 +109,12 @@ crates_io_version = { path = "crates/crates_io_version" }
 crates_io_zulip = { path = "crates/crates_io_zulip" }
 crates_io_worker = { path = "crates/crates_io_worker" }
 csv = "=1.4.0"
-chrono = { version = "=0.4.45", default-features = false, features = ["serde"] }
 clap = { version = "=4.6.10", features = ["derive", "env", "unicode", "wrap_help"] }
 cookie = { version = "=0.18.3", features = ["secure"] }
 deadpool-runtime = { version = "=0.3.1", features = ["tokio_1"] }
 derive_more = { version = "=2.1.1", features = ["constructor", "deref", "deref_mut", "display"] }
 dialoguer = "=0.12.1"
-diesel = { version = "=2.4.1", features = ["postgres", "serde_json", "chrono", "jiff"] }
+diesel = { version = "=2.4.1", features = ["postgres", "serde_json", "jiff"] }
 diesel-async = { version = "=0.10.1", features = ["async-connection-wrapper", "deadpool", "postgres"] }
 diesel_full_text_search = "=2.3.1"
 diesel_migrations = { version = "=2.4.0", features = ["postgres"] }
@@ -170,7 +169,7 @@ tracing-opentelemetry = { version = "=0.34.0", default-features = false }
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "json"] }
 typomania = { version = "=0.2.0", default-features = false }
 url = "=2.5.9"
-utoipa = { version = "=6.0.0", features = ["chrono", "jiff_0_2"] }
+utoipa = { version = "=6.0.0", features = ["jiff_0_2"] }
 utoipa-axum = "=0.3.0"
 uuid = { version = "=1.29.3", features = ["v4"] }
 
