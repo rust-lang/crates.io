@@ -126,12 +126,64 @@ impl FileSet {
 
         let template = include_str!("index.html.j2");
         let context = context! {
-            files => Serde(self),
+            page => Serde(IndexPage::new(self)),
         };
 
         let mut env = Environment::new();
         env.add_filter("filesize", format_size);
         Ok(env.render_str(template, context)?)
+    }
+}
+
+/// Template context for `index.html`, with the files grouped by year and month, newest first.
+#[derive(Serialize)]
+struct IndexPage<'a> {
+    latest: Option<&'a File>,
+    first_date: Option<Date>,
+    years: Vec<YearGroup<'a>>,
+}
+
+/// The archived files of one calendar year.
+#[derive(Serialize)]
+struct YearGroup<'a> {
+    year: i16,
+    /// Total size of all files of the year in bytes.
+    size: u64,
+    months: Vec<MonthGroup<'a>>,
+}
+
+/// The archived files of one calendar month.
+#[derive(Serialize)]
+struct MonthGroup<'a> {
+    /// Month name and year, like `September 2026`.
+    name: String,
+    files: Vec<&'a File>,
+}
+
+impl<'a> IndexPage<'a> {
+    fn new(file_set: &'a FileSet) -> Self {
+        let files: Vec<&File> = file_set.0.iter().collect();
+
+        let years = files
+            .chunk_by(|a, b| a.date.year() == b.date.year())
+            .map(|year_files| YearGroup {
+                year: year_files[0].date.year(),
+                size: year_files.iter().map(|file| file.size).sum(),
+                months: year_files
+                    .chunk_by(|a, b| a.date.month() == b.date.month())
+                    .map(|month_files| MonthGroup {
+                        name: month_files[0].date.strftime("%B %Y").to_string(),
+                        files: month_files.to_vec(),
+                    })
+                    .collect(),
+            })
+            .collect();
+
+        Self {
+            latest: files.first().copied(),
+            first_date: files.last().map(|file| file.date),
+            years,
+        }
     }
 }
 
@@ -160,6 +212,9 @@ fn format_size(bytes: u64) -> String {
 struct File {
     name: String,
     size: u64,
+    /// The day whose downloads the file contains, parsed from its name.
+    #[serde(skip)]
+    date: Date,
 }
 
 impl Ord for File {
@@ -189,13 +244,14 @@ impl TryFrom<ObjectMeta> for File {
         match object.location.filename() {
             Some(filename) if filename.ends_with(".csv") => {
                 let stem = filename.trim_end_matches(".csv");
-                Date::strptime("%Y-%m-%d", stem).with_context(|| {
+                let date = Date::strptime("%Y-%m-%d", stem).with_context(|| {
                     format!("ignoring CSV file without a date name: {filename}")
                 })?;
 
                 Ok(Self {
                     name: filename.to_string(),
                     size: object.size,
+                    date,
                 })
             }
             Some(filename) => Err(anyhow::anyhow!("ignoring non-CSV file: {filename}")),
@@ -291,7 +347,8 @@ mod tests {
                 "2024-08-01.csv",
                 "2024-07-31.csv",
                 "2024-07-30.csv",
-                "2024-07-29.csv"
+                "2024-07-29.csv",
+                "2023-12-31.csv"
             ]),
         );
 
@@ -309,6 +366,7 @@ mod tests {
             ("2024-07-30.csv", 124),
             ("2024-08-01.csv", 138),
             ("2024-07-29.csv", 234),
+            ("2023-12-31.csv", 1500),
             // A CSV file whose name is not a date.
             ("notes.csv", 10),
             // Now for the junk that we want to ignore. Let's put in an index.

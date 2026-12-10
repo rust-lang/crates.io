@@ -1,41 +1,234 @@
 <!DOCTYPE HTML>
-<html>
+<html lang="en">
     <head>
         <meta charset="utf-8">
-        <title>crates.io version download archives</title>
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Historical download counts - crates.io: Rust Package Registry</title>
+        <style>
+            :root {
+                --bg: #fff;
+                --fg: #1f2328;
+                --muted: #59636e;
+                --border: #d1d9e0;
+                --accent: #0969da;
+                --code: #eff2f5;
+                --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+                color-scheme: light;
+            }
+
+            @media (prefers-color-scheme: dark) {
+                :root {
+                    --bg: #0d1117;
+                    --fg: #e6edf3;
+                    --muted: #9198a1;
+                    --border: #30363d;
+                    --accent: #4493f8;
+                    --code: #262c36;
+                    color-scheme: dark;
+                }
+            }
+
+            body {
+                margin: 0;
+                background: var(--bg);
+                color: var(--fg);
+                font: 15px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+            }
+
+            main {
+                max-width: 46rem;
+                margin: 0 auto;
+                padding: 2.5rem 1rem 4rem;
+            }
+
+            h1 {
+                font-size: 1.6rem;
+                line-height: 1.25;
+                margin: 0 0 .25rem;
+            }
+
+            a {
+                color: var(--accent);
+            }
+
+            code {
+                background: var(--code);
+                padding: .1em .35em;
+                border-radius: 4px;
+                font-size: .88em;
+            }
+
+            .subtitle,
+            .size {
+                color: var(--muted);
+            }
+
+            .subtitle {
+                margin: 0 0 1.25rem;
+            }
+
+            .size {
+                font-variant-numeric: tabular-nums;
+                white-space: nowrap;
+            }
+
+            .latest {
+                display: flex;
+                align-items: center;
+                gap: .75rem;
+                border: 1px solid var(--border);
+                border-radius: 8px;
+                padding: 1rem;
+                margin: 1.25rem 0;
+            }
+
+            .latest svg {
+                flex: none;
+                color: var(--accent);
+            }
+
+            .latest-label {
+                display: block;
+                color: var(--muted);
+                font-size: .85rem;
+            }
+
+            .latest a {
+                font-weight: 600;
+                font-family: var(--mono);
+            }
+
+            details {
+                border-top: 1px solid var(--border);
+            }
+
+            details:last-of-type {
+                border-bottom: 1px solid var(--border);
+            }
+
+            summary {
+                display: flex;
+                align-items: center;
+                gap: .4rem;
+                padding: .55rem .25rem;
+                cursor: pointer;
+                list-style: none;
+            }
+
+            summary::-webkit-details-marker {
+                display: none;
+            }
+
+            summary svg {
+                flex: none;
+                color: var(--muted);
+                transition: transform .15s ease;
+            }
+
+            details[open] > summary svg {
+                transform: rotate(90deg);
+            }
+
+            .year {
+                font-weight: 600;
+                font-size: 1.05rem;
+            }
+
+            summary .size {
+                margin-left: auto;
+                font-size: .9rem;
+            }
+
+            section {
+                margin: 0 0 .75rem 1.6rem;
+            }
+
+            h3 {
+                margin: .5rem 0 .3rem;
+                color: var(--muted);
+                font-size: .78rem;
+                letter-spacing: .05em;
+                text-transform: uppercase;
+            }
+
+            ul {
+                margin: 0;
+                padding: 0;
+                list-style: none;
+                columns: 3 11rem;
+                column-gap: 2rem;
+            }
+
+            li {
+                display: flex;
+                justify-content: space-between;
+                gap: 1rem;
+                padding: .05rem 0;
+                font-size: .88rem;
+                break-inside: avoid;
+            }
+
+            li a {
+                font-family: var(--mono);
+                text-decoration: none;
+            }
+
+            li a:hover {
+                text-decoration: underline;
+            }
+        </style>
     </head>
     <body>
-        <h1>crates.io version download archives</h1>
+        <main>
+            <h1>Historical download counts</h1>
+            {% if page.first_date %}
+                <p class="subtitle">Daily CSV files since {{ page.first_date }}</p>
+            {% endif %}
 
-        <p>
-            This archive contains how many time a version of a crate was downloaded.
-            Each CSV file has two columns: the <code>version_id</code> and the number of downloads.
-            <br>
-            The <code>version_id</code> is the <code>id</code> column of the <code>versions</code>
-            table in the database.
-            You can download the latest database dump by following the instructions
-            <a href="https://crates.io/data-access#database-dumps">here</a>.
-        </p>
+            <p>
+                Each CSV file contains the number of downloads per crate version for a single day,
+                with two columns: <code>version_id</code> and <code>downloads</code>.
+                The <code>version_id</code> matches the <code>id</code> column of the <code>versions</code>
+                table in the <a href="https://crates.io/data-access#database-dumps">crates.io database dump</a>.
+            </p>
 
-        <p>
-            This index is also available <a href="index.json">in JSON form</a>.
-        </p>
+            <p>
+                A machine-readable list of all files with their sizes is available at
+                <a href="index.json"><code>index.json</code></a>.
+            </p>
 
-        <table>
-            <thead>
-                <tr>
-                    <th>File</th>
-                    <th style="padding-left: 1em">Size</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for file in files %}
-                    <tr>
-                        <td><a href="{{ file.name }}">{{ file.name }}</a></td>
-                        <td style="padding-left: 1em; text-align: right">{{ file.size | filesize }}</td>
-                    </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+            {% if page.latest %}
+                <div class="latest">
+                    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3v10m0 0-4-4m4 4 4-4M4 16h12" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                    <div>
+                        <span class="latest-label">Latest file</span>
+                        <a href="{{ page.latest.name }}">{{ page.latest.name }}</a>
+                        <span class="size">{{ page.latest.size | filesize }}</span>
+                    </div>
+                </div>
+            {% else %}
+                <p>No files have been archived yet.</p>
+            {% endif %}
+
+            {% for year in page.years %}
+                <details{% if loop.first %} open{% endif %}>
+                    <summary>
+                        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                        <span class="year">{{ year.year }}</span>
+                        <span class="size">{{ year.size | filesize }}</span>
+                    </summary>
+                    {% for month in year.months %}
+                        <section>
+                            <h3>{{ month.name }}</h3>
+                            <ul>
+                                {% for file in month.files %}
+                                    <li><a href="{{ file.name }}">{{ file.name }}</a> <span class="size">{{ file.size | filesize }}</span></li>
+                                {% endfor %}
+                            </ul>
+                        </section>
+                    {% endfor %}
+                </details>
+            {% endfor %}
+        </main>
     </body>
 </html>
