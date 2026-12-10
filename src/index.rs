@@ -7,7 +7,9 @@ use crate::schema::crates;
 use anyhow::Context;
 use crates_io_index::features::split_features;
 use diesel::prelude::*;
+use diesel::result::Error::DeserializationError;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use tracing::{debug, instrument, warn};
 
 #[instrument(skip_all, fields(krate.name = ?name))]
@@ -116,6 +118,9 @@ pub async fn index_metadata(
                 (Some(features2), Some(2))
             };
 
+            let pubtime = Timestamp::from_microsecond(version.created_at.timestamp_micros())
+                .map_err(|error| DeserializationError(error.into()))?;
+
             let krate = crates_io_index::Crate {
                 name: krate.name.clone(),
                 vers: version.num.to_string(),
@@ -125,7 +130,7 @@ pub async fn index_metadata(
                 features,
                 links: version.links,
                 rust_version: version.rust_version,
-                pubtime: Some(version.created_at),
+                pubtime: Some(pubtime),
                 features2,
                 v,
             };
