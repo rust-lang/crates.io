@@ -21,7 +21,7 @@
   "dependencies": {
     "@crates-io/api-client": "workspace:*",
     "@msw/data": "1.1.9",
-    "msw": "3.0.9",
+    "msw": "3.0.10",
     "openapi-msw": "2.1.1",
     "valibot": "1.6.0",
     "verkit": "0.5.0"

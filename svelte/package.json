@@ -65,7 +65,7 @@
     "@vitest/browser-playwright": "5.1.2",
     "@vitest/coverage-v8": "5.1.2",
     "chromatic": "18.15.3",
-    "msw": "3.0.9",
+    "msw": "3.0.10",
     "playwright": "1.65.2",
     "storybook": "11.0.2",
     "svelte": "5.60.2",
