@@ -292,22 +292,24 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
     }
 
     if manifests.len() > 1 {
-        // There are no scenarios where we want to accept a crate file with multiple manifests.
-        return Err(TarballError::TooManyManifests(
-            manifests.into_keys().collect(),
-        ));
+        let paths = manifests.keys().cloned().collect();
+        policy.enforce_rule(pkg_name, TarballError::TooManyManifests(paths))?;
     }
 
     // Although we're interested in all possible cases of `Cargo.toml` above to protect users
-    // on case-insensitive filesystems, to match the behaviour of cargo we should only actually
-    // accept `Cargo.toml` and (the now deprecated) `cargo.toml` as valid options for the
-    // manifest.
-    let Some((path, mut manifest)) = manifests.pop_first() else {
+    // on case-insensitive filesystems, cargo only reads `Cargo.toml` on case-sensitive
+    // filesystems, so it takes precedence. Existing crates may still use the lowercase
+    // `cargo.toml`.
+    let entry = manifests.remove_entry(&pkg_root.join("Cargo.toml"));
+    let Some((path, mut manifest)) = entry.or_else(|| manifests.pop_first()) else {
         return Err(TarballError::MissingManifest);
     };
 
     let file = path.file_name().unwrap_or_default();
-    if file != "Cargo.toml" && file != "cargo.toml" {
+    if file == "cargo.toml" {
+        let error = TarballError::IncorrectlyCasedManifest(file.into());
+        policy.enforce_rule(pkg_name, error)?;
+    } else if file != "Cargo.toml" {
         return Err(TarballError::IncorrectlyCasedManifest(file.into()));
     }
 
