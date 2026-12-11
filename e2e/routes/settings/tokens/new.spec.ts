@@ -281,9 +281,16 @@ test.describe('/settings/tokens/new', { tag: '@routes' }, () => {
     let expiryDate = page.locator('[data-test-expiry-date]');
     await expiryDate.fill('2027-11-21');
     await page.click('[data-test-generate]');
+    await expect(expiryDate).toBeFocused();
+    expect(await expiryDate.evaluate((el: HTMLInputElement) => el.validity.rangeOverflow)).toBe(true);
+    await expect(page).toHaveURL('/settings/tokens/new');
+    expect(msw.db.apiToken.findFirst(q => q.where({ name: 'token-name' }))).toBeUndefined();
+
+    await expiryDate.fill('2027-11-20');
+    await page.click('[data-test-generate]');
     await expect(page).toHaveURL('/settings/tokens');
     expect(msw.db.apiToken.findFirst(q => q.where({ name: 'token-name' }))).toMatchObject({
-      expiredAt: expect.stringMatching(/^2027-11-21/),
+      expiredAt: expect.stringMatching(/^2027-11-20/),
     });
   });
 

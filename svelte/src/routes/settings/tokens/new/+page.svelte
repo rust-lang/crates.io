@@ -79,6 +79,12 @@
 
   let today = $derived(new Date().toISOString().slice(0, 10));
 
+  let maxExpiryDate = $derived.by(() => {
+    let date = new Date(today);
+    let time = Date.UTC(date.getUTCFullYear() + 10, date.getUTCMonth(), date.getUTCDate());
+    return new Date(time).toISOString().slice(0, 10);
+  });
+
   let expiryDate = $derived.by(() => {
     if (expirySelection === 'none') return null;
 
@@ -236,6 +242,7 @@
             type="date"
             bind:value={expiryDateInput}
             min={today}
+            max={maxExpiryDate}
             disabled={isSaving}
             aria-invalid={expiryDateInvalid}
             aria-label="Custom expiration date"
