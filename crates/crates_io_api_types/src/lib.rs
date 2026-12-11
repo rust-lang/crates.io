@@ -6,11 +6,11 @@ pub mod trustpub;
 pub use self::external_urls::remove_blocked_urls;
 pub use self::krate_publish::{EncodableCrateDependency, PublishMetadata};
 
-use chrono::{DateTime, Utc};
 use crates_io_database::models::{
     ApiToken, Category, Crate, Dependency, DependencyKind, Keyword, PublicUser, ReverseDependency,
     Team, TopVersions, TrustpubData, User, Version, VersionDownload, VersionOwnerAction,
 };
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use tracing::warn;
 
@@ -37,7 +37,7 @@ pub struct EncodableCategory {
 
     /// The date and time this category was created.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// The total number of crates that have this category.
     #[schema(example = 42)]
@@ -106,10 +106,10 @@ pub struct EncodableCrateOwnerInvitation {
     pub crate_name: String,
     /// The date and time this invitation was created.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// The date and time this invitation will expire.
     #[schema(example = "2020-01-13T13:46:41Z")]
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 /// The state of a crate owner invitation.
@@ -245,7 +245,7 @@ pub struct EncodableKeyword {
 
     /// The date and time this keyword was created.
     #[schema(example = "2017-01-06T14:23:11Z")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// The total number of crates that have this keyword.
     #[schema(example = 42)]
@@ -282,7 +282,7 @@ pub struct EncodableCrate {
 
     /// The date and time this crate was last updated.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
 
     /// The list of version IDs belonging to this crate.
     #[schema(required = true, example = json!(null))]
@@ -301,7 +301,7 @@ pub struct EncodableCrate {
 
     /// The date and time this crate was created.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// The total number of downloads for this crate.
     #[schema(example = 123_456_789)]
@@ -759,7 +759,7 @@ pub struct EncodablePrivateUser {
     /// time the user's GitHub account was created. If the GitHub account was
     /// deleted before June 19, 2026, this field will be empty.
     #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
 }
 
 impl EncodablePrivateUser {
@@ -835,7 +835,7 @@ pub struct EncodablePublicUser {
     /// time the user's GitHub account was created. If the GitHub account was
     /// deleted before June 19, 2026, this field will be empty.
     #[schema(required = true)]
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
 }
 
 /// Converts a `PublicUser` model into an `EncodablePublicUser` for JSON serialization.
@@ -908,7 +908,7 @@ pub struct EncodableAuditAction {
 
     /// The date and time the action was performed.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub time: DateTime<Utc>,
+    pub time: Timestamp,
 }
 
 #[derive(Serialize, Deserialize, Debug, utoipa::ToSchema)]
@@ -937,11 +937,11 @@ pub struct EncodableVersion {
 
     /// The date and time this version was last updated (i.e. yanked or unyanked).
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
 
     /// The date and time this version was created.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 
     /// The total number of downloads for this version.
     #[schema(example = 123_456)]
@@ -1170,7 +1170,6 @@ pub struct PublishWarnings {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDate;
     use claims::assert_some;
 
     #[test]
@@ -1181,11 +1180,7 @@ mod tests {
             slug: "".to_string(),
             description: "".to_string(),
             crates_cnt: 1,
-            created_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 11)
-                .unwrap()
-                .and_utc(),
+            created_at: "2017-01-06T14:23:11Z".parse().unwrap(),
             subcategories: None,
             parent_categories: None,
         };
@@ -1198,11 +1193,7 @@ mod tests {
         let key = EncodableKeyword {
             id: "".to_string(),
             keyword: "".to_string(),
-            created_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 11)
-                .unwrap()
-                .and_utc(),
+            created_at: "2017-01-06T14:23:11Z".parse().unwrap(),
             crates_cnt: 0,
         };
         let json = serde_json::to_string(&key).unwrap();
@@ -1217,16 +1208,8 @@ mod tests {
             num: "".to_string(),
             dl_path: "".to_string(),
             readme_path: "".to_string(),
-            updated_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 11)
-                .unwrap()
-                .and_utc(),
-            created_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 12)
-                .unwrap()
-                .and_utc(),
+            updated_at: "2017-01-06T14:23:11Z".parse().unwrap(),
+            created_at: "2017-01-06T14:23:12Z".parse().unwrap(),
             downloads: 0,
             features: serde_json::from_str("{}").unwrap(),
             yanked: false,
@@ -1260,11 +1243,7 @@ mod tests {
                     github_username_matches: false,
                     created_at: None,
                 },
-                time: NaiveDate::from_ymd_opt(2017, 1, 6)
-                    .unwrap()
-                    .and_hms_opt(14, 23, 12)
-                    .unwrap()
-                    .and_utc(),
+                time: "2017-01-06T14:23:12Z".parse().unwrap(),
             }],
             trustpub_data: None,
             linecounts: None,
@@ -1280,20 +1259,12 @@ mod tests {
         let crt = EncodableCrate {
             id: "".to_string(),
             name: "".to_string(),
-            updated_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 11)
-                .unwrap()
-                .and_utc(),
+            updated_at: "2017-01-06T14:23:11Z".parse().unwrap(),
             versions: None,
             keywords: None,
             categories: None,
             badges: [],
-            created_at: NaiveDate::from_ymd_opt(2017, 1, 6)
-                .unwrap()
-                .and_hms_opt(14, 23, 12)
-                .unwrap()
-                .and_utc(),
+            created_at: "2017-01-06T14:23:12Z".parse().unwrap(),
             downloads: 0,
             recent_downloads: None,
             default_version: None,

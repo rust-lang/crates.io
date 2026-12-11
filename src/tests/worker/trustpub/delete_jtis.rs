@@ -1,5 +1,4 @@
 use crate::util::TestApp;
-use chrono::{TimeDelta, Utc};
 use crates_io::worker::jobs::trustpub::DeleteExpiredJtis;
 use crates_io_database::models::trustpub::NewUsedJti;
 use crates_io_database::schema::trustpub_used_jtis;
@@ -7,6 +6,7 @@ use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use insta::assert_compact_debug_snapshot;
+use jiff::{SignedDuration, Timestamp};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn test_expiry() -> anyhow::Result<()> {
@@ -14,13 +14,13 @@ async fn test_expiry() -> anyhow::Result<()> {
     let mut conn = app.db_conn().await;
 
     let jti = NewUsedJti {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         jti: "foo",
     };
     jti.insert(&conn).await?;
 
     let jti = NewUsedJti {
-        expires_at: Utc::now() - TimeDelta::minutes(5),
+        expires_at: Timestamp::now() - SignedDuration::from_mins(5),
         jti: "bar",
     };
     jti.insert(&conn).await?;

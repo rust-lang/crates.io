@@ -502,10 +502,10 @@ pub(crate) use seek;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
     use claims::assert_ok_eq;
     use http::{Method, Request, StatusCode};
     use insta::assert_snapshot;
+    use jiff::Timestamp;
 
     #[test]
     fn no_pagination_param() {
@@ -598,8 +598,8 @@ mod tests {
     }
 
     mod seek {
-        use chrono::Utc;
-        use chrono::serde::ts_microseconds;
+        use jiff::Timestamp;
+        use jiff::fmt::serde::timestamp::microsecond;
 
         seek!(
             pub(super) enum Seek {
@@ -607,8 +607,8 @@ mod tests {
                     id: i32,
                 },
                 New {
-                    #[serde(with = "ts_microseconds")]
-                    dt: chrono::DateTime<Utc>,
+                    #[serde(with = "microsecond::required")]
+                    dt: Timestamp,
                     id: i32,
                 },
                 RecentDownloads {
@@ -621,8 +621,7 @@ mod tests {
 
     #[test]
     fn test_seek_macro_encode_and_decode() {
-        use chrono::NaiveDate;
-        use chrono::serde::ts_microseconds;
+        use jiff::fmt::serde::timestamp::microsecond;
         use seek::*;
 
         let assert_decode_after = |seek: Seek, query: &str, expect| {
@@ -640,11 +639,7 @@ mod tests {
         let query = format!("seek={}", encode_seek(&payload).unwrap());
         assert_decode_after(seek, &query, Some(payload));
 
-        let dt = NaiveDate::from_ymd_opt(2016, 7, 8)
-            .unwrap()
-            .and_hms_opt(9, 10, 11)
-            .unwrap()
-            .and_utc();
+        let dt = "2016-07-08T09:10:11Z".parse().unwrap();
         let seek = Seek::New;
         let payload = SeekPayload::New(New { dt, id });
         let query = format!("seek={}", encode_seek(&payload).unwrap());
@@ -673,10 +668,7 @@ mod tests {
 
         // Ensures it still encodes compactly with a field struct
         #[derive(Debug, Default, Serialize, PartialEq)]
-        struct NewTuple(
-            #[serde(with = "ts_microseconds")] chrono::DateTime<Utc>,
-            i32,
-        );
+        struct NewTuple(#[serde(with = "microsecond::required")] Timestamp, i32);
         assert_eq!(
             encode_seek(NewTuple(dt, id)).unwrap(),
             encode_seek(SeekPayload::New(New { dt, id })).unwrap()
@@ -685,16 +677,11 @@ mod tests {
 
     #[test]
     fn test_seek_macro_conv() {
-        use chrono::NaiveDate;
         use seek::*;
         let id = 1234;
         assert_eq!(Seek::from(SeekPayload::Id(Id { id })), Seek::Id);
 
-        let dt = NaiveDate::from_ymd_opt(2016, 7, 8)
-            .unwrap()
-            .and_hms_opt(9, 10, 11)
-            .unwrap()
-            .and_utc();
+        let dt = "2016-07-08T09:10:11Z".parse().unwrap();
         assert_eq!(Seek::from(SeekPayload::New(New { dt, id })), Seek::New);
 
         let downloads = None;

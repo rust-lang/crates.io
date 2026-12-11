@@ -250,8 +250,8 @@ async fn list(
 mod seek {
     use crate::controllers::helpers::pagination::seek;
     use crate::models::{PublicUser, Version};
-    use chrono::Utc;
-    use chrono::serde::ts_microseconds;
+    use jiff::Timestamp;
+    use jiff::fmt::serde::timestamp::microsecond;
 
     // We might consider refactoring this to use named fields, which would be clearer and more
     // flexible. It's also worth noting that we currently encode seek compactly as a Vec, which
@@ -263,8 +263,8 @@ mod seek {
                 id: i32,
             },
             Date {
-                #[serde(with = "ts_microseconds")]
-                created_at: chrono::DateTime<Utc>,
+                #[serde(with = "microsecond::required")]
+                created_at: Timestamp,
                 id: i32,
             },
         }

@@ -9,10 +9,10 @@ use crate::{
 use axum::{Json, extract::Path};
 use axum_extra::TypedHeader;
 use axum_extra::headers::CacheControl;
-use chrono::{DateTime, Utc};
 use diesel::{dsl::count_star, prelude::*};
 use diesel_async::RunQueryDsl;
 use http::{StatusCode, request::Parts};
+use jiff::Timestamp;
 use serde::Serialize;
 
 #[derive(Debug, HasQuery)]
@@ -34,7 +34,7 @@ struct DatabaseCrateInfo {
     description: Option<String>,
 
     #[diesel(select_expression = crates::columns::updated_at)]
-    updated_at: DateTime<Utc>,
+    updated_at: Timestamp,
 
     #[diesel(select_expression = crate_downloads::columns::downloads.nullable())]
     downloads: Option<i64>,
@@ -151,7 +151,7 @@ pub struct AdminListResponse {
 pub struct AdminCrateInfo {
     pub name: String,
     pub description: Option<String>,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
     pub downloads: i64,
     pub num_rev_deps: i64,
     pub num_versions: usize,

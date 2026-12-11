@@ -1,5 +1,4 @@
 use anyhow::Result;
-use chrono::NaiveDate;
 use crates_io::db;
 use crates_io::models::OauthGithub;
 use crates_io::schema::{background_jobs, crates};
@@ -8,6 +7,7 @@ use crates_io_worker::BackgroundJob;
 use diesel::dsl::exists;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
+use jiff::civil::Date;
 
 #[derive(clap::Parser, Debug)]
 #[command(
@@ -25,7 +25,7 @@ pub enum Command {
     ArchiveVersionDownloads {
         #[arg(long)]
         /// The date before which to archive version downloads (default: 90 days ago)
-        before: Option<NaiveDate>,
+        before: Option<Date>,
     },
     CheckTyposquat {
         #[arg()]

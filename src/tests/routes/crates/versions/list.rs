@@ -1,6 +1,5 @@
 use crate::builders::{CrateBuilder, VersionBuilder};
 use crate::util::{RequestHelper, TestApp};
-use chrono::{DateTime, TimeZone, Utc};
 use crates_io::models::{NewVersionOwnerAction, Version, VersionAction};
 use crates_io::schema::versions;
 use crates_io::views::EncodableVersion;
@@ -8,6 +7,9 @@ use diesel::{prelude::*, update};
 use diesel_async::RunQueryDsl;
 use googletest::prelude::*;
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::Timestamp;
+use jiff::civil::date;
+use jiff::tz::Offset;
 use serde::Deserialize;
 use serde_json::json;
 
@@ -652,8 +654,9 @@ pub struct ResponseMeta {
     pub release_tracks: Option<serde_json::Value>,
 }
 
-fn published(day: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2025, 1, day, 0, 0, 0).unwrap()
+fn published(day: i8) -> Timestamp {
+    let midnight = date(2025, 1, day).at(0, 0, 0, 0);
+    Offset::UTC.to_timestamp(midnight).unwrap()
 }
 
 fn nums(versions: &[EncodableVersion]) -> Vec<String> {

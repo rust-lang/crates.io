@@ -1,10 +1,11 @@
 use crate::schema::{background_jobs, crates, versions};
 use crate::util::errors::AppResult;
-use chrono::Duration;
+use diesel::data_types::PgInterval;
 use diesel::dsl::{count_star, min, now};
 use diesel::prelude::*;
 use diesel::sql_types::Interval;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::SignedDuration;
 use std::collections::HashMap;
 
 /// A complete snapshot of service-level metrics queried from the database.
@@ -27,7 +28,7 @@ pub struct BackgroundJobStats {
     pub count: i64,
 
     /// Time since the oldest job was enqueued, negative for future timestamps.
-    pub oldest_age: Duration,
+    pub oldest_age: SignedDuration,
 }
 
 impl ServiceMetricsSnapshot {
@@ -49,12 +50,13 @@ impl ServiceMetricsSnapshot {
                 count_star(),
                 oldest_age,
             ))
-            .load::<(String, i16, i64, Duration)>(conn)
+            .load::<(String, i16, i64, PgInterval)>(conn)
             .await?;
 
         let background_jobs = queued_jobs
             .into_iter()
             .map(|(job, priority, count, oldest_age)| {
+                let oldest_age = interval_to_duration(oldest_age);
                 let stats = BackgroundJobStats { count, oldest_age };
                 ((priority.to_string(), job), stats)
             })
@@ -66,6 +68,15 @@ impl ServiceMetricsSnapshot {
             background_jobs,
         })
     }
+}
+
+/// Converts the result of a timestamp subtraction to a duration.
+///
+/// Postgres expresses timestamp differences as days of exactly 24 hours plus a
+/// time of day and never sets the months part.
+fn interval_to_duration(interval: PgInterval) -> SignedDuration {
+    let days = SignedDuration::from_hours(24 * i64::from(interval.days));
+    days + SignedDuration::from_micros(interval.microseconds)
 }
 
 #[cfg(test)]
@@ -105,7 +116,7 @@ mod tests {
         ] {
             let queue = &snapshot.background_jobs[&(priority.into(), job.into())];
             assert_eq!(queue.count, count);
-            assert_eq!(queue.oldest_age, Duration::milliseconds(age_ms));
+            assert_eq!(queue.oldest_age, SignedDuration::from_millis(age_ms));
         }
 
         Ok(())

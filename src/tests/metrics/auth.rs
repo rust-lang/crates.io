@@ -1,6 +1,5 @@
 use crate::builders::{CrateBuilder, PublishBuilder, VersionBuilder};
 use crate::util::{MockTokenUser, RequestHelper, TestApp};
-use chrono::{TimeDelta, Utc};
 use crates_io::metrics::consts::{AUTH_CHECKS, METER_NAME};
 use crates_io::models::token::{CrateScope, EndpointScope};
 use crates_io::schema::crates;
@@ -9,6 +8,7 @@ use crates_io_trustpub::access_token::AccessToken;
 use diesel::ExpressionMethods;
 use diesel_async::RunQueryDsl;
 use insta::assert_snapshot;
+use jiff::{SignedDuration, Timestamp};
 use opentelemetry::metrics::{Meter, MeterProvider};
 use opentelemetry_sdk::metrics::data::{AggregatedMetrics, MetricData};
 use opentelemetry_sdk::metrics::{InMemoryMetricExporter, PeriodicReader, SdkMeterProvider};
@@ -215,7 +215,7 @@ async fn trusted_publishing() -> anyhow::Result<()> {
     let token = AccessToken::generate();
     let hashed_token = token.sha256();
     let new_token = NewToken {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         hashed_token: hashed_token.as_slice(),
         crate_ids: &[krate.id],
         trustpub_data: None,
@@ -251,7 +251,7 @@ async fn trusted_publishing_with_other_crate() -> anyhow::Result<()> {
     let token = AccessToken::generate();
     let hashed_token = token.sha256();
     let new_token = NewToken {
-        expires_at: Utc::now() + TimeDelta::minutes(30),
+        expires_at: Timestamp::now() + SignedDuration::from_mins(30),
         hashed_token: hashed_token.as_slice(),
         crate_ids: &[foo.id],
         trustpub_data: None,

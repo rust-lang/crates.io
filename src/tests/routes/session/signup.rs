@@ -1,5 +1,4 @@
 use crate::util::{MockRequestExt, RequestHelper, TestApp};
-use chrono::{Duration, Utc};
 use cookie::{Cookie, CookieJar, Key};
 use crates_io::controllers::session::{PENDING_SIGNUP_KEY, PendingSignup};
 use crates_io::schema::{emails, oauth_github, users};
@@ -8,6 +7,7 @@ use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use http::{Method, header};
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::{SignedDuration, Timestamp};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -21,7 +21,7 @@ fn encode_session_header(session_key: &Key, values: HashMap<String, String>) -> 
 }
 
 /// Builds pending-signup state with a configurable creation time.
-fn pending_signup(created_at: chrono::DateTime<Utc>) -> PendingSignup {
+fn pending_signup(created_at: Timestamp) -> PendingSignup {
     PendingSignup {
         github_user: GitHubUser {
             avatar_url: Some("https://avatars.example.com/42".into()),
@@ -36,7 +36,7 @@ fn pending_signup(created_at: chrono::DateTime<Utc>) -> PendingSignup {
 }
 
 /// Encodes pending-signup state as a signed session cookie.
-fn pending_signup_header(app: &TestApp, created_at: chrono::DateTime<Utc>) -> String {
+fn pending_signup_header(app: &TestApp, created_at: Timestamp) -> String {
     let pending_signup = serde_json::to_string(&pending_signup(created_at)).unwrap();
     let values = HashMap::from([(PENDING_SIGNUP_KEY.into(), pending_signup)]);
     encode_session_header(app.as_inner().session_key(), values)
@@ -60,7 +60,7 @@ async fn email_count(conn: &mut AsyncPgConnection) -> i64 {
 #[tokio::test(flavor = "multi_thread")]
 async fn get_returns_safe_signup_details() {
     let (app, anon) = TestApp::init().empty().await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let mut request = anon.request_builder(Method::GET, "/api/private/session/signup");
     request.header(header::COOKIE, &cookie);
 
@@ -74,7 +74,7 @@ async fn get_returns_safe_signup_details() {
 #[tokio::test(flavor = "multi_thread")]
 async fn get_returns_null_for_missing_name() {
     let (app, anon) = TestApp::init().empty().await;
-    let mut pending_signup = pending_signup(Utc::now());
+    let mut pending_signup = pending_signup(Timestamp::now());
     pending_signup.github_user.name = None;
     let values = HashMap::from([(
         PENDING_SIGNUP_KEY.into(),
@@ -145,7 +145,7 @@ async fn get_rejects_and_clears_malformed_signup() {
 #[tokio::test(flavor = "multi_thread")]
 async fn get_rejects_and_clears_expired_signup() {
     let (app, anon) = TestApp::init().empty().await;
-    let created_at = Utc::now() - Duration::minutes(31);
+    let created_at = Timestamp::now() - SignedDuration::from_mins(31);
     let cookie = pending_signup_header(&app, created_at);
     let mut request = anon.request_builder(Method::GET, "/api/private/session/signup");
     request.header(header::COOKIE, &cookie);
@@ -168,7 +168,7 @@ async fn get_rejects_and_clears_expired_signup() {
 #[tokio::test(flavor = "multi_thread")]
 async fn delete_clears_pending_signup_and_leaves_user_logged_out() {
     let (app, anon) = TestApp::init().empty().await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let mut request = anon.request_builder(Method::DELETE, "/api/private/session/signup");
     request.header(header::COOKIE, &cookie);
 
@@ -211,7 +211,7 @@ async fn post_returns_not_found_when_explicit_signup_is_disabled() {
         .with_config(|config| config.features.explicit_signup_enabled = false)
         .empty()
         .await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let body = json!({ "signup": { "email": "new-user@example.com" } });
     let mut request = anon
         .request_builder(Method::POST, "/api/private/session/signup")
@@ -239,7 +239,7 @@ async fn post_rejects_signed_in_user() {
 #[tokio::test(flavor = "multi_thread")]
 async fn post_creates_user_and_signs_in() {
     let (app, anon) = TestApp::full().empty().await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let body = json!({ "signup": { "email": "new-user@example.com" } });
     let mut request = anon
         .request_builder(Method::POST, "/api/private/session/signup")
@@ -314,7 +314,7 @@ async fn post_creates_user_and_signs_in() {
 #[tokio::test(flavor = "multi_thread")]
 async fn post_requires_email() {
     let (app, anon) = TestApp::init().empty().await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let mut request = anon
         .request_builder(Method::POST, "/api/private/session/signup")
         .with_body(r#"{"signup":{}}"#.into());
@@ -334,7 +334,7 @@ async fn post_requires_email() {
 #[tokio::test(flavor = "multi_thread")]
 async fn post_rejects_empty_email_and_preserves_pending_signup() {
     let (app, anon) = TestApp::init().empty().await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let body = json!({ "signup": { "email": "" } });
     let mut request = anon
         .request_builder(Method::POST, "/api/private/session/signup")
@@ -356,7 +356,7 @@ async fn post_rejects_empty_email_and_preserves_pending_signup() {
 #[tokio::test(flavor = "multi_thread")]
 async fn post_rejects_invalid_email_and_preserves_pending_signup() {
     let (app, anon) = TestApp::init().empty().await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let body = json!({ "signup": { "email": "not-an-email" } });
     let mut request = anon
         .request_builder(Method::POST, "/api/private/session/signup")
@@ -378,7 +378,7 @@ async fn post_rejects_invalid_email_and_preserves_pending_signup() {
 #[tokio::test(flavor = "multi_thread")]
 async fn post_rejects_and_clears_expired_signup() {
     let (app, anon) = TestApp::init().empty().await;
-    let created_at = Utc::now() - Duration::minutes(31);
+    let created_at = Timestamp::now() - SignedDuration::from_mins(31);
     let cookie = pending_signup_header(&app, created_at);
     let body = json!({ "signup": { "email": "new-user@example.com" } });
     let mut request = anon
@@ -401,7 +401,7 @@ async fn post_read_only_failure_preserves_pending_signup() {
         .with_config(|config| config.db.primary.read_only_mode = true)
         .empty()
         .await;
-    let cookie = pending_signup_header(&app, Utc::now());
+    let cookie = pending_signup_header(&app, Timestamp::now());
     let body = json!({ "signup": { "email": "new-user@example.com" } });
     let mut request = anon
         .request_builder(Method::POST, "/api/private/session/signup")

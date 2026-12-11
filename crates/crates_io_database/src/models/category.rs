@@ -1,10 +1,10 @@
 use crate::models::Crate;
 use crate::schema::*;
-use chrono::{DateTime, Utc};
 use diesel::dsl;
 use diesel::prelude::*;
 use diesel::sql_types::Text;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 
 #[derive(Clone, Identifiable, HasQuery, QueryableByName, Debug)]
 #[diesel(table_name = categories)]
@@ -14,7 +14,7 @@ pub struct Category {
     pub slug: String,
     pub description: String,
     pub crates_cnt: i32,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 type WithSlug<'a> = dsl::Eq<categories::slug, crate::fns::lower<Text, &'a str>>;

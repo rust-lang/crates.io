@@ -1,14 +1,14 @@
 use crate::schema::trustpub_configs_gitlab;
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use serde::Serialize;
 
 #[derive(Debug, Identifiable, HasQuery, Serialize)]
 #[diesel(table_name = trustpub_configs_gitlab)]
 pub struct GitLabConfig {
     pub id: i32,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub crate_id: i32,
     pub namespace: String,
     pub namespace_id: Option<String>,

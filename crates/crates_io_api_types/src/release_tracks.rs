@@ -1,6 +1,6 @@
-use chrono::{DateTime, Utc};
 use crates_io_database::models::release_tracks::{ReleaseTrack, ReleaseTrackName};
 use indexmap::IndexMap;
+use jiff::Timestamp;
 use serde::Serialize;
 use std::collections::BTreeMap;
 
@@ -30,11 +30,11 @@ pub struct ReleaseTrackDetails {
 
     /// When the first version in this release track was published.
     #[schema(example = "2019-12-13T13:46:41Z")]
-    pub first_published: DateTime<Utc>,
+    pub first_published: Timestamp,
 
     /// When the most recent version in this release track was published.
     #[schema(example = "2026-07-20T17:06:09Z")]
-    pub last_published: DateTime<Utc>,
+    pub last_published: Timestamp,
 }
 
 impl From<ReleaseTrack<'_>> for ReleaseTrackDetails {
@@ -54,22 +54,25 @@ impl From<ReleaseTrack<'_>> for ReleaseTrackDetails {
 #[cfg(test)]
 mod tests {
     use super::ReleaseTracks;
-    use chrono::{DateTime, TimeZone, Utc};
     use crates_io_database::models::default_versions::Version;
     use crates_io_database::models::release_tracks::{ReleaseTrackInput, calculate_release_tracks};
     use insta::assert_json_snapshot;
+    use jiff::Timestamp;
+    use jiff::civil::date;
+    use jiff::tz::Offset;
 
     #[track_caller]
     fn version(str: &str) -> semver::Version {
         semver::Version::parse(str).unwrap()
     }
 
-    fn published(day: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2020, 1, day, 0, 0, 0).unwrap()
+    fn published(day: i8) -> Timestamp {
+        let midnight = date(2020, 1, day).at(0, 0, 0, 0);
+        Offset::UTC.to_timestamp(midnight).unwrap()
     }
 
     #[track_caller]
-    fn v(num: &str, yanked: bool, day: u32) -> ReleaseTrackInput {
+    fn v(num: &str, yanked: bool, day: i8) -> ReleaseTrackInput {
         let num = version(num);
         let version = Version { id: 0, num, yanked };
         let created_at = published(day);

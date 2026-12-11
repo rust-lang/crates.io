@@ -1,6 +1,6 @@
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use secrecy::SecretString;
 
 use crate::models::{CrateOwner, Email, User};
@@ -18,7 +18,7 @@ pub struct NewCrateOwnerInvitation {
     pub invited_user_id: i32,
     pub invited_by_user_id: i32,
     pub crate_id: i32,
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 impl NewCrateOwnerInvitation {
@@ -32,7 +32,7 @@ impl NewCrateOwnerInvitation {
         diesel::delete(crate_owner_invitations::table)
             .filter(crate_owner_invitations::invited_user_id.eq(self.invited_user_id))
             .filter(crate_owner_invitations::crate_id.eq(self.crate_id))
-            .filter(crate_owner_invitations::expires_at.le(Utc::now()))
+            .filter(crate_owner_invitations::expires_at.le(Timestamp::now()))
             .execute(&mut conn)
             .await?;
 
@@ -63,10 +63,10 @@ pub struct CrateOwnerInvitation {
     pub invited_user_id: i32,
     pub invited_by_user_id: i32,
     pub crate_id: i32,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     #[diesel(deserialize_as = String)]
     pub token: SecretString,
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 impl CrateOwnerInvitation {
@@ -140,7 +140,7 @@ impl CrateOwnerInvitation {
     }
 
     pub fn is_expired(&self) -> bool {
-        self.expires_at <= Utc::now()
+        self.expires_at <= Timestamp::now()
     }
 }
 

@@ -1,7 +1,7 @@
 use crate::gitlab::GITLAB_ISSUER_URL;
 use crate::gitlab::workflows::extract_workflow_filepath;
-use chrono::serde::ts_seconds;
-use chrono::{DateTime, Utc};
+use jiff::fmt::serde::timestamp::second;
+use jiff::{SignedDuration, Timestamp};
 use jsonwebtoken::errors::{Error, ErrorKind};
 use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 
@@ -15,10 +15,10 @@ use jsonwebtoken::{Algorithm, DecodingKey, Validation};
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct GitLabClaims {
     pub aud: String,
-    #[serde(with = "ts_seconds")]
-    pub iat: DateTime<Utc>,
-    #[serde(with = "ts_seconds")]
-    pub exp: DateTime<Utc>,
+    #[serde(with = "second::required")]
+    pub iat: Timestamp,
+    #[serde(with = "second::required")]
+    pub exp: Timestamp,
     pub jti: String,
 
     pub namespace_id: String,
@@ -36,8 +36,8 @@ impl GitLabClaims {
 
         let claims: Self = jsonwebtoken::decode(token, key, &validation)?.claims;
 
-        let leeway = chrono::TimeDelta::seconds(validation.leeway as i64);
-        if claims.iat > Utc::now() + leeway {
+        let leeway = SignedDuration::from_secs(validation.leeway as i64);
+        if claims.iat > Timestamp::now() + leeway {
             return Err(ErrorKind::ImmatureSignature.into());
         }
 
@@ -53,7 +53,7 @@ impl GitLabClaims {
 
 fn validation(audience: &str) -> Validation {
     let mut validation = Validation::new(Algorithm::RS256);
-    validation.leeway = crate::JWT_LEEWAY.num_seconds() as u64;
+    validation.leeway = crate::JWT_LEEWAY.as_secs() as u64;
     validation.required_spec_claims.insert("iss".into());
     validation.required_spec_claims.insert("exp".into());
     validation.required_spec_claims.insert("aud".into());

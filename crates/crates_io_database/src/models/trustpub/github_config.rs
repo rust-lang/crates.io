@@ -1,14 +1,14 @@
 use crate::schema::trustpub_configs_github;
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use serde::Serialize;
 
 #[derive(Debug, Identifiable, HasQuery, Serialize)]
 #[diesel(table_name = trustpub_configs_github)]
 pub struct GitHubConfig {
     pub id: i32,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     pub crate_id: i32,
     pub repository_owner: String,
     pub repository_owner_id: i32,

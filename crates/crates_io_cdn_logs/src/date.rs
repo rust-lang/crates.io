@@ -1,11 +1,11 @@
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 /// Parses a `YYYY-MM-DD` date, the format used by both the CloudFront `date`
 /// field and the date portion of the Fastly `date_time` timestamp.
 ///
-/// This avoids chrono's general-purpose format machinery, which is noticeably
-/// slower when the format is known and fixed.
-pub fn parse_date(date: &str) -> Option<NaiveDate> {
+/// This avoids a general-purpose date parser, since the format is known and
+/// fixed.
+pub fn parse_date(date: &str) -> Option<Date> {
     let bytes = date.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
         return None;
@@ -17,7 +17,7 @@ pub fn parse_date(date: &str) -> Option<NaiveDate> {
     let year = date[0..4].parse().ok()?;
     let month = date[5..7].parse().ok()?;
     let day = date[8..10].parse().ok()?;
-    NaiveDate::from_ymd_opt(year, month, day)
+    Date::new(year, month, day).ok()
 }
 
 #[cfg(test)]
@@ -28,7 +28,7 @@ mod tests {
     fn test_parse_date() {
         assert_eq!(
             parse_date("2024-01-16"),
-            NaiveDate::from_ymd_opt(2024, 1, 16)
+            Some(jiff::civil::date(2024, 1, 16))
         );
 
         // Wrong length, separators, or non-digits are rejected.

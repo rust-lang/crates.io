@@ -58,12 +58,12 @@ impl WorkerMetrics {
         &self,
         queue: &(String, String),
         count: i64,
-        oldest_age: chrono::Duration,
+        oldest_age: jiff::SignedDuration,
     ) {
         let (priority, job) = queue;
         let attributes = [kv(PRIORITY, priority.clone()), kv(JOB, job.clone())];
         self.background_jobs.record(count, &attributes);
-        let age = oldest_age.as_seconds_f64();
+        let age = oldest_age.as_secs_f64();
         self.background_jobs_oldest_age.record(age, &attributes);
     }
 

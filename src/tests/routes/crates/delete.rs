@@ -2,7 +2,6 @@ use crate::builders::{DependencyBuilder, PublishBuilder};
 use crate::routes::crates::versions::yank_unyank::YankRequestHelper;
 use crate::util::{RequestHelper, Response, TestApp};
 use axum::RequestPartsExt;
-use chrono::{TimeDelta, Utc};
 use claims::{assert_none, assert_some};
 use crates_io::controllers::krate::delete::{DOWNLOADS_PER_MONTH_LIMIT, DeleteQueryParams};
 use crates_io::models::OwnerKind;
@@ -12,6 +11,7 @@ use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use http::{Request, StatusCode};
 use insta::assert_snapshot;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::json;
 
 #[tokio::test]
@@ -348,8 +348,7 @@ async fn adjust_creation_date(
     name: &str,
     hours: i64,
 ) -> QueryResult<i32> {
-    let created_at = Utc::now() - TimeDelta::hours(hours);
-    let created_at = created_at.naive_utc();
+    let created_at = Timestamp::now() - SignedDuration::from_hours(hours);
 
     diesel::update(crates::table)
         .filter(crates::name.eq(name))

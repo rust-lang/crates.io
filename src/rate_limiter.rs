@@ -1,12 +1,12 @@
 use crate::schema::{publish_limit_buckets, publish_rate_overrides};
 use crate::util::errors::{AppResult, TooManyRequests};
-use chrono::{DateTime, Utc};
 use crates_io_database::fns::{date_part, floor, greatest, interval_part, least};
 use derive_more::Constructor;
 use diesel::dsl::IntervalDsl;
 use diesel::prelude::*;
 use diesel::sql_types::Interval;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::{SignedDuration, Timestamp};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::time::Duration;
@@ -80,7 +80,7 @@ impl RateLimiter {
         conn: &mut AsyncPgConnection,
     ) -> AppResult<()> {
         let bucket = self
-            .take_token(uploader, performed_action, Utc::now(), conn)
+            .take_token(uploader, performed_action, Timestamp::now(), conn)
             .await?;
         if bucket.tokens >= 1 {
             Ok(())
@@ -88,7 +88,7 @@ impl RateLimiter {
             Err(Box::new(TooManyRequests {
                 action: performed_action,
                 retry_after: bucket.last_refill
-                    + chrono::Duration::from_std(self.config_for_action(performed_action).rate)
+                    + SignedDuration::try_from(self.config_for_action(performed_action).rate)
                         .unwrap(),
             }))
         }
@@ -106,7 +106,7 @@ impl RateLimiter {
         &self,
         uploader: i32,
         performed_action: LimitedAction,
-        now: DateTime<Utc>,
+        now: Timestamp,
         conn: &mut AsyncPgConnection,
     ) -> QueryResult<Bucket> {
         let config = self.config_for_action(performed_action);
@@ -176,14 +176,13 @@ impl RateLimiter {
 struct Bucket {
     user_id: i32,
     tokens: i32,
-    last_refill: DateTime<Utc>,
+    last_refill: Timestamp,
     action: LimitedAction,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::NaiveDateTime;
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::UserBuilder;
 
@@ -215,7 +214,7 @@ mod tests {
         let mut last_refill_times = vec![];
         let mut expected_last_refill_times = vec![];
         for publish_num in 1..=10 {
-            let publish_time = now + chrono::Duration::minutes(10 * publish_num);
+            let publish_time = now + SignedDuration::from_mins(10 * publish_num);
             let bucket = rate
                 .take_token(user_id, action, publish_time, &mut conn)
                 .await?;
@@ -232,7 +231,7 @@ mod tests {
         let mut last_refill_times = vec![];
         let mut expected_last_refill_times = vec![];
         for publish_num in 1..=35 {
-            let publish_time = now + chrono::Duration::minutes(publish_num);
+            let publish_time = now + SignedDuration::from_mins(publish_num);
             let bucket = rate
                 .take_token(user_id, action, publish_time, &mut conn)
                 .await?;
@@ -249,7 +248,7 @@ mod tests {
         let mut last_refill_times = vec![];
         let mut expected_last_refill_times = vec![];
         for publish_num in 1..=110 {
-            let publish_time = now + chrono::Duration::minutes(publish_num);
+            let publish_time = now + SignedDuration::from_mins(publish_num);
             let bucket = rate
                 .take_token(user_id, action, publish_time, &mut conn)
                 .await?;
@@ -353,7 +352,7 @@ mod tests {
         }
         .create();
         let user_id = new_user_bucket(&mut conn, 5, now).await?.user_id;
-        let refill_time = now + chrono::Duration::seconds(2);
+        let refill_time = now + SignedDuration::from_secs(2);
         let bucket = rate
             .take_token(user_id, LimitedAction::PublishNew, refill_time, &mut conn)
             .await?;
@@ -373,8 +372,7 @@ mod tests {
         let mut conn = test_db.async_connect().await;
         // Subsecond rates have floating point rounding issues, so use a known
         // timestamp that rounds fine
-        let now =
-            NaiveDateTime::parse_from_str("2019-03-19T21:11:24.620401", "%FT%T%.f")?.and_utc();
+        let now = "2019-03-19T21:11:24.620401Z".parse::<Timestamp>()?;
 
         let rate = SampleRateLimiter {
             rate: Duration::from_millis(100),
@@ -383,7 +381,7 @@ mod tests {
         }
         .create();
         let user_id = new_user_bucket(&mut conn, 5, now).await?.user_id;
-        let refill_time = now + chrono::Duration::milliseconds(300);
+        let refill_time = now + SignedDuration::from_millis(300);
         let bucket = rate
             .take_token(user_id, LimitedAction::PublishNew, refill_time, &mut conn)
             .await?;
@@ -414,11 +412,11 @@ mod tests {
             .take_token(
                 user_id,
                 LimitedAction::PublishNew,
-                now + chrono::Duration::milliseconds(250),
+                now + SignedDuration::from_millis(250),
                 &mut conn,
             )
             .await?;
-        let expected_refill_time = now + chrono::Duration::milliseconds(200);
+        let expected_refill_time = now + SignedDuration::from_millis(200);
         let expected = Bucket {
             user_id,
             tokens: 6,
@@ -473,7 +471,7 @@ mod tests {
         }
         .create();
         let user_id = new_user_bucket(&mut conn, 0, now).await?.user_id;
-        let refill_time = now + chrono::Duration::seconds(1);
+        let refill_time = now + SignedDuration::from_secs(1);
         let bucket = rate
             .take_token(user_id, LimitedAction::PublishNew, refill_time, &mut conn)
             .await?;
@@ -501,7 +499,7 @@ mod tests {
         }
         .create();
         let user_id = new_user_bucket(&mut conn, 8, now).await?.user_id;
-        let refill_time = now + chrono::Duration::seconds(4);
+        let refill_time = now + SignedDuration::from_secs(4);
         let bucket = rate
             .take_token(user_id, LimitedAction::PublishNew, refill_time, &mut conn)
             .await?;
@@ -619,7 +617,7 @@ mod tests {
                 publish_rate_overrides::user_id.eq(user_id),
                 publish_rate_overrides::action.eq(LimitedAction::PublishNew),
                 publish_rate_overrides::burst.eq(20),
-                publish_rate_overrides::expires_at.eq(now + chrono::Duration::days(30)),
+                publish_rate_overrides::expires_at.eq(now + SignedDuration::from_hours(24 * 30)),
             ))
             .execute(&mut conn)
             .await?;
@@ -636,7 +634,7 @@ mod tests {
 
         // Manually expire the rate limit
         diesel::update(publish_rate_overrides::table)
-            .set(publish_rate_overrides::expires_at.eq(now - chrono::Duration::days(30)))
+            .set(publish_rate_overrides::expires_at.eq(now - SignedDuration::from_hours(24 * 30)))
             .filter(publish_rate_overrides::user_id.eq(user_id))
             .execute(&mut conn)
             .await?;
@@ -708,7 +706,7 @@ mod tests {
     async fn new_user_bucket(
         conn: &mut AsyncPgConnection,
         tokens: i32,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> QueryResult<Bucket> {
         diesel::insert_into(publish_limit_buckets::table)
             .values(Bucket {
@@ -742,13 +740,13 @@ mod tests {
         }
     }
 
-    /// Strips ns precision from `Utc::now`. PostgreSQL only has microsecond
+    /// Strips ns precision from `Timestamp::now()`. PostgreSQL only has microsecond
     /// precision, but some platforms (notably Linux) provide nanosecond
     /// precision, meaning that round tripping through the database would
     /// change the value.
-    fn now() -> DateTime<Utc> {
-        let now = Utc::now();
-        let nanos = now.timestamp_subsec_nanos();
-        now - chrono::Duration::nanoseconds(nanos.into())
+    fn now() -> Timestamp {
+        let now = Timestamp::now();
+        let nanos = now.subsec_nanosecond();
+        now - SignedDuration::from_nanos(nanos.into())
     }
 }

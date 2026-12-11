@@ -15,11 +15,13 @@ use axum::Json;
 use axum::extract::{FromRequestParts, Query};
 use axum::response::{IntoResponse, Response};
 use axum_extra::json;
-use chrono::{Duration, NaiveDate, Utc};
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use http::request::Parts;
 use http::{HeaderValue, header};
+use jiff::civil::Date;
+use jiff::tz::Offset;
+use jiff::{Timestamp, ToSpan};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -72,7 +74,7 @@ pub async fn download_version(
 pub struct DownloadsQueryParams {
     /// Only return download counts before this date.
     #[param(example = "2024-06-28")]
-    before_date: Option<NaiveDate>,
+    before_date: Option<Date>,
 }
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -104,11 +106,11 @@ pub async fn get_version_downloads(
 
     let cutoff_end_date = params
         .before_date
-        .unwrap_or_else(|| Utc::now().date_naive());
+        .unwrap_or_else(|| Offset::UTC.to_datetime(Timestamp::now()).date());
 
     let cutoff_start_date = cutoff_end_date
-        .checked_sub_signed(Duration::days(i64::from(DOWNLOAD_HISTORY_DAYS - 1)))
-        .ok_or_else(|| bad_request("before_date is too early"))?;
+        .checked_sub((DOWNLOAD_HISTORY_DAYS - 1).days())
+        .map_err(|_| bad_request("before_date is too early"))?;
 
     let version_downloads = VersionDownload::belonging_to(&version)
         .filter(version_downloads::date.between(cutoff_start_date, cutoff_end_date))

@@ -3,11 +3,11 @@ use crate::models::{OwnerKind, TrustpubData};
 use crate::schema::{crate_owners, crates, emails, users, versions};
 use crate::worker::WorkerContext;
 use anyhow::anyhow;
-use chrono::{DateTime, SecondsFormat, Utc};
 use crates_io_worker::BackgroundJob;
 use derive_more::Constructor;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use minijinja::context;
 use serde::{Deserialize, Serialize};
 use tracing::{debug, info, warn};
@@ -39,9 +39,7 @@ impl BackgroundJob for SendPublishNotificationsJob {
             return Ok(());
         };
 
-        let publish_time = publish_details
-            .publish_time
-            .to_rfc3339_opts(SecondsFormat::Secs, true);
+        let publish_time = publish_details.publish_time.strftime("%FT%TZ").to_string();
 
         // Find names and email addresses of all crate owners
         let recipients = crate_owners::table
@@ -174,7 +172,7 @@ struct PublishDetails {
     #[diesel(select_expression = versions::columns::num)]
     version: String,
     #[diesel(select_expression = versions::columns::created_at)]
-    publish_time: DateTime<Utc>,
+    publish_time: Timestamp,
     #[diesel(select_expression = users::columns::username.nullable())]
     publisher: Option<String>,
     #[diesel(select_expression = versions::columns::trustpub_data.nullable())]

@@ -20,6 +20,7 @@ use crate::storage::StorageConfig;
 use crates_io_encryption::TokenEncryption;
 use crates_io_env_vars::{list, required_var, var, var_parsed};
 use http::HeaderValue;
+use jiff::SignedDuration;
 use secrecy::SecretString;
 use std::convert::Infallible;
 use std::path::PathBuf;
@@ -54,7 +55,7 @@ pub struct SharedConfig {
     pub excluded_crate_names: Vec<String>,
     pub domain_name: String,
     pub allowed_origins: AllowedOrigins,
-    pub ownership_invitations_expiration: chrono::Duration,
+    pub ownership_invitations_expiration: SignedDuration,
     pub otel: OtelConfig,
 
     /// Instructs the `cargo_compat` middleware whether to adjust response
@@ -163,7 +164,7 @@ impl SharedConfig {
             excluded_crate_names,
             domain_name,
             allowed_origins,
-            ownership_invitations_expiration: chrono::Duration::days(30),
+            ownership_invitations_expiration: SignedDuration::from_hours(24 * 30),
             otel: OtelConfig::from_env()?,
             cargo_compat_status_code_config: var_parsed("CARGO_COMPAT_STATUS_CODES")?
                 .unwrap_or(StatusCodeConfig::AdjustAll),

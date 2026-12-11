@@ -14,7 +14,6 @@ use crate::views::EncodableOwner;
 use crate::worker::jobs::SendEmail;
 use crate::{auth::AuthCheck, email::EmailMessage};
 use axum::Json;
-use chrono::Utc;
 use crates_io_database::fns::lower;
 use crates_io_encryption::TokenEncryption;
 use crates_io_github::{GitHubAuth, GitHubClient, GitHubError};
@@ -23,6 +22,7 @@ use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use http::StatusCode;
 use http::request::Parts;
+use jiff::Timestamp;
 use minijinja::context;
 use secrecy::{ExposeSecret, SecretString};
 use serde::{Deserialize, Serialize};
@@ -607,7 +607,7 @@ async fn invite_user_owner(
     user: PublicUser,
 ) -> Result<NewOwnerInvite, OwnerAddError> {
     // Users are invited and must accept before being added
-    let expires_at = Utc::now() + ctx.config.ownership_invitations_expiration;
+    let expires_at = Timestamp::now() + ctx.config.ownership_invitations_expiration;
     let invite = NewCrateOwnerInvitation {
         invited_user_id: user.id,
         invited_by_user_id: req_user.id,

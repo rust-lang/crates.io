@@ -1,8 +1,8 @@
 use bon::Builder;
-use chrono::{DateTime, Utc};
 use diesel::dsl::exists;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 use serde::Serialize;
 
 use crate::fns::canon_username;
@@ -51,7 +51,7 @@ pub struct PublicUser {
     #[diesel(select_expression = github_username_matches())]
     pub github_username_matches: bool,
     pub username: String,
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
 }
 
 impl PublicUser {
@@ -92,11 +92,11 @@ pub struct User {
     #[serde(skip)]
     pub gh_encrypted_token: Option<Vec<u8>>,
     pub account_lock_reason: Option<String>,
-    pub account_lock_until: Option<DateTime<Utc>>,
+    pub account_lock_until: Option<Timestamp>,
     pub is_admin: bool,
     pub publish_notifications: bool,
     pub username: String,
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
     pub session_epoch: i32,
 }
 

@@ -1,8 +1,8 @@
 use crate::models::default_versions;
 use crate::schema::versions;
-use chrono::{DateTime, Utc};
 use derive_more::Display;
 use diesel::prelude::*;
+use jiff::Timestamp;
 use std::cmp::{max, min};
 use std::collections::BTreeMap;
 
@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 pub struct ReleaseTrackInput {
     #[diesel(embed)]
     pub version: default_versions::Version,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 /// Groups the given versions by release track, sorted in ascending order.
@@ -68,9 +68,9 @@ pub struct ReleaseTrack<'a> {
     /// versions and pre-releases.
     pub count: u64,
     /// When the first version in this release track was published.
-    pub first_published: DateTime<Utc>,
+    pub first_published: Timestamp,
     /// When the most recent version in this release track was published.
-    pub last_published: DateTime<Utc>,
+    pub last_published: Timestamp,
 }
 
 impl<'a> ReleaseTrack<'a> {
@@ -94,20 +94,22 @@ impl<'a> ReleaseTrack<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use insta::assert_snapshot;
+    use jiff::civil::date;
+    use jiff::tz::Offset;
 
     #[track_caller]
     fn version(str: &str) -> semver::Version {
         semver::Version::parse(str).unwrap()
     }
 
-    fn published(day: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2020, 1, day, 0, 0, 0).unwrap()
+    fn published(day: i8) -> Timestamp {
+        let midnight = date(2020, 1, day).at(0, 0, 0, 0);
+        Offset::UTC.to_timestamp(midnight).unwrap()
     }
 
     #[track_caller]
-    fn v(num: &str, yanked: bool, day: u32) -> ReleaseTrackInput {
+    fn v(num: &str, yanked: bool, day: i8) -> ReleaseTrackInput {
         let num = version(num);
         let version = default_versions::Version { id: 0, num, yanked };
         let created_at = published(day);
@@ -122,8 +124,8 @@ mod tests {
             let ReleaseTrack { highest, count, .. } = track;
             let num = &highest.num;
             let yanked = if highest.yanked { " (yanked)" } else { "" };
-            let first = track.first_published.date_naive();
-            let last = track.last_published.date_naive();
+            let first = Offset::UTC.to_datetime(track.first_published).date();
+            let last = Offset::UTC.to_datetime(track.last_published).date();
             format!("{name}: {num}{yanked}, count: {count}, published: {first}..{last}\n")
         });
         lines.collect()

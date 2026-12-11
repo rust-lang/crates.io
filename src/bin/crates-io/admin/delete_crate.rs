@@ -1,6 +1,5 @@
 use super::dialoguer;
 use anyhow::Context;
-use chrono::{DateTime, Utc};
 use colored::Colorize;
 use crates_io::controllers::krate::delete::max_downloads;
 use crates_io::db;
@@ -14,6 +13,7 @@ use diesel::expression::SqlLiteral;
 use diesel::prelude::*;
 use diesel::sql_types::{Array, Text};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::{SignedDuration, Timestamp};
 use std::fmt::Display;
 
 #[derive(clap::Parser, Debug)]
@@ -79,8 +79,8 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
         return Ok(());
     }
 
-    let now = Utc::now();
-    let available_at = now + chrono::TimeDelta::hours(opts.availability_delay);
+    let now = Timestamp::now();
+    let available_at = now + SignedDuration::from_hours(opts.availability_delay);
 
     for name in &crate_names {
         if let Some(crate_info) = existing_crates.iter().find(|info| info.name == *name) {
@@ -151,7 +151,7 @@ struct CrateInfo {
     #[diesel(select_expression = crates::columns::id)]
     id: i32,
     #[diesel(select_expression = crates::columns::created_at)]
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     #[diesel(select_expression = crate_downloads::columns::downloads)]
     downloads: i64,
     #[diesel(select_expression = owners_subquery())]
@@ -168,7 +168,7 @@ impl Display for CrateInfo {
         write!(f, "id={id}, owners={owners}")?;
 
         let mut downloads = format!("downloads={}", self.downloads);
-        let age = Utc::now().signed_duration_since(self.created_at);
+        let age = Timestamp::now().duration_since(self.created_at);
         if self.downloads as u64 > max_downloads(&age) {
             downloads.push_str("🚨🚨🚨");
         }

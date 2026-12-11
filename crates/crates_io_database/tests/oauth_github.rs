@@ -1,9 +1,9 @@
-use chrono::{TimeDelta, Utc};
 use crates_io_database::models::{NewOauthGithub, NewUser, OauthGithub};
 use crates_io_database::schema::oauth_github;
 use crates_io_test_db::TestDatabase;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::{SignedDuration, Timestamp};
 
 /// Creates a user and linked GitHub account.
 async fn insert_user(conn: &AsyncPgConnection, username: &str, gh_id: i32, login: &str) -> i32 {
@@ -65,13 +65,13 @@ async fn oauth_github_find_by_login_uses_highest_account_id() {
 async fn oauth_github_sync_batch() {
     let test_db = TestDatabase::new();
     let mut conn = test_db.async_connect().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
 
     for (id, days_since_sync) in [(1, 1), (2, 3), (3, 2)] {
         let login = format!("user-{id}");
         insert_user(&conn, &login, id, &login).await;
         diesel::update(oauth_github::table.find(i64::from(id)))
-            .set(oauth_github::last_sync.eq(now - TimeDelta::days(days_since_sync)))
+            .set(oauth_github::last_sync.eq(now - SignedDuration::from_hours(24 * days_since_sync)))
             .execute(&mut conn)
             .await
             .unwrap();
@@ -90,7 +90,7 @@ async fn oauth_github_sync_batch() {
 async fn oauth_github_sync_batch_prioritizes_conflicting_logins() {
     let test_db = TestDatabase::new();
     let mut conn = test_db.async_connect().await;
-    let now = Utc::now();
+    let now = Timestamp::now();
 
     for (id, login, days_since_sync) in [
         (1, "shared-name", 1),
@@ -102,7 +102,7 @@ async fn oauth_github_sync_batch_prioritizes_conflicting_logins() {
     ] {
         insert_user(&conn, &format!("user-{id}"), id, login).await;
         diesel::update(oauth_github::table.find(i64::from(id)))
-            .set(oauth_github::last_sync.eq(now - TimeDelta::days(days_since_sync)))
+            .set(oauth_github::last_sync.eq(now - SignedDuration::from_hours(24 * days_since_sync)))
             .execute(&mut conn)
             .await
             .unwrap();

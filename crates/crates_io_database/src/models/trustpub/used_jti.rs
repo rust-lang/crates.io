@@ -1,17 +1,17 @@
 use crate::schema::trustpub_used_jtis;
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 
 #[derive(Debug, Insertable)]
 #[diesel(table_name = trustpub_used_jtis, check_for_backend(diesel::pg::Pg))]
 pub struct NewUsedJti<'a> {
     pub jti: &'a str,
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 impl<'a> NewUsedJti<'a> {
-    pub fn new(jti: &'a str, expires_at: DateTime<Utc>) -> Self {
+    pub fn new(jti: &'a str, expires_at: Timestamp) -> Self {
         Self { jti, expires_at }
     }
 

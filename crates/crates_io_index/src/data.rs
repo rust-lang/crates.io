@@ -1,6 +1,6 @@
 use crate::features::FeaturesMap;
 use crate::ser::serialize_pubtime;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::cmp::Ordering;
 
 #[derive(Serialize, Deserialize, Debug)]
@@ -31,7 +31,7 @@ pub struct Crate {
         skip_serializing_if = "Option::is_none",
         serialize_with = "serialize_pubtime"
     )]
-    pub pubtime: Option<DateTime<Utc>>,
+    pub pubtime: Option<Timestamp>,
     /// The schema version for this entry.
     ///
     /// If this is None, it defaults to version 1. Entries with unknown

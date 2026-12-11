@@ -24,7 +24,7 @@ pub use gen_scripts::gen_scripts;
 pub struct DumpDirectory {
     /// The temporary directory that contains the export directory.
     tempdir: tempfile::TempDir,
-    pub timestamp: chrono::DateTime<chrono::Utc>,
+    pub timestamp: jiff::Timestamp,
     /// Optional directory containing the PostgreSQL client binaries to use.
     /// When `None`, the binaries are resolved via `PATH`.
     postgres_bin_dir: Option<PathBuf>,
@@ -34,7 +34,7 @@ impl DumpDirectory {
     pub fn create(postgres_bin_dir: Option<PathBuf>) -> anyhow::Result<Self> {
         debug!("Creating database dump folder…");
         let tempdir = tempfile::tempdir()?;
-        let timestamp = chrono::Utc::now();
+        let timestamp = jiff::Timestamp::now();
 
         Ok(Self {
             tempdir,
@@ -90,7 +90,7 @@ impl DumpDirectory {
     fn add_metadata(&self) -> anyhow::Result<()> {
         #[derive(Serialize)]
         struct Metadata<'a> {
-            timestamp: &'a chrono::DateTime<chrono::Utc>,
+            timestamp: &'a jiff::Timestamp,
             crates_io_commit: String,
         }
         let metadata = Metadata {

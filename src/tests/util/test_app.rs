@@ -32,6 +32,7 @@ use crates_io_worker::Runner;
 use crates_io_zulip::MockZulipClient;
 use diesel_async::AsyncPgConnection;
 use futures_util::TryStreamExt;
+use jiff::SignedDuration;
 use oauth2::{ClientId, ClientSecret};
 use opentelemetry::metrics::{Meter, MeterProvider, noop::NoopMeterProvider};
 use parking_lot::Mutex;
@@ -639,7 +640,7 @@ fn simple_config() -> SharedConfig {
         excluded_crate_names: vec![],
         domain_name: "crates.io".into(),
         allowed_origins: Default::default(),
-        ownership_invitations_expiration: chrono::Duration::days(30),
+        ownership_invitations_expiration: SignedDuration::from_hours(24 * 30),
         otel: Default::default(),
 
         // The middleware has its own unit tests to verify its functionality.

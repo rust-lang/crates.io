@@ -105,7 +105,7 @@ Conventions for the payload itself:
 
 - `snake_case` keys.
 - Timestamps as RFC 3339 UTC with a `Z` suffix: `"2017-01-06T14:23:11Z"`.
-  Serialize as `chrono::DateTime<Utc>`.
+  Serialize as `jiff::Timestamp`.
 - Optional values serialize as JSON `null` by default. Use
   `#[serde(skip_serializing_if = "Option::is_none")]` only when the field
   is genuinely not part of the shape (e.g. expansion-only fields).

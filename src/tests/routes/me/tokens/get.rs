@@ -1,8 +1,8 @@
 use crate::util::{RequestHelper, TestApp};
-use chrono::{Duration, Utc};
 use claims::assert_ok;
 use crates_io::models::token::{CrateScope, EndpointScope, NewApiToken};
 use insta::{assert_json_snapshot, assert_snapshot};
+use jiff::{SignedDuration, Timestamp};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn show_token_non_existing() {
@@ -42,7 +42,7 @@ async fn show_token_with_scopes() {
             CrateScope::try_from("serde-*").unwrap(),
         ])
         .endpoint_scopes(vec![EndpointScope::PublishUpdate])
-        .expired_at(Utc::now() - Duration::days(31))
+        .expired_at(Timestamp::now() - SignedDuration::from_hours(24 * 31))
         .build();
     let token = assert_ok!(new_token.insert(&conn).await);
 

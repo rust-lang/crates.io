@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Serialize, utoipa::ToSchema)]
@@ -19,7 +19,7 @@ pub struct GitHubConfig {
     pub workflow_filename: String,
     #[schema(required = true, example = json!(null))]
     pub environment: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
@@ -56,7 +56,7 @@ pub struct GitLabConfig {
     pub workflow_filepath: String,
     #[schema(required = true, example = json!(null))]
     pub environment: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 #[derive(Debug, Deserialize, utoipa::ToSchema)]

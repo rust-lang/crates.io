@@ -125,12 +125,12 @@ async fn unyank_records_an_audit_action() {
 mod auth {
     use super::*;
     use crate::util::{MockAnonymousUser, MockCookieUser};
-    use chrono::{Duration, Utc};
     use crates_io::models::token::{CrateScope, EndpointScope};
     use crates_io::schema::{crates, versions};
     use diesel::prelude::*;
     use diesel_async::RunQueryDsl;
     use insta::assert_snapshot;
+    use jiff::{SignedDuration, Timestamp};
 
     const CRATE_NAME: &str = "fyk";
     const CRATE_VERSION: &str = "1.0.0";
@@ -205,7 +205,7 @@ mod auth {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn token_user_not_expired() {
-        let expired_at = Utc::now() + Duration::days(7);
+        let expired_at = Timestamp::now() + SignedDuration::from_hours(24 * 7);
 
         let (app, _, client) = prepare().await;
         let client = client
@@ -225,7 +225,7 @@ mod auth {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn token_user_expired() {
-        let expired_at = Utc::now() - Duration::days(7);
+        let expired_at = Timestamp::now() - SignedDuration::from_hours(24 * 7);
 
         let (app, _, client) = prepare().await;
         let client = client

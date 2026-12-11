@@ -18,7 +18,6 @@ use axum::Json;
 use axum::extract::{FromRequestParts, Path, Query};
 use axum_extra::TypedHeader;
 use axum_extra::headers::CacheControl;
-use chrono::Utc;
 use diesel::dsl::exists;
 use diesel::pg::Pg;
 use diesel::prelude::*;
@@ -27,6 +26,7 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use http::StatusCode;
 use http::request::Parts;
 use indexmap::IndexMap;
+use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 
@@ -172,7 +172,7 @@ async fn prepare_list(
     // Load all the non-expired invitations matching the filter.
     let query = CrateOwnerInvitation::query()
         .filter(sql_filter)
-        .filter(crate_owner_invitations::expires_at.gt(Utc::now()))
+        .filter(crate_owner_invitations::expires_at.gt(Timestamp::now()))
         .order_by((
             crate_owner_invitations::crate_id,
             crate_owner_invitations::invited_user_id,

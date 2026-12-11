@@ -1,8 +1,8 @@
 use bon::Builder;
-use chrono::{DateTime, Utc};
 use diesel::dsl::exists;
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 
 use crate::fns::lower;
 use crate::models::User;
@@ -26,7 +26,7 @@ pub struct OauthGithub {
     pub encrypted_token: Vec<u8>,
     /// The last time we verified with GitHub what the GitHub username for this user was, and
     /// whether the account was valid.
-    pub last_sync: DateTime<Utc>,
+    pub last_sync: Timestamp,
     /// The GitHub username
     pub login: String,
     /// Foreign key to the `users` table.
@@ -78,8 +78,8 @@ pub struct NewOauthGithub<'a> {
     pub account_id: i64,
     pub avatar: Option<&'a str>,
     pub encrypted_token: &'a [u8],
-    #[builder(default = Utc::now())]
-    pub last_sync: DateTime<Utc>,
+    #[builder(default = Timestamp::now())]
+    pub last_sync: Timestamp,
     pub login: &'a str,
     pub user_id: i32,
 }

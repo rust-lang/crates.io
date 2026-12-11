@@ -3,9 +3,9 @@ use crates_io_database::schema::{crate_downloads, crates, version_downloads, ver
 use crates_io_linecount::LinecountStats;
 
 use super::VersionBuilder;
-use chrono::{DateTime, Utc};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
 
 /// A builder to create crate records for the purpose of inserting directly into the database.
 /// If you want to test logic that happens as part of a publish request, use `PublishBuilder`
@@ -18,7 +18,7 @@ pub struct CrateBuilder<'a> {
     owner_id: i32,
     recent_downloads: Option<i32>,
     trustpub_only: bool,
-    updated_at: Option<DateTime<Utc>>,
+    updated_at: Option<Timestamp>,
     versions: Vec<VersionBuilder>,
 }
 
@@ -106,7 +106,7 @@ impl<'a> CrateBuilder<'a> {
     }
 
     /// Sets the crate's `updated_at` value.
-    pub fn updated_at(mut self, updated_at: DateTime<Utc>) -> Self {
+    pub fn updated_at(mut self, updated_at: Timestamp) -> Self {
         self.updated_at = Some(updated_at);
         self
     }

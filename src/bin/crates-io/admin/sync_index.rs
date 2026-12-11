@@ -1,6 +1,5 @@
 use super::dialoguer;
 use anyhow::Result;
-use chrono::{NaiveDate, NaiveTime, TimeZone, Utc};
 use clap::builder::ArgAction;
 use crates_io::db;
 use crates_io::schema::crates;
@@ -10,6 +9,8 @@ use crates_io_worker::BackgroundJob;
 use crates_io_worker::schema::background_jobs;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::civil::Date;
+use jiff::tz::Offset;
 use std::collections::HashMap;
 use tracing::warn;
 
@@ -74,7 +75,7 @@ pub struct Opts {
         requires = "batch_size",
         conflicts_with = "names"
     )]
-    updated_before: Option<NaiveDate>,
+    updated_before: Option<Date>,
 
     /// Priority for the enqueued jobs
     #[arg(long)]
@@ -107,7 +108,7 @@ pub async fn run(opts: Opts) -> Result<()> {
 /// about any that don't exist in the database.
 async fn resolve_crate_names(conn: &mut AsyncPgConnection, opts: &Opts) -> Result<Vec<String>> {
     if let Some(date) = opts.updated_before {
-        let datetime = Utc.from_utc_datetime(&date.and_time(NaiveTime::MIN));
+        let datetime = Offset::UTC.to_timestamp(date.at(0, 0, 0, 0))?;
 
         let names = crates::table
             .filter(crates::updated_at.lt(datetime))
@@ -333,8 +334,8 @@ mod tests {
         let mut conn = test_db.async_connect().await;
         let user_id = create_user(&conn).await;
 
-        let old_date = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
-        let recent_date = Utc.with_ymd_and_hms(2025, 6, 1, 0, 0, 0).unwrap();
+        let old_date = "2020-01-01T00:00:00Z".parse().unwrap();
+        let recent_date = "2025-06-01T00:00:00Z".parse().unwrap();
 
         CrateBuilder::new("old-crate", user_id)
             .updated_at(old_date)
@@ -351,7 +352,7 @@ mod tests {
             sparse: true,
             batch_size: Some(100),
             commit_message: Some("test".to_string()),
-            updated_before: Some(NaiveDate::from_ymd_opt(2024, 1, 1).unwrap()),
+            updated_before: Some(jiff::civil::date(2024, 1, 1)),
             priority: None,
         };
 

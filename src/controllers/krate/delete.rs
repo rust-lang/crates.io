@@ -9,19 +9,19 @@ use crate::util::errors::{AppResult, BoxedAppError, custom};
 use crate::worker::jobs;
 use axum::extract::rejection::QueryRejection;
 use axum::extract::{FromRequestParts, Query};
-use chrono::{TimeDelta, Utc};
 use crates_io_database::schema::deleted_crates;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use http::StatusCode;
 use http::request::Parts;
+use jiff::{SignedDuration, Timestamp};
 use minijinja::context;
 use serde::Deserialize;
 use tracing::error;
 
 pub const DOWNLOADS_PER_MONTH_LIMIT: u64 = 1000;
-const AVAILABLE_AFTER: TimeDelta = TimeDelta::hours(24);
+const AVAILABLE_AFTER: SignedDuration = SignedDuration::from_hours(24);
 
 #[derive(Debug, Deserialize, FromRequestParts, utoipa::IntoParams)]
 #[from_request(via(Query), rejection(QueryRejection))]
@@ -89,8 +89,8 @@ pub async fn delete_crate(
 
     let created_at = krate.created_at;
 
-    let age = Utc::now().signed_duration_since(created_at);
-    if age > TimeDelta::hours(72) {
+    let age = Timestamp::now().duration_since(created_at);
+    if age > SignedDuration::from_hours(72) {
         if owners.len() > 1 {
             let msg = "only crates with a single owner can be deleted after 72 hours";
             return Err(custom(StatusCode::UNPROCESSABLE_ENTITY, msg));
@@ -121,7 +121,7 @@ pub async fn delete_crate(
             .execute(conn)
             .await?;
 
-        let deleted_at = Utc::now();
+        let deleted_at = Timestamp::now();
         let available_at = deleted_at + AVAILABLE_AFTER;
 
         let deleted_crate = NewDeletedCrate::builder(&krate.name)
@@ -192,8 +192,8 @@ async fn get_crate_downloads(mut conn: &AsyncPgConnection, crate_id: i32) -> Que
     Ok(u64::try_from(downloads.unwrap_or_default()).unwrap_or(u64::MAX))
 }
 
-pub fn max_downloads(age: &TimeDelta) -> u64 {
-    let age_days = u64::try_from(age.num_days()).unwrap_or(u64::MAX);
+pub fn max_downloads(age: &SignedDuration) -> u64 {
+    let age_days = u64::try_from(age.as_hours() / 24).unwrap_or(u64::MAX);
     let age_months = age_days.div_ceil(30);
     DOWNLOADS_PER_MONTH_LIMIT * age_months
 }

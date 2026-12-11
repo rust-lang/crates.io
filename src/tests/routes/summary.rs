@@ -1,12 +1,12 @@
 use crate::builders::{CrateBuilder, VersionBuilder};
 use crate::new_category;
 use crate::util::{RequestHelper, TestApp};
-use chrono::Utc;
 use crates_io::schema::metadata;
 use crates_io::views::{EncodableCategory, EncodableCrate, EncodableKeyword};
 use crates_io_database::schema::categories;
 use diesel::{ExpressionMethods, insert_into, update};
 use diesel_async::{AsyncConnection, RunQueryDsl};
+use jiff::{SignedDuration, Timestamp};
 use serde::Deserialize;
 
 #[derive(Deserialize)]
@@ -34,8 +34,8 @@ async fn summary_new_crates() {
     let user = user.as_model();
 
     conn.transaction(async |conn| {
-        let now_ = Utc::now();
-        let now_plus_two = now_ + chrono::Duration::seconds(2);
+        let now_ = Timestamp::now();
+        let now_plus_two = now_ + SignedDuration::from_secs(2);
 
         insert_into(categories::table)
             .values(new_category("Category 1", "cat1", "Category 1 crates"))

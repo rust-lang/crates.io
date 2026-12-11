@@ -1,9 +1,9 @@
 use crate::util::insta::{self, assert_json_snapshot};
 use crate::util::{RequestHelper, TestApp};
-use chrono::{Duration, Utc};
 use claims::{assert_ok, assert_some};
 use crates_io::models::token::{CrateScope, EndpointScope, NewApiToken};
 use insta::assert_snapshot;
+use jiff::{SignedDuration, Timestamp};
 use serde_json::json;
 
 #[tokio::test(flavor = "multi_thread")]
@@ -51,7 +51,7 @@ async fn list_tokens() {
     let new_token = NewApiToken::builder()
         .name("qux")
         .user_id(id)
-        .expired_at(Utc::now() - Duration::days(1))
+        .expired_at(Timestamp::now() - SignedDuration::from_hours(24))
         .build();
     assert_ok!(new_token.insert(&conn).await);
 
@@ -86,14 +86,14 @@ async fn list_recently_expired_tokens() {
             CrateScope::try_from("serde-*").unwrap(),
         ])
         .endpoint_scopes(vec![EndpointScope::PublishUpdate])
-        .expired_at(Utc::now() - Duration::days(31))
+        .expired_at(Timestamp::now() - SignedDuration::from_hours(24 * 31))
         .build();
     assert_ok!(new_token.insert(&conn).await);
 
     let new_token = NewApiToken::builder()
         .name("recent")
         .user_id(id)
-        .expired_at(Utc::now() - Duration::days(1))
+        .expired_at(Timestamp::now() - SignedDuration::from_hours(24))
         .build();
     assert_ok!(new_token.insert(&conn).await);
 

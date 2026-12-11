@@ -9,7 +9,6 @@ use tokio::io::AsyncRead;
 use tokio_util::io::StreamReader;
 
 use async_compression::tokio::bufread::GzipDecoder;
-use chrono::{NaiveDateTime, Utc};
 use crates_io::storage::{Storage, StorageKey};
 use crates_io::tasks::spawn_blocking;
 use crates_io_markdown::text_to_html;
@@ -17,6 +16,9 @@ use crates_io_tarball::{Manifest, StringOrBool, TarballCompatibility, read_paylo
 use diesel::prelude::*;
 use diesel_async::async_connection_wrapper::AsyncConnectionWrapper;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use jiff::Timestamp;
+use jiff::civil::DateTime;
+use jiff::tz::Offset;
 use reqwest::{Client, header};
 use std::str::FromStr;
 use tar_codec::{Archive, Member, TarArchive};
@@ -53,13 +55,14 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
 
     let storage = Arc::new(Storage::from_environment());
 
-    let start_time = Utc::now();
+    let start_time = Timestamp::now();
 
     let older_than = if let Some(ref time) = opts.older_than {
-        NaiveDateTime::parse_from_str(time, "%F %T")
-            .context("Could not parse --older-than argument as a time")?
+        let time = DateTime::strptime("%F %T", time)
+            .context("Could not parse --older-than argument as a time")?;
+        Offset::UTC.to_timestamp(time)?
     } else {
-        start_time.naive_utc()
+        start_time
     };
 
     println!("Start time:                   {start_time}");

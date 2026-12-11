@@ -2,7 +2,6 @@ use super::json;
 use crate::server::ServerContext;
 use crate::util::errors::{AppResult, BoxedAppError, bad_request, server_error};
 use axum::Json;
-use chrono::{DateTime, Utc};
 use crates_io_database::fns::lower;
 use crates_io_database::models::trustpub::{
     GitHubConfig, GitLabConfig, NewToken, NewUsedJti, TrustpubData,
@@ -18,11 +17,12 @@ use diesel::prelude::*;
 use diesel::result::DatabaseErrorKind::UniqueViolation;
 use diesel::result::Error::DatabaseError;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
+use jiff::{SignedDuration, Timestamp};
 use secrecy::ExposeSecret;
 use tracing::warn;
 
 /// Lifetime of access tokens issued by either Trusted Publishing provider.
-const ACCESS_TOKEN_LIFETIME: chrono::TimeDelta = chrono::TimeDelta::minutes(30);
+const ACCESS_TOKEN_LIFETIME: SignedDuration = SignedDuration::from_mins(30);
 
 /// Exchange an OIDC token for a temporary access token.
 #[utoipa::path(
@@ -77,7 +77,7 @@ fn unsupported_issuer(issuer: &str) -> BoxedAppError {
     bad_request(format!("Unsupported JWT issuer: {issuer}"))
 }
 
-async fn insert_jti(conn: &mut AsyncPgConnection, jti: &str, exp: DateTime<Utc>) -> AppResult<()> {
+async fn insert_jti(conn: &mut AsyncPgConnection, jti: &str, exp: Timestamp) -> AppResult<()> {
     // Keep the JTI record alive past the JWT's `exp` for the full validation
     // leeway window. Otherwise the cleanup worker (`DeleteExpiredJtis`) can
     // remove the row while `jsonwebtoken::decode` would still accept the same
@@ -233,7 +233,7 @@ async fn handle_github_token_inner(
     };
 
     let new_token_model = NewToken {
-        expires_at: chrono::Utc::now() + ACCESS_TOKEN_LIFETIME,
+        expires_at: jiff::Timestamp::now() + ACCESS_TOKEN_LIFETIME,
         hashed_token: &new_token.sha256(),
         crate_ids: &crate_ids,
         trustpub_data: Some(&trustpub_data),
@@ -396,7 +396,7 @@ async fn handle_gitlab_token_inner(
     };
 
     let new_token_model = NewToken {
-        expires_at: chrono::Utc::now() + ACCESS_TOKEN_LIFETIME,
+        expires_at: jiff::Timestamp::now() + ACCESS_TOKEN_LIFETIME,
         hashed_token: &new_token.sha256(),
         crate_ids: &crate_ids,
         trustpub_data: Some(&trustpub_data),

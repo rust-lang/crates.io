@@ -2,7 +2,6 @@ use crate::TestApp;
 use crate::builders::UserBuilder;
 use crate::util::github::next_gh_id;
 use crate::util::{MockCookieUser, RequestHelper};
-use chrono::{DateTime, Utc};
 use claims::{assert_err, assert_ok, assert_ok_eq, assert_some, assert_some_eq};
 use crates_io::controllers::session;
 use crates_io::models::{ApiToken, Email, OauthGithub, PublicUser, User};
@@ -13,6 +12,7 @@ use crates_io_github::GitHubUser;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use insta::assert_snapshot;
+use jiff::Timestamp;
 use secrecy::ExposeSecret;
 use serde_json::json;
 
@@ -310,7 +310,7 @@ async fn test_existing_user_email() -> anyhow::Result<()> {
     update(Email::belonging_to(&u))
         // Users created before we added verification will have
         // `NULL` in the `token_generated_at` column.
-        .set(emails::token_generated_at.eq(None::<DateTime<Utc>>))
+        .set(emails::token_generated_at.eq(None::<Timestamp>))
         .execute(&mut conn)
         .await?;
     let user = MockCookieUser::new(&app, u);

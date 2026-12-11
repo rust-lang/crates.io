@@ -14,13 +14,13 @@ use crate::views::EncodableMe;
 use crate::worker::jobs::SendEmail;
 use axum::Json;
 use axum::response::IntoResponse;
-use chrono::{DateTime, Utc};
 use crates_io_github::{GitHubAuth, GitHubUser};
 use crates_io_session::SessionExtension;
 use crates_io_worker::BackgroundJob;
 use diesel::prelude::*;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use http::request::Parts;
+use jiff::{SignedDuration, Timestamp};
 use lettre::Address;
 use minijinja::context;
 use oauth2::{AuthorizationCode, CsrfToken, Scope, TokenResponse};
@@ -39,7 +39,7 @@ const GITHUB_OAUTH_STATE_KEY: &str = "github_oauth_state";
 
 /// Session key containing serialized pending-signup state.
 pub const PENDING_SIGNUP_KEY: &str = "pending_signup";
-const PENDING_SIGNUP_LIFETIME: chrono::TimeDelta = chrono::TimeDelta::minutes(30);
+const PENDING_SIGNUP_LIFETIME: SignedDuration = SignedDuration::from_mins(30);
 const PENDING_SIGNUP_ERROR: &str =
     "Your signup session is missing or has expired. Please authenticate with GitHub again.";
 
@@ -114,7 +114,7 @@ pub struct PendingSignup {
     /// Encrypted GitHub access token used when the account is created.
     pub encrypted_token: Vec<u8>,
     /// Creation time used to determine when this pending signup expires.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
 }
 
 impl PendingSignup {
@@ -123,13 +123,13 @@ impl PendingSignup {
         Self {
             github_user,
             encrypted_token,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
         }
     }
 
     /// Returns whether this pending signup has reached its absolute expiry.
-    fn is_expired(&self, now: DateTime<Utc>) -> bool {
-        now.signed_duration_since(self.created_at) >= PENDING_SIGNUP_LIFETIME
+    fn is_expired(&self, now: Timestamp) -> bool {
+        now.duration_since(self.created_at) >= PENDING_SIGNUP_LIFETIME
     }
 }
 
@@ -178,7 +178,7 @@ fn load_pending_signup(session: &SessionExtension) -> AppResult<PendingSignup> {
         bad_request(PENDING_SIGNUP_ERROR)
     })?;
 
-    if pending_signup.is_expired(Utc::now()) {
+    if pending_signup.is_expired(Timestamp::now()) {
         session.remove(PENDING_SIGNUP_KEY);
         return Err(bad_request(PENDING_SIGNUP_ERROR));
     }
@@ -491,7 +491,7 @@ async fn update_user(
             oauth_github::encrypted_token.eq(encrypted_token),
             oauth_github::login.eq(&gh_user.login),
             oauth_github::avatar.eq(gh_user.avatar_url.as_deref()),
-            oauth_github::last_sync.eq(Utc::now()),
+            oauth_github::last_sync.eq(Timestamp::now()),
         ))
         .get_result::<OauthGithub>(conn)
         .await?;
@@ -626,11 +626,11 @@ mod tests {
 
     #[test]
     fn pending_signup_expires_after_thirty_minutes() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let pending_signup = PendingSignup {
             github_user: github_user(),
             encrypted_token: vec![1, 2, 3],
-            created_at: now - chrono::TimeDelta::minutes(30),
+            created_at: now - SignedDuration::from_mins(30),
         };
 
         assert!(pending_signup.is_expired(now));
@@ -638,11 +638,11 @@ mod tests {
 
     #[test]
     fn pending_signup_is_valid_before_thirty_minutes() {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let pending_signup = PendingSignup {
             github_user: github_user(),
             encrypted_token: vec![1, 2, 3],
-            created_at: now - chrono::TimeDelta::minutes(29),
+            created_at: now - SignedDuration::from_mins(29),
         };
 
         assert!(!pending_signup.is_expired(now));

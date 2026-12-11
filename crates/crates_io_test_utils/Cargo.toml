@@ -13,7 +13,6 @@ workspace = true
 [dependencies]
 anyhow = "=1.0.105"
 bytes = "=1.12.2"
-chrono = "=0.4.45"
 crates_io_api_types = { path = "../crates_io_api_types" }
 crates_io_cargo_toml = { path = "../crates_io_cargo_toml" }
 crates_io_database = { path = "../crates_io_database" }
@@ -23,6 +22,7 @@ crates_io_tarball = { path = "../crates_io_tarball", features = ["builder"] }
 diesel = "=2.4.1"
 diesel-async = "=0.10.1"
 hex = "=0.4.3"
+jiff = { version = "=1.1.0", default-features = false, features = ["serde", "std"] }
 semver = "=1.0.28"
 serde_json = "=1.0.157"
 toml = "=1.2.3"

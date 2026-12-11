@@ -1,5 +1,5 @@
 use crate::Crate;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use serde::Serializer;
 use std::io::Write;
 
@@ -16,16 +16,15 @@ pub fn write_crates<W: Write>(crates: &[Crate], mut writer: W) -> anyhow::Result
     Ok(())
 }
 
-/// Serializes `pubtime` with seconds precision `DateTime<Utc>`.
-pub fn serialize_pubtime<S>(dt: &Option<DateTime<Utc>>, serializer: S) -> Result<S::Ok, S::Error>
+/// Serializes `pubtime` with seconds precision.
+pub fn serialize_pubtime<S>(ts: &Option<Timestamp>, serializer: S) -> Result<S::Ok, S::Error>
 where
     S: Serializer,
 {
-    match dt {
-        Some(dt) => {
-            let secs = dt.timestamp();
-            let dt_secs = DateTime::from_timestamp(secs, 0).unwrap();
-            serializer.serialize_some(&dt_secs)
+    match ts {
+        Some(ts) => {
+            let ts_secs = Timestamp::from_second(ts.as_second()).unwrap();
+            serializer.serialize_some(&ts_secs)
         }
         None => serializer.serialize_none(),
     }
@@ -38,7 +37,7 @@ mod tests {
 
     #[test]
     fn test_write_crate() {
-        let pubtime = chrono::DateTime::from_timestamp_nanos(1_763_456_303_013_233_232);
+        let pubtime = Timestamp::from_nanosecond(1_763_456_303_013_233_232).unwrap();
         let krate = Crate {
             name: "foo".to_string(),
             vers: "1.2.3".to_string(),
