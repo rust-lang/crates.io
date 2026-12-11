@@ -127,6 +127,10 @@
 <Footer />
 
 <style>
+  :global(html) {
+    scrollbar-gutter: stable;
+  }
+
   .main {
     flex-grow: 1;
     display: flex;
