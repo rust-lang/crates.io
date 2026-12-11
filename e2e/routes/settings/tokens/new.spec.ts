@@ -268,6 +268,25 @@ test.describe('/settings/tokens/new', { tag: '@routes' }, () => {
     );
   });
 
+  test('custom expiry date more than 10 years away', async ({ page, msw }) => {
+    await prepare(msw);
+
+    await page.goto('/settings/tokens/new');
+    await expect(page).toHaveURL('/settings/tokens/new');
+
+    await page.fill('[data-test-name]', 'token-name');
+    await page.locator('[data-test-expiry]').selectOption('custom');
+    await page.click('[data-test-scope="publish-update"]');
+
+    let expiryDate = page.locator('[data-test-expiry-date]');
+    await expiryDate.fill('2027-11-21');
+    await page.click('[data-test-generate]');
+    await expect(page).toHaveURL('/settings/tokens');
+    expect(msw.db.apiToken.findFirst(q => q.where({ name: 'token-name' }))).toMatchObject({
+      expiredAt: expect.stringMatching(/^2027-11-21/),
+    });
+  });
+
   test('loading and error state', async ({ page, msw }) => {
     await prepare(msw);
 
