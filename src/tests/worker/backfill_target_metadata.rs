@@ -116,6 +116,7 @@ async fn backfills_target_metadata() {
         &app,
         cargo_toml,
         &[
+            ("README.md", b"# Target metadata"),
             ("build/custom.rs", b"fn main() {}"),
             ("src/lib.rs", b""),
             ("src/tool.rs", b"fn main() {}"),
@@ -141,13 +142,16 @@ async fn backfills_target_metadata() {
           "path": "src/tool.rs",
           "name": "tool"
         }
-      ]
+      ],
+      "readme": {
+        "path": "README.md"
+      }
     }
     "#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn preserves_missing_target_sources() {
+async fn preserves_missing_source_files() {
     let (app, _, user) = TestApp::full().with_user().await;
     let mut conn = app.db_conn().await;
     let version_id = create_version(&mut conn, user.as_model().id).await;
@@ -156,6 +160,7 @@ async fn preserves_missing_target_sources() {
         name = "target-metadata"
         version = "1.0.0"
         build = "build.rs"
+        readme = "README.md"
 
         [lib]
         path = "src/lib.rs"
@@ -186,7 +191,36 @@ async fn preserves_missing_target_sources() {
           "exists": false,
           "name": "tool"
         }
-      ]
+      ],
+      "readme": {
+        "path": "README.md",
+        "exists": false
+      }
+    }
+    "#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn accepts_case_mismatched_readme() {
+    let (app, _, user) = TestApp::full().with_user().await;
+    let mut conn = app.db_conn().await;
+    let version_id = create_version(&mut conn, user.as_model().id).await;
+    let cargo_toml = br#"
+        [package]
+        name = "target-metadata"
+        version = "1.0.0"
+        readme = "README.md"
+    "#;
+    upload_source_archive(&app, cargo_toml, &[("Readme.md", b"")]).await;
+
+    run_job(&app, &conn, version_id).await;
+
+    let metadata = assert_some!(target_metadata(&mut conn, version_id).await);
+    assert_json_snapshot!(metadata.0, @r#"
+    {
+      "readme": {
+        "path": "Readme.md"
+      }
     }
     "#);
 }
