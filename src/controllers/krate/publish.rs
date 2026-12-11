@@ -37,7 +37,7 @@ use url::Url;
 
 use crate::models::{
     Category, Crate, DependencyKind, Keyword, NewCrate, NewVersion, NewVersionOwnerAction,
-    VersionAction, VersionTargetMetadata, default_versions::Version as DefaultVersion,
+    VersionAction, VersionNotableFiles, default_versions::Version as DefaultVersion,
 };
 
 use crate::controllers::helpers::authorization::Rights;
@@ -292,10 +292,10 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         compatibility: TarballCompatibility::Strict,
     };
     let tarball_info = process_tarball(&pkg_name, &*tarball_bytes, policy).await?;
-    let target_metadata = &tarball_info.target_metadata;
-    target_metadata
+    let notable_files = &tarball_info.notable_files;
+    notable_files
         .require_existing_sources()
-        .and_then(|()| target_metadata.require_exact_readme(&tarball_info.manifest))
+        .and_then(|()| notable_files.require_exact_readme(&tarball_info.manifest))
         .map_err(|error| bad_request(error.to_string()))?;
 
     // `unwrap()` is safe here since `process_tarball()` validates that
@@ -566,7 +566,7 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         let edition = edition.map(|edition| edition.as_str());
 
         let tar_sha256 = Sha256::digest(&tarball_bytes);
-        let target_metadata = VersionTargetMetadata(tarball_info.target_metadata.into());
+        let notable_files = VersionNotableFiles(tarball_info.notable_files.into());
 
         // Persist the new version of this crate
         let new_version = NewVersion::builder(krate.id, &version_string)
@@ -582,7 +582,7 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             .has_lib(tarball_info.manifest.lib.is_some())
             .maybe_lib_name(lib_name.as_deref())
             .bin_names(bin_names.as_slice())
-            .target_metadata(&target_metadata)
+            .notable_files(&notable_files)
             .maybe_edition(edition)
             .maybe_description(description.as_deref())
             .maybe_homepage(homepage.as_deref())
@@ -1131,7 +1131,7 @@ impl From<TarballError> for BoxedAppError {
             TarballError::InvalidManifest(err) => bad_request(format!(
                 "failed to parse `Cargo.toml` manifest file\n\n{err}"
             )),
-            TarballError::InvalidTargetMetadata(err) => bad_request(err.to_string()),
+            TarballError::InvalidNotableFiles(err) => bad_request(err.to_string()),
         }
     }
 }

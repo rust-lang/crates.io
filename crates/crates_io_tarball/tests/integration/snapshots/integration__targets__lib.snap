@@ -68,7 +68,7 @@ TarballInfo {
             },
         ),
     },
-    target_metadata: TargetMetadata {
+    notable_files: NotableFiles {
         build: None,
         lib: Some(
             LibraryMetadata {
@@ -82,6 +82,7 @@ TarballInfo {
         ),
         bins: [],
         readme: None,
+        changelog: None,
     },
     vcs_info: None,
 }

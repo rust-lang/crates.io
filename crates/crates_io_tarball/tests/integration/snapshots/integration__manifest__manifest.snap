@@ -59,7 +59,7 @@ TarballInfo {
         patch: None,
         lib: None,
     },
-    target_metadata: TargetMetadata {
+    notable_files: NotableFiles {
         build: None,
         lib: None,
         bins: [],
@@ -69,6 +69,7 @@ TarballInfo {
                 exists: false,
             },
         ),
+        changelog: None,
     },
     vcs_info: None,
 }

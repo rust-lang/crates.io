@@ -1,6 +1,6 @@
 mod analyze_crate_file;
 mod archive_version_downloads;
-mod backfill_target_metadata;
+mod backfill_notable_files;
 mod build_crate_zip;
 mod daily_db_maintenance;
 mod delete_crate;
@@ -25,7 +25,7 @@ mod update_user_from_github;
 
 pub use self::analyze_crate_file::AnalyzeCrateFile;
 pub use self::archive_version_downloads::ArchiveVersionDownloads;
-pub use self::backfill_target_metadata::BackfillTargetMetadata;
+pub use self::backfill_notable_files::BackfillNotableFiles;
 pub use self::build_crate_zip::BuildCrateZip;
 pub use self::daily_db_maintenance::DailyDbMaintenance;
 pub use self::delete_crate::DeleteCrateFromStorage;
