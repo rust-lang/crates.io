@@ -11,7 +11,6 @@ use crate::util::errors::{
 };
 use crate::util::token::HashedToken;
 use axum::extract::{FromRequestParts, MatchedPath};
-use chrono::Utc;
 use crates_io_session::SessionExtension;
 use diesel_async::AsyncPgConnection;
 use http::request::Parts;
@@ -74,6 +73,7 @@ pub struct AuthCheck {
     allow_any_crate_scope: bool,
     require_trustpub: bool,
     reject_legacy_tokens: bool,
+    require_admin: bool,
 }
 
 impl AuthCheck {
@@ -88,6 +88,7 @@ impl AuthCheck {
             allow_any_crate_scope: false,
             require_trustpub: false,
             reject_legacy_tokens: false,
+            require_admin: false,
         }
     }
 
@@ -100,6 +101,19 @@ impl AuthCheck {
             allow_any_crate_scope: false,
             require_trustpub: false,
             reject_legacy_tokens: false,
+            require_admin: false,
+        }
+    }
+
+    pub fn require_admin(&self) -> Self {
+        Self {
+            allow_token: self.allow_token,
+            endpoint_scope: self.endpoint_scope,
+            crate_name: self.crate_name.clone(),
+            allow_any_crate_scope: self.allow_any_crate_scope,
+            require_trustpub: false,
+            reject_legacy_tokens: false,
+            require_admin: true,
         }
     }
 
@@ -111,6 +125,7 @@ impl AuthCheck {
             allow_any_crate_scope: self.allow_any_crate_scope,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
+            require_admin: self.require_admin,
         }
     }
 
@@ -122,6 +137,7 @@ impl AuthCheck {
             allow_any_crate_scope: self.allow_any_crate_scope,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
+            require_admin: self.require_admin,
         }
     }
 
@@ -137,6 +153,7 @@ impl AuthCheck {
             allow_any_crate_scope: true,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
+            require_admin: self.require_admin,
         }
     }
 
@@ -150,6 +167,7 @@ impl AuthCheck {
             allow_any_crate_scope: self.allow_any_crate_scope,
             require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
+            require_admin: self.require_admin,
         }
     }
 
@@ -163,6 +181,7 @@ impl AuthCheck {
             allow_any_crate_scope: self.allow_any_crate_scope,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: true,
+            require_admin: self.require_admin,
         }
     }
 
@@ -179,6 +198,15 @@ impl AuthCheck {
 
         let auth = authenticate(parts, conn).await?;
         let auth_type = auth.auth_type();
+
+        if self.require_admin && !auth.user().is_admin {
+            let error_message = "Admin access is required";
+            parts.request_log().add("cause", error_message);
+
+            return Err(forbidden(
+                "this action can only be performed by a crates.io admin",
+            ));
+        }
 
         let token_rejection = auth.api_token().and_then(|token| self.rejection(token));
         let trustpub_rejection = self
@@ -551,15 +579,8 @@ async fn authenticate(parts: &Parts, conn: &mut AsyncPgConnection) -> AppResult<
 
 /// Rejects active account locks for authentication and session authorization.
 pub fn ensure_not_locked(user: &User) -> AppResult<()> {
-    if let Some(reason) = &user.account_lock_reason {
-        let still_locked = user
-            .account_lock_until
-            .map(|until| until > Utc::now())
-            .unwrap_or(true);
-
-        if still_locked {
-            return Err(account_locked(reason, user.account_lock_until));
-        }
+    if let Some((reason, until)) = user.is_locked() {
+        return Err(account_locked(reason, until));
     }
 
     Ok(())
