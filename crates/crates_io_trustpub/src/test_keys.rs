@@ -2,8 +2,9 @@
 //! testing purposes. The keys are not secure and must not be used
 //! in production!
 
+use crate::keystore::OidcKey;
 use jsonwebtoken::errors::Error;
-use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey};
+use jsonwebtoken::{Algorithm, EncodingKey};
 use serde::Serialize;
 use std::sync::LazyLock;
 
@@ -54,14 +55,23 @@ pub(crate) const KEY_ID: &str = "c0ffee";
 static ENCODING_KEY: LazyLock<EncodingKey> =
     LazyLock::new(|| EncodingKey::from_rsa_pem(PRIVATE_KEY_PEM).unwrap());
 
-pub(crate) static DECODING_KEY: LazyLock<DecodingKey> = LazyLock::new(|| {
+pub(crate) static DECODING_KEY: LazyLock<OidcKey> = LazyLock::new(|| {
     let jwk = serde_json::from_str(PUBLIC_KEY_JWK).unwrap();
-    DecodingKey::from_jwk(&jwk).unwrap()
+    OidcKey::from_jwk(&jwk).unwrap()
 });
 
 pub fn encode_for_testing(claims: &impl Serialize) -> Result<String, Error> {
+    encode_with_algorithm(claims, Algorithm::RS256)
+}
+
+/// Encodes a token with the test RSA key, declaring `algorithm` in the
+/// token header.
+pub(crate) fn encode_with_algorithm(
+    claims: &impl Serialize,
+    algorithm: Algorithm,
+) -> Result<String, Error> {
     let header = jsonwebtoken::Header {
-        alg: Algorithm::RS256,
+        alg: algorithm,
         kid: Some(KEY_ID.into()),
         ..Default::default()
     };

@@ -1,9 +1,10 @@
 use crate::github::GITHUB_ISSUER_URL;
 use crate::github::workflows::extract_workflow_filename;
+use crate::keystore::OidcKey;
 use jiff::fmt::serde::timestamp::second;
 use jiff::{SignedDuration, Timestamp};
 use jsonwebtoken::errors::{Error, ErrorKind};
-use jsonwebtoken::{Algorithm, DecodingKey, Validation};
+use jsonwebtoken::{Algorithm, Validation};
 
 /// Claims extracted from a GitHub Actions OIDC token.
 ///
@@ -32,10 +33,10 @@ pub struct GitHubClaims {
 
 impl GitHubClaims {
     /// Decodes and validates a JWT token, returning the relevant claims if valid.
-    pub fn decode(token: &str, audience: &str, key: &DecodingKey) -> Result<Self, Error> {
-        let validation = validation(audience);
+    pub fn decode(token: &str, audience: &str, key: &OidcKey) -> Result<Self, Error> {
+        let validation = validation(audience, key.algorithm);
 
-        let claims: Self = jsonwebtoken::decode(token, key, &validation)?.claims;
+        let claims: Self = jsonwebtoken::decode(token, &key.decoding_key, &validation)?.claims;
 
         let leeway = SignedDuration::from_secs(validation.leeway as i64);
         if claims.iat > Timestamp::now() + leeway {
@@ -52,8 +53,8 @@ impl GitHubClaims {
     }
 }
 
-fn validation(audience: &str) -> Validation {
-    let mut validation = Validation::new(Algorithm::RS256);
+fn validation(audience: &str, algorithm: Algorithm) -> Validation {
+    let mut validation = Validation::new(algorithm);
     validation.leeway = crate::JWT_LEEWAY.as_secs() as u64;
     validation.required_spec_claims.insert("iss".into());
     validation.required_spec_claims.insert("exp".into());
@@ -69,7 +70,8 @@ fn validation(audience: &str) -> Validation {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::test_keys::{DECODING_KEY, encode_for_testing};
+    use crate::test_keys::{DECODING_KEY, encode_for_testing, encode_with_algorithm};
+    use claims::assert_ok;
     use insta::{assert_compact_debug_snapshot, assert_json_snapshot};
     use serde_json::json;
     use std::time::SystemTime;
@@ -442,6 +444,64 @@ mod tests {
 
         let error = GitHubClaims::decode(&jwt, AUDIENCE, &DECODING_KEY).unwrap_err();
         assert_compact_debug_snapshot!(error, @"Error(ImmatureSignature)");
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_header_algorithm_mismatch() -> anyhow::Result<()> {
+        let now = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
+
+        let claims = json!({
+          "jti": "example-id",
+          "aud": AUDIENCE,
+          "repository": "octo-org/octo-repo",
+          "repository_owner_id": "65",
+          "event_name": "workflow_dispatch",
+          "run_id": "example-run-id",
+          "sha": "example-sha",
+          "workflow_ref": "octo-org/octo-automation/.github/workflows/oidc.yml@refs/heads/main",
+          "iss": "https://token.actions.githubusercontent.com",
+          "exp": now + 30,
+          "iat": now,
+        });
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS512)?;
+
+        let error = GitHubClaims::decode(&jwt, AUDIENCE, &DECODING_KEY).unwrap_err();
+        assert_compact_debug_snapshot!(error, @"Error(InvalidAlgorithm)");
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_decode_with_rs512_key() -> anyhow::Result<()> {
+        let key = OidcKey {
+            algorithm: Algorithm::RS512,
+            ..DECODING_KEY.clone()
+        };
+
+        let now = SystemTime::UNIX_EPOCH.elapsed()?.as_secs();
+
+        let claims = json!({
+          "jti": "example-id",
+          "aud": AUDIENCE,
+          "repository": "octo-org/octo-repo",
+          "repository_owner_id": "65",
+          "event_name": "workflow_dispatch",
+          "run_id": "example-run-id",
+          "sha": "example-sha",
+          "workflow_ref": "octo-org/octo-automation/.github/workflows/oidc.yml@refs/heads/main",
+          "iss": "https://token.actions.githubusercontent.com",
+          "exp": now + 30,
+          "iat": now,
+        });
+
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS512)?;
+        assert_ok!(GitHubClaims::decode(&jwt, AUDIENCE, &key));
+
+        let jwt = encode_with_algorithm(&claims, Algorithm::RS256)?;
+        let error = GitHubClaims::decode(&jwt, AUDIENCE, &key).unwrap_err();
+        assert_compact_debug_snapshot!(error, @"Error(InvalidAlgorithm)");
 
         Ok(())
     }
