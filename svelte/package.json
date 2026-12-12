@@ -56,7 +56,7 @@
     "@storybook/sveltekit": "11.0.3",
     "@sveltejs/adapter-static": "4.0.1",
     "@sveltejs/enhanced-img": "1.0.1",
-    "@sveltejs/kit": "3.5.1",
+    "@sveltejs/kit": "3.5.2",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
     "@types/node": "26.6.11",
     "@unocss/preset-icons": "66.14.0",
