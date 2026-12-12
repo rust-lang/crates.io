@@ -16,7 +16,7 @@ derive_more = { version = "=2.1.1", features = ["display"] }
 diesel = { version = "=2.4.1", features = ["serde_json", "jiff"] }
 diesel-async = { version = "=0.10.1", features = ["postgres"] }
 diesel_full_text_search = "=2.3.1"
-jiff = { version = "=1.1.0", default-features = false, features = ["serde", "std"] }
+jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
 rand = "=0.10.4"
 secrecy = "=0.10.3"
 semver = { version = "=1.0.28", features = ["serde"] }
