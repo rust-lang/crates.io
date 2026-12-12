@@ -12,7 +12,7 @@ anyhow = "=1.0.105"
 diesel = { version = "=2.4.1", features = ["postgres", "serde_json"] }
 diesel-async = { version = "=0.10.1", features = ["async-connection-wrapper", "deadpool", "postgres"] }
 futures-util = "=0.3.34"
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 tokio = { workspace = true, features = ["macros", "rt", "sync", "time"]}
 tokio-util = "=0.7.20"
