@@ -28,7 +28,7 @@ test.describe('Acceptance | Settings | Add Owner', { tag: '@acceptance' }, () =>
     await page.goto('/crates/nanomsg/settings');
     await page.click('[data-test-add-owner-button]');
     await page.fill('input[name="username"]', '  ');
-    await expect(page.locator('[data-test-save-button]')).toBeEnabled();
+    await expect(page.locator('[data-test-save-button]')).toBeDisabled();
   });
 
   test('attempting to add non-existent owner', async ({ page }) => {
@@ -83,9 +83,9 @@ test.describe('Acceptance | Settings | Add Owner', { tag: '@acceptance' }, () =>
     await page.fill('input[name="username"]', ' github:rust-lang:crates-io ');
     await page.click('[data-test-save-button]');
 
-    await expect(page.locator('[data-test-notification-message="error"]')).toHaveText(
-      'Error sending invite: could not find team with login ` github:rust-lang:crates-io `',
+    await expect(page.locator('[data-test-notification-message="success"]')).toHaveText(
+      'Team github:rust-lang:crates-io was added as a crate owner',
     );
-    await expect(page.locator('[data-test-owners] [data-test-owner-team]')).toHaveCount(2);
+    await expect(page.locator('[data-test-owners] [data-test-owner-team]')).toHaveCount(3);
   });
 });
