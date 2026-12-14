@@ -73,7 +73,7 @@ async fn weird_team_name() {
         .add_named_owner("foo_weird_team_name", "github:test-org:foo/../bar")
         .await;
     assert_snapshot!(response.status(), @"400 Bad Request");
-    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"could not find the github team test-org/foo/../bar. Make sure that you have the right permissions in GitHub. See https://doc.rust-lang.org/cargo/reference/publishing.html#github-permissions"}]}"#);
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"team cannot contain special characters like /"}]}"#);
 }
 
 /// Tests adding a team that GitHub reports as part of a different organization

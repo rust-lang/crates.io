@@ -685,6 +685,12 @@ pub async fn create_or_update_github_team(
         )));
     }
 
+    if let Some(c) = team_name.chars().find(|c| !is_allowed_char(*c)) {
+        return Err(bad_request(format_args!(
+            "team cannot contain special characters like {c}"
+        )));
+    }
+
     let Some(token) = req_user.gh_encrypted_token.as_ref() else {
         return Err(bad_request(
             "Cannot add a GitHub team as an owner without a connected GitHub account",
