@@ -119,15 +119,13 @@ function formatMigrations(migrations) {
   return output;
 }
 
-function generateChangelog(commits, migrations, url, provider) {
+function generateChangelog(commits, migrations, provider) {
   let commitList = formatCommits(commits);
   let migrationInfo = formatMigrations(migrations);
 
   let prompt = `You are generating a deployment changelog for crates.io based on git commit history and database migrations.
 
-Generate a deployment announcement in this exact style:
-
-:rocket:  **Deploying to production**
+Generate a summary of the deployment in this exact style:
 
 This deployment:
 - [bullet point summarizing a key change]
@@ -136,11 +134,8 @@ This deployment:
 
 [Statement about database migrations and rollback safety]
 
-${url}
-
 Guidelines:
-- Start with ":rocket:  **Deploying to production**" (note: two spaces after emoji)
-- Use "This deployment:" followed by a bulleted list
+- Start with "This deployment:" followed by a bulleted list
 - Group related commits into single bullets
 - Always include "updates dependencies" as the last bullet if there are dependency updates (Renovate commits)
 - Focus on user-facing changes and significant internal changes
@@ -148,7 +143,7 @@ Guidelines:
   - If no migrations: "It contains no database migrations and should be safe to rollback."
   - If migrations that are safe: "**It contains [describe migration], but should be safe to rollback.**"
   - If migrations need care: "**This deployment contains [describe migration]. [Explain rollback implications]**"
-- End with the GitHub compare URL
+- Do not add a title or links, they are added automatically
 - Be concise but informative
 - Use present tense
 
@@ -156,7 +151,7 @@ Commit history:
 ${commitList}
 ${migrationInfo}
 
-Generate only the deployment announcement, no additional explanation.`;
+Generate only the summary, no additional explanation.`;
 
   try {
     let command = provider === 'codex' ? 'codex exec --sandbox read-only -' : 'claude';
@@ -165,6 +160,10 @@ Generate only the deployment announcement, no additional explanation.`;
     let name = provider === 'codex' ? 'Codex' : 'Claude';
     throw new Error(`Failed to generate changelog with ${name} CLI: ${error.message}`, { cause: error });
   }
+}
+
+function formatAnnouncement(changelog, url) {
+  return `:rocket:  **Deploying to production**\n\n${changelog}\n\n${url}`;
 }
 
 function main() {
@@ -196,8 +195,8 @@ function main() {
 
     console.log(`\n${'='.repeat(80)}`);
     console.log('Generating deployment changelog...\n');
-    let changelog = generateChangelog(commits, migrations, url, provider);
-    console.log(changelog);
+    let changelog = generateChangelog(commits, migrations, provider);
+    console.log(formatAnnouncement(changelog, url));
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);
