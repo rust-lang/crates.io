@@ -685,6 +685,12 @@ pub async fn create_or_update_github_team(
         )));
     }
 
+    if let Some(c) = team_name.chars().find(|c| !is_allowed_char(*c)) {
+        return Err(bad_request(format_args!(
+            "team cannot contain special characters like {c}"
+        )));
+    }
+
     let Some(token) = req_user.gh_encrypted_token.as_ref() else {
         return Err(bad_request(
             "Cannot add a GitHub team as an owner without a connected GitHub account",
@@ -699,14 +705,18 @@ pub async fn create_or_update_github_team(
     })?;
 
     let auth = GitHubAuth::bearer(token);
-    let team = gh_client.team_by_name(org_name, team_name, &auth).await
-        .map_err(|_| {
-            bad_request(format_args!(
-                "could not find the github team {org_name}/{team_name}. \
-                    Make sure that you have the right permissions in GitHub. \
-                    See https://doc.rust-lang.org/cargo/reference/publishing.html#github-permissions"
-            ))
-        })?;
+    let team_not_found = || {
+        bad_request(format_args!(
+            "could not find the github team {org_name}/{team_name}. \
+                Make sure that you have the right permissions in GitHub. \
+                See https://doc.rust-lang.org/cargo/reference/publishing.html#github-permissions"
+        ))
+    };
+
+    let team = gh_client
+        .team_by_name(org_name, team_name, &auth)
+        .await
+        .map_err(|_| team_not_found())?;
 
     let org_id = team.organization.id;
     let gh_login = &req_user.gh_login;
@@ -730,6 +740,9 @@ pub async fn create_or_update_github_team(
     }
 
     let org = gh_client.org_by_name(org_name, &auth).await?;
+    if org.id != org_id {
+        return Err(team_not_found());
+    }
 
     NewTeam::builder()
         .login(&login.to_lowercase())
