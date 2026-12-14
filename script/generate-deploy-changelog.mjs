@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 import { execSync } from 'node:child_process';
+import { createInterface } from 'node:readline/promises';
+
+// crates.io rejects requests with the default `User-Agent` of Node.js.
+const USER_AGENT = 'generate-deploy-changelog (https://github.com/rust-lang/crates.io)';
 
 function exec(command, options = {}) {
   return execSync(command, {
@@ -18,6 +22,46 @@ function parseGitHubCompareUrl(url) {
     from: compareMatch[1],
     to: compareMatch[2],
   };
+}
+
+async function getDeployedSha(host) {
+  let url = `https://${host}/api/v1/site_metadata`;
+  let response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
+  if (!response.ok) {
+    throw new Error(`${host} responded with HTTP ${response.status}`);
+  }
+  let { deployed_sha: sha } = await response.json();
+  return sha;
+}
+
+// Returns the range from production to staging, or `undefined` if it is empty or unknown.
+async function suggestCompareUrl() {
+  try {
+    let [production, staging] = await Promise.all([getDeployedSha('crates.io'), getDeployedSha('staging.crates.io')]);
+    if (production !== staging) {
+      let range = `${production.slice(0, 8)}...${staging.slice(0, 8)}`;
+      return `https://github.com/rust-lang/crates.io/compare/${range}`;
+    }
+  } catch (error) {
+    console.error(`Warning: Could not look up the deployed commits: ${error.message}`);
+  }
+}
+
+async function askForCompareUrl() {
+  let suggestion = await suggestCompareUrl();
+  if (suggestion) {
+    console.log('The suggested range is what staging runs on top of production.');
+    console.log('Check that it matches what the Heroku pipeline will promote.\n');
+  }
+
+  let readline = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    let hint = suggestion ? ` [${suggestion}]` : '';
+    let answer = await readline.question(`GitHub compare URL${hint}: `);
+    return answer.trim() || suggestion || '';
+  } finally {
+    readline.close();
+  }
 }
 
 function getCommits(from, to) {
@@ -119,15 +163,13 @@ function formatMigrations(migrations) {
   return output;
 }
 
-function generateChangelog(commits, migrations, url, provider) {
+function generateChangelog(commits, migrations, provider) {
   let commitList = formatCommits(commits);
   let migrationInfo = formatMigrations(migrations);
 
   let prompt = `You are generating a deployment changelog for crates.io based on git commit history and database migrations.
 
-Generate a deployment announcement in this exact style:
-
-:rocket:  **Deploying to production**
+Generate a summary of the deployment in this exact style:
 
 This deployment:
 - [bullet point summarizing a key change]
@@ -136,11 +178,8 @@ This deployment:
 
 [Statement about database migrations and rollback safety]
 
-${url}
-
 Guidelines:
-- Start with ":rocket:  **Deploying to production**" (note: two spaces after emoji)
-- Use "This deployment:" followed by a bulleted list
+- Start with "This deployment:" followed by a bulleted list
 - Group related commits into single bullets
 - Always include "updates dependencies" as the last bullet if there are dependency updates (Renovate commits)
 - Focus on user-facing changes and significant internal changes
@@ -148,7 +187,7 @@ Guidelines:
   - If no migrations: "It contains no database migrations and should be safe to rollback."
   - If migrations that are safe: "**It contains [describe migration], but should be safe to rollback.**"
   - If migrations need care: "**This deployment contains [describe migration]. [Explain rollback implications]**"
-- End with the GitHub compare URL
+- Do not add a title or links, they are added automatically
 - Be concise but informative
 - Use present tense
 
@@ -156,7 +195,7 @@ Commit history:
 ${commitList}
 ${migrationInfo}
 
-Generate only the deployment announcement, no additional explanation.`;
+Generate only the summary, no additional explanation.`;
 
   try {
     let command = provider === 'codex' ? 'codex exec --sandbox read-only -' : 'claude';
@@ -167,9 +206,25 @@ Generate only the deployment announcement, no additional explanation.`;
   }
 }
 
-function main() {
-  if (process.argv.length !== 4 || !['--claude', '--codex'].includes(process.argv[2])) {
-    console.error('Usage: script/generate-deploy-changelog.mjs <--claude|--codex> <github-compare-url>');
+function formatAnnouncement(changelog, url) {
+  return `:rocket:  **Deploying to production**\n\n${changelog}\n\n${url}`;
+}
+
+// This avoids formatting issues when copying from the terminal and pasting into Zulip.
+// `pbcopy` needs a UTF-8 locale to keep non-ASCII characters intact.
+function copyToClipboard(text) {
+  try {
+    exec('LC_ALL=en_US.UTF-8 pbcopy', { input: text });
+    console.log('\nCopied to clipboard');
+  } catch (error) {
+    console.error(`\nWarning: Could not copy to clipboard: ${error.message}`);
+  }
+}
+
+async function main() {
+  let [providerFlag, urlArg, ...extraArgs] = process.argv.slice(2);
+  if (!['--claude', '--codex'].includes(providerFlag) || extraArgs.length !== 0) {
+    console.error('Usage: script/generate-deploy-changelog.mjs <--claude|--codex> [github-compare-url]');
     console.error(
       'Example: script/generate-deploy-changelog.mjs --codex https://github.com/rust-lang/crates.io/compare/f4990229...3c279fb5',
     );
@@ -177,8 +232,8 @@ function main() {
   }
 
   try {
-    let provider = process.argv[2].slice(2);
-    let url = process.argv[3];
+    let provider = providerFlag.slice(2);
+    let url = urlArg ?? (await askForCompareUrl());
 
     let { from, to } = parseGitHubCompareUrl(url);
     let commits = getCommits(from, to);
@@ -196,12 +251,17 @@ function main() {
 
     console.log(`\n${'='.repeat(80)}`);
     console.log('Generating deployment changelog...\n');
-    let changelog = generateChangelog(commits, migrations, url, provider);
-    console.log(changelog);
+    let changelog = generateChangelog(commits, migrations, provider);
+    let announcement = formatAnnouncement(changelog, url);
+    console.log(announcement);
+
+    if (process.platform === 'darwin') {
+      copyToClipboard(announcement);
+    }
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);
   }
 }
 
-main();
+await main();
