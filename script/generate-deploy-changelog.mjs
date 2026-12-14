@@ -166,6 +166,17 @@ function formatAnnouncement(changelog, url) {
   return `:rocket:  **Deploying to production**\n\n${changelog}\n\n${url}`;
 }
 
+// This avoids formatting issues when copying from the terminal and pasting into Zulip.
+// `pbcopy` needs a UTF-8 locale to keep non-ASCII characters intact.
+function copyToClipboard(text) {
+  try {
+    exec('LC_ALL=en_US.UTF-8 pbcopy', { input: text });
+    console.log('\nCopied to clipboard');
+  } catch (error) {
+    console.error(`\nWarning: Could not copy to clipboard: ${error.message}`);
+  }
+}
+
 function main() {
   if (process.argv.length !== 4 || !['--claude', '--codex'].includes(process.argv[2])) {
     console.error('Usage: script/generate-deploy-changelog.mjs <--claude|--codex> <github-compare-url>');
@@ -196,7 +207,12 @@ function main() {
     console.log(`\n${'='.repeat(80)}`);
     console.log('Generating deployment changelog...\n');
     let changelog = generateChangelog(commits, migrations, provider);
-    console.log(formatAnnouncement(changelog, url));
+    let announcement = formatAnnouncement(changelog, url);
+    console.log(announcement);
+
+    if (process.platform === 'darwin') {
+      copyToClipboard(announcement);
+    }
   } catch (error) {
     console.error(`Error: ${error.message}`);
     process.exit(1);
