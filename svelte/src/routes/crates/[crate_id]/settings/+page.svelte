@@ -98,7 +98,7 @@
   async function addOwner(event: SubmitEvent) {
     event.preventDefault();
 
-    let name = username;
+    let name = username.trim();
 
     try {
       let result = await client.PUT('/api/v1/crates/{name}/owners', {
@@ -218,7 +218,7 @@
         class="add-owner-input"
         name="username"
       />
-      <button type="submit" disabled={!username} class="button button--small" data-test-save-button>Add</button>
+      <button type="submit" disabled={!username.trim()} class="button button--small" data-test-save-button>Add</button>
     </form>
   </Panel>
 {/if}

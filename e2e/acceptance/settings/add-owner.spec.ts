@@ -24,6 +24,13 @@ test.describe('Acceptance | Settings | Add Owner', { tag: '@acceptance' }, () =>
     await expect(page.locator('[data-test-save-button]')).toBeDisabled();
   });
 
+  test('attempting to add owner with only whitespace', async ({ page }) => {
+    await page.goto('/crates/nanomsg/settings');
+    await page.click('[data-test-add-owner-button]');
+    await page.fill('input[name="username"]', '  ');
+    await expect(page.locator('[data-test-save-button]')).toBeDisabled();
+  });
+
   test('attempting to add non-existent owner', async ({ page }) => {
     await page.goto('/crates/nanomsg/settings');
     await page.click('[data-test-add-owner-button]');
@@ -66,5 +73,19 @@ test.describe('Acceptance | Settings | Add Owner', { tag: '@acceptance' }, () =>
     );
     await expect(page.locator('[data-test-owners] [data-test-owner-team]')).toHaveCount(3);
     await expect(page.locator('[data-test-owners] [data-test-owner-user]')).toHaveCount(2);
+  });
+
+  test('add a team owner with surrounding whitespace', async ({ page, msw }) => {
+    await msw.db.team.create({ org: 'rust-lang', name: 'crates-io' });
+
+    await page.goto('/crates/nanomsg/settings');
+    await page.click('[data-test-add-owner-button]');
+    await page.fill('input[name="username"]', ' github:rust-lang:crates-io ');
+    await page.click('[data-test-save-button]');
+
+    await expect(page.locator('[data-test-notification-message="success"]')).toHaveText(
+      'Team github:rust-lang:crates-io was added as a crate owner',
+    );
+    await expect(page.locator('[data-test-owners] [data-test-owner-team]')).toHaveCount(3);
   });
 });
