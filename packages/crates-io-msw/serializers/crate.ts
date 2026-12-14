@@ -11,7 +11,7 @@ type ApiCrate = components['schemas']['Crate'];
 
 export function serializeCrate(
   crate: Crate,
-  { calculateVersions = true, includeCategories = false, includeKeywords = false, includeVersions = false } = {},
+  { includeCategories = false, includeKeywords = false, includeVersions = false } = {},
 ): ApiCrate {
   let versions = db.version.findMany(q => q.where({ crate: { id: crate.id } }));
   if (versions.length === 0) {
@@ -22,18 +22,13 @@ export function serializeCrate(
   let versionNums = sortReversed(Object.keys(versionsByNum), { loose: true });
 
   let defaultVersion = calculateDefaultVersion(versions)!;
-  let maxVersion = '0.0.0';
-  let newestVersion = '0.0.0';
-  let maxStableVersion = null;
 
-  if (calculateVersions) {
-    let unyankedVersions = versionNums.filter(it => !versionsByNum[it].yanked);
-    maxVersion = unyankedVersions[0] ?? '0.0.0';
-    maxStableVersion = unyankedVersions.find(it => !isPrerelease(it, { loose: true })) ?? null;
+  let unyankedVersions = versionNums.filter(it => !versionsByNum[it].yanked);
+  let maxVersion = unyankedVersions[0] ?? '0.0.0';
+  let maxStableVersion = unyankedVersions.find(it => !isPrerelease(it, { loose: true })) ?? null;
 
-    let newestVersions = versions.filter(it => !it.yanked).toSorted((a, b) => compareDates(b.updated_at, a.updated_at));
-    newestVersion = newestVersions[0]?.num ?? '0.0.0';
-  }
+  let newestVersions = versions.filter(it => !it.yanked).toSorted((a, b) => compareDates(b.updated_at, a.updated_at));
+  let newestVersion = newestVersions[0]?.num ?? '0.0.0';
 
   return {
     id: crate.name,

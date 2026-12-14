@@ -26,7 +26,6 @@ export default http.get('/api/v1/crates/{name}', ({ request, params, response })
   let includeDefaultVersion = includes.includes('default_version');
 
   let serializedCrate = serializeCrate(crate, {
-    calculateVersions: includeVersions,
     includeCategories,
     includeKeywords,
     includeVersions,
