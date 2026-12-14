@@ -1518,7 +1518,7 @@ dependencies = [
  "paste",
  "postgres-native-tls",
  "quoted_printable",
- "rand 0.10.4",
+ "rand 0.10.5",
  "regex",
  "reqwest",
  "rss",
@@ -1635,7 +1635,7 @@ dependencies = [
  "googletest",
  "insta",
  "jiff",
- "rand 0.10.4",
+ "rand 0.10.5",
  "secrecy",
  "semver",
  "serde",
@@ -1865,7 +1865,7 @@ dependencies = [
  "bytes",
  "clap",
  "crates_io_index",
- "rand 0.10.4",
+ "rand 0.10.5",
  "reqwest",
  "secrecy",
  "semver",
@@ -1926,7 +1926,7 @@ dependencies = [
  "diesel",
  "diesel-async",
  "diesel_migrations",
- "rand 0.10.4",
+ "rand 0.10.5",
  "tempfile",
  "tracing",
  "url",
@@ -1968,7 +1968,7 @@ dependencies = [
  "jsonwebtoken",
  "mockall",
  "mockito",
- "rand 0.10.4",
+ "rand 0.10.5",
  "regex",
  "reqwest",
  "secrecy",
@@ -4855,7 +4855,7 @@ dependencies = [
  "parking_lot 0.12.5",
  "percent-encoding",
  "quick-xml 0.41.0",
- "rand 0.10.4",
+ "rand 0.10.5",
  "reqwest",
  "rustls-pki-types",
  "serde",
@@ -5538,7 +5538,7 @@ dependencies = [
  "hmac 0.13.0",
  "md-5",
  "memchr",
- "rand 0.10.4",
+ "rand 0.10.5",
  "sha2 0.11.3",
  "stringprep",
 ]
@@ -5784,7 +5784,7 @@ dependencies = [
  "bytes",
  "getrandom 0.4.3",
  "lru-slab",
- "rand 0.10.4",
+ "rand 0.10.5",
  "rand_pcg",
  "ring",
  "rustc-hash",
@@ -5872,9 +5872,9 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.10.4"
+version = "0.10.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
+checksum = "c3c39e495a89562f371647a166266ac5e2e5e1734a9961edbf41222eab2697d7"
 dependencies = [
  "chacha20",
  "getrandom 0.4.3",
@@ -7321,7 +7321,7 @@ dependencies = [
  "pin-project-lite",
  "postgres-protocol",
  "postgres-types",
- "rand 0.10.4",
+ "rand 0.10.5",
  "socket2",
  "tokio",
  "tokio-util",
