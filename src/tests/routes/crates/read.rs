@@ -262,8 +262,8 @@ async fn test_top_versions() {
 
     assert_snapshot!(top_versions("").await, @r#"max: "2.0.0-beta.1", newest: "0.5.1", max_stable: "1.0.0""#);
     assert_snapshot!(top_versions("?include=versions").await, @r#"max: "2.0.0-beta.1", newest: "0.5.1", max_stable: "1.0.0""#);
-    assert_snapshot!(top_versions("?include=").await, @r#"max: "0.0.0", newest: "0.0.0", max_stable: null"#);
-    assert_snapshot!(top_versions("?include=default_version").await, @r#"max: "0.0.0", newest: "0.0.0", max_stable: null"#);
+    assert_snapshot!(top_versions("?include=").await, @r#"max: "2.0.0-beta.1", newest: "0.5.1", max_stable: "1.0.0""#);
+    assert_snapshot!(top_versions("?include=default_version").await, @r#"max: "2.0.0-beta.1", newest: "0.5.1", max_stable: "1.0.0""#);
 }
 
 #[tokio::test(flavor = "multi_thread")]
