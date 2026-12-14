@@ -114,9 +114,9 @@ async fn add_team_with_mismatched_org() -> anyhow::Result<()> {
     let response = token
         .add_named_owner("foo_mismatched_org", "github:test-org:core")
         .await;
-    assert_snapshot!(response.status(), @"200 OK");
-    assert_snapshot!(response.text(), @r#"{"msg":"team github:test-org:core has been added as an owner of crate foo_mismatched_org","ok":true}"#);
-    assert_eq!(teams::table.count().get_result::<i64>(&mut conn).await?, 1);
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"could not find the github team test-org/core. Make sure that you have the right permissions in GitHub. See https://doc.rust-lang.org/cargo/reference/publishing.html#github-permissions"}]}"#);
+    assert_eq!(teams::table.count().get_result::<i64>(&mut conn).await?, 0);
 
     Ok(())
 }
