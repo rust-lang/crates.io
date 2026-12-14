@@ -16,6 +16,3 @@ allowBuilds:
   core-js: false
   sharp: true
   protobufjs: false
-
-patchedDependencies:
-  '@pierre/trees@*': patches/@pierre__trees.patch
