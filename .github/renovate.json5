@@ -71,6 +71,11 @@
       groupName: 'diesel packages',
     },
     {
+      // `tar-codec` exposes `tar-framing` types, so their versions have to match.
+      matchDepNames: ['tar-codec', 'tar-framing'],
+      groupName: 'astral-codec packages',
+    },
+    {
       matchUpdateTypes: ['digest'],
       enabled: false,
     },
