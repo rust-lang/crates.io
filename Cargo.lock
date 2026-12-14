@@ -232,9 +232,9 @@ dependencies = [
 
 [[package]]
 name = "archive-trait"
-version = "0.0.20"
+version = "0.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "1363180ab7f02e8d1d99ebd20e7b51083ddbc61e40a68eba80a435ed0b3375e5"
+checksum = "b4d684a3ccde726fc7ae74f6a0fcfdc832b6e51d17e250dae1ec2898ea17153c"
 dependencies = [
  "thiserror 2.0.21",
  "tokio",
@@ -6944,9 +6944,9 @@ dependencies = [
 
 [[package]]
 name = "tar-codec"
-version = "0.0.20"
+version = "0.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "425fd51ddd3677a2ebd1718015e0d86204fa0cb0b3d18e495100a1037ee1719d"
+checksum = "8395160834c17b93af7a47a40cbc078a6d16043e4649d6092f1486393c65d535"
 dependencies = [
  "archive-trait",
  "tar-framing",
@@ -6956,9 +6956,9 @@ dependencies = [
 
 [[package]]
 name = "tar-framing"
-version = "0.0.20"
+version = "0.0.21"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a4bec8168b79a3b779f04aefa4b9497a5598327860c777dfbeb436d1d0de4ab"
+checksum = "757e71f3fdfec8b8e40d4ee7c179b22dbfacc6eb1a5b5b2f618613457e105dac"
 dependencies = [
  "thiserror 2.0.21",
  "tokio",
