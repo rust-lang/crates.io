@@ -234,3 +234,54 @@ async fn test_include_default_version() {
     assert_eq!(resp_both.status(), StatusCode::OK);
     assert_eq!(resp_versions.json(), resp_both.json());
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_top_versions() {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo_top_versions", user.as_model().id)
+        .version(VersionBuilder::new("3.0.0").yanked(true))
+        .version(VersionBuilder::new("2.0.0-beta.1"))
+        .version(VersionBuilder::new("1.0.0"))
+        .version(VersionBuilder::new("0.5.1"))
+        .expect_build(&mut conn)
+        .await;
+
+    let top_versions = async |query: &str| {
+        let url = format!("/api/v1/crates/foo_top_versions{query}");
+        let response = anon.get::<()>(&url).await;
+        assert_eq!(response.status(), StatusCode::OK);
+        let json = response.json();
+        let krate = &json["crate"];
+        format!(
+            "max: {}, newest: {}, max_stable: {}",
+            krate["max_version"], krate["newest_version"], krate["max_stable_version"]
+        )
+    };
+
+    assert_snapshot!(top_versions("").await, @r#"max: "2.0.0-beta.1", newest: "0.5.1", max_stable: "1.0.0""#);
+    assert_snapshot!(top_versions("?include=versions").await, @r#"max: "2.0.0-beta.1", newest: "0.5.1", max_stable: "1.0.0""#);
+    assert_snapshot!(top_versions("?include=").await, @r#"max: "0.0.0", newest: "0.0.0", max_stable: null"#);
+    assert_snapshot!(top_versions("?include=default_version").await, @r#"max: "0.0.0", newest: "0.0.0", max_stable: null"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_top_versions_all_yanked() {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo_all_yanked", user.as_model().id)
+        .version(VersionBuilder::new("1.0.0").yanked(true))
+        .version(VersionBuilder::new("0.5.0").yanked(true))
+        .expect_build(&mut conn)
+        .await;
+
+    let url = "/api/v1/crates/foo_all_yanked?include=";
+    let response = anon.get::<()>(url).await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let json = response.json();
+    assert_eq!(json["crate"]["max_version"], "0.0.0");
+    assert_eq!(json["crate"]["newest_version"], "0.0.0");
+    assert!(json["crate"]["max_stable_version"].is_null());
+}
