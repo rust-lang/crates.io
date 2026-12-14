@@ -236,6 +236,75 @@ async fn test_trailing_global_pax_header() {
     assert_ok!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
 }
 
+/// `tar` versions before 0.4.46 apply a pax `size` to a following GNU
+/// extension header instead of the file after it (GHSA-3pv8-6f4r-ffg2). Cargo
+/// versions that use them would read different entries than this crate does.
+#[tokio::test]
+async fn test_pax_header_before_gnu_extension() {
+    use tar::{EntryType, Header};
+
+    fn tarball_with_header_sequence(
+        mut pax_header: Header,
+        mut extension_header: Header,
+        extension_type: EntryType,
+    ) -> Vec<u8> {
+        let mut builder = TarballBuilder::new();
+
+        let records = b"13 size=1024\n";
+        pax_header.set_path("pax_header").unwrap();
+        pax_header.set_entry_type(EntryType::XHeader);
+        pax_header.set_size(records.len() as u64);
+        pax_header.set_cksum();
+        builder.as_mut().append(&pax_header, &records[..]).unwrap();
+
+        extension_header.set_path("././@LongLink").unwrap();
+        extension_header.set_entry_type(extension_type);
+        extension_header.set_size(0);
+        extension_header.set_cksum();
+        builder.as_mut().append(&extension_header, &[][..]).unwrap();
+
+        builder
+            .add_file("foo-0.0.1/src/lib.rs", &[b'a'; 1024])
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .build()
+    }
+
+    let ustar = Header::new_ustar;
+    let gnu = Header::new_gnu;
+    let long_name = EntryType::GNULongName;
+    let long_link = EntryType::GNULongLink;
+    let cases = [
+        ("ustar pax, ustar long name", ustar(), ustar(), long_name),
+        ("ustar pax, ustar long link", ustar(), ustar(), long_link),
+        ("ustar pax, gnu long name", ustar(), gnu(), long_name),
+        ("ustar pax, gnu long link", ustar(), gnu(), long_link),
+        ("gnu pax, gnu long link", gnu(), gnu(), long_link),
+    ];
+
+    let mut results = String::new();
+    for (name, pax_header, extension_header, extension_type) in cases {
+        let tarball = tarball_with_header_sequence(pax_header, extension_header, extension_type);
+
+        let result = process_tarball("foo-0.0.1", &*tarball, STRICT).await;
+        results.push_str(&format!("{name} (strict): {}\n", describe_result(result)));
+
+        let result = process_tarball("foo-0.0.1", &*tarball, LEGACY).await;
+        results.push_str(&format!("{name} (legacy): {}\n", describe_result(result)));
+    }
+    assert_snapshot!(results, @"
+    ustar pax, ustar long name (strict): uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 76
+    ustar pax, ustar long name (legacy): uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 76
+    ustar pax, ustar long link (strict): uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 75
+    ustar pax, ustar long link (legacy): uploaded tarball is invalid: at byte 1024: unsupported tar typeflag 75
+    ustar pax, gnu long name (strict): uploaded tarball is invalid: at byte 1024: archive format changed from Pax to Gnu
+    ustar pax, gnu long name (legacy): uploaded tarball is invalid: at byte 1024: archive format changed from Pax to Gnu
+    ustar pax, gnu long link (strict): uploaded tarball is invalid: at byte 1024: archive format changed from Pax to Gnu
+    ustar pax, gnu long link (legacy): uploaded tarball is invalid: at byte 1024: archive format changed from Pax to Gnu
+    gnu pax, gnu long link (strict): uploaded tarball is invalid: at byte 0: unsupported tar typeflag 120
+    gnu pax, gnu long link (legacy): uploaded tarball is invalid: at byte 0: unsupported tar typeflag 120
+    ");
+}
+
 #[tokio::test]
 async fn test_size_malformed() {
     // There are two cases here: one where the size value is invalid UTF-8,
