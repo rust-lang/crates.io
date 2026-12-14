@@ -2,6 +2,7 @@ use crate::builders::{CrateBuilder, PublishBuilder};
 use crate::{OwnerTeamsResponse, RequestHelper, TestApp, add_team_to_crate, new_team};
 use crates_io::models::{Crate, CrateOwner, NewTeam, OwnerKind};
 use crates_io::views::EncodableOwner;
+use crates_io_github::{GitHubOrganization, GitHubTeam, GitHubTeamMembership, MockGitHubClient};
 
 use diesel::*;
 use diesel_async::RunQueryDsl;
@@ -57,6 +58,67 @@ async fn weird_name() {
         .await;
     assert_snapshot!(response.status(), @"400 Bad Request");
     assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"organization cannot contain special characters like /"}]}"#);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn weird_team_name() {
+    let (app, _, user, token) = TestApp::full().with_token().await;
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo_weird_team_name", user.as_model().id)
+        .expect_build(&mut conn)
+        .await;
+
+    let response = token
+        .add_named_owner("foo_weird_team_name", "github:test-org:foo/../bar")
+        .await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"could not find the github team test-org/foo/../bar. Make sure that you have the right permissions in GitHub. See https://doc.rust-lang.org/cargo/reference/publishing.html#github-permissions"}]}"#);
+}
+
+/// Tests adding a team that GitHub reports as part of a different organization
+#[tokio::test(flavor = "multi_thread")]
+async fn add_team_with_mismatched_org() -> anyhow::Result<()> {
+    use crates_io::schema::teams;
+
+    let mut github = MockGitHubClient::new();
+    github.expect_org_by_name().returning(|_, _| {
+        Ok(GitHubOrganization {
+            id: 1000,
+            avatar_url: None,
+        })
+    });
+    github.expect_team_by_name().returning(|_, _, _| {
+        Ok(GitHubTeam {
+            id: 2001,
+            name: Some("core".into()),
+            organization: GitHubOrganization {
+                id: 1001,
+                avatar_url: None,
+            },
+        })
+    });
+    github.expect_team_membership().returning(|_, _, _, _| {
+        Ok(Some(GitHubTeamMembership {
+            state: "active".into(),
+        }))
+    });
+
+    let (app, _, user, token) = TestApp::full().with_github(github).with_token().await;
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo_mismatched_org", user.as_model().id)
+        .expect_build(&mut conn)
+        .await;
+
+    let response = token
+        .add_named_owner("foo_mismatched_org", "github:test-org:core")
+        .await;
+    assert_snapshot!(response.status(), @"200 OK");
+    assert_snapshot!(response.text(), @r#"{"msg":"team github:test-org:core has been added as an owner of crate foo_mismatched_org","ok":true}"#);
+    assert_eq!(teams::table.count().get_result::<i64>(&mut conn).await?, 1);
+
+    Ok(())
 }
 
 #[tokio::test(flavor = "multi_thread")]
