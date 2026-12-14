@@ -1,5 +1,9 @@
 #!/usr/bin/env node
 import { execSync } from 'node:child_process';
+import { createInterface } from 'node:readline/promises';
+
+// crates.io rejects requests with the default `User-Agent` of Node.js.
+const USER_AGENT = 'generate-deploy-changelog (https://github.com/rust-lang/crates.io)';
 
 function exec(command, options = {}) {
   return execSync(command, {
@@ -18,6 +22,46 @@ function parseGitHubCompareUrl(url) {
     from: compareMatch[1],
     to: compareMatch[2],
   };
+}
+
+async function getDeployedSha(host) {
+  let url = `https://${host}/api/v1/site_metadata`;
+  let response = await fetch(url, { headers: { 'User-Agent': USER_AGENT }, signal: AbortSignal.timeout(5000) });
+  if (!response.ok) {
+    throw new Error(`${host} responded with HTTP ${response.status}`);
+  }
+  let { deployed_sha: sha } = await response.json();
+  return sha;
+}
+
+// Returns the range from production to staging, or `undefined` if it is empty or unknown.
+async function suggestCompareUrl() {
+  try {
+    let [production, staging] = await Promise.all([getDeployedSha('crates.io'), getDeployedSha('staging.crates.io')]);
+    if (production !== staging) {
+      let range = `${production.slice(0, 8)}...${staging.slice(0, 8)}`;
+      return `https://github.com/rust-lang/crates.io/compare/${range}`;
+    }
+  } catch (error) {
+    console.error(`Warning: Could not look up the deployed commits: ${error.message}`);
+  }
+}
+
+async function askForCompareUrl() {
+  let suggestion = await suggestCompareUrl();
+  if (suggestion) {
+    console.log('The suggested range is what staging runs on top of production.');
+    console.log('Check that it matches what the Heroku pipeline will promote.\n');
+  }
+
+  let readline = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    let hint = suggestion ? ` [${suggestion}]` : '';
+    let answer = await readline.question(`GitHub compare URL${hint}: `);
+    return answer.trim() || suggestion || '';
+  } finally {
+    readline.close();
+  }
 }
 
 function getCommits(from, to) {
@@ -177,9 +221,10 @@ function copyToClipboard(text) {
   }
 }
 
-function main() {
-  if (process.argv.length !== 4 || !['--claude', '--codex'].includes(process.argv[2])) {
-    console.error('Usage: script/generate-deploy-changelog.mjs <--claude|--codex> <github-compare-url>');
+async function main() {
+  let [providerFlag, urlArg, ...extraArgs] = process.argv.slice(2);
+  if (!['--claude', '--codex'].includes(providerFlag) || extraArgs.length !== 0) {
+    console.error('Usage: script/generate-deploy-changelog.mjs <--claude|--codex> [github-compare-url]');
     console.error(
       'Example: script/generate-deploy-changelog.mjs --codex https://github.com/rust-lang/crates.io/compare/f4990229...3c279fb5',
     );
@@ -187,8 +232,8 @@ function main() {
   }
 
   try {
-    let provider = process.argv[2].slice(2);
-    let url = process.argv[3];
+    let provider = providerFlag.slice(2);
+    let url = urlArg ?? (await askForCompareUrl());
 
     let { from, to } = parseGitHubCompareUrl(url);
     let commits = getCommits(from, to);
@@ -219,4 +264,4 @@ function main() {
   }
 }
 
-main();
+await main();
