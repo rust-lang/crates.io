@@ -9,7 +9,7 @@ edition = "2024"
 workspace = true
 
 [dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 tokei = { version = "=15.0.0", default-features = false }
 
 [dev-dependencies]

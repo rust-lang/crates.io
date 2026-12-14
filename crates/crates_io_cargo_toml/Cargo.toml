@@ -10,7 +10,7 @@ license = "Apache-2.0 OR MIT"
 workspace = true
 
 [dependencies]
-serde = { version = "=1.0.229", features = ["derive"] }
+serde = { version = "=1.0.230", features = ["derive"] }
 thiserror = "=2.0.21"
 toml = { version = "=1.2.3", default-features = false, features = [
   "parse",
