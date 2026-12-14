@@ -33,7 +33,8 @@
           - /url: /crates/serde/security
   - complementary "File tree":
     - tree:
-      - textbox "Search…"
+      - textbox "Search files":
+        - /placeholder: Search…
       - treeitem "docs" [level=1]
       - treeitem "examples" [level=1]: exam ples
       - treeitem "src" [expanded] [level=1]

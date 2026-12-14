@@ -11,7 +11,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 import UnoCSS from '@unocss/vite';
 import { playwright } from '@vitest/browser-playwright';
 import { msw } from 'msw/vite';
-import { createLogger } from 'vite';
+import { createLogger, defaultClientConditions } from 'vite';
 import { analyzer } from 'vite-bundle-analyzer';
 import { defineConfig } from 'vitest/config';
 
@@ -126,6 +126,13 @@ export default defineConfig({
   },
 
   plugins,
+
+  resolve: {
+    // `pierre-trees-minimal` omits the built-in file icons of `@pierre/trees`.
+    // They are unused because `FileTree.svelte` supplies its own icon set, but
+    // they can't be tree-shaken and would add ~18 KB (gzip) to the bundle.
+    conditions: ['pierre-trees-minimal', ...defaultClientConditions],
+  },
 
   server: {
     ...(process.env.DEV_DOCKER && { host: true }),
