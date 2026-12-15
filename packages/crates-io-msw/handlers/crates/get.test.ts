@@ -544,5 +544,5 @@ test('calculates newest version by publish date', async function () {
   expect(response.status).toBe(200);
 
   let { crate: payload } = await response.json();
-  expect(payload.newest_version).toBe('1.0.0');
+  expect(payload.newest_version).toBe('0.9.0');
 });

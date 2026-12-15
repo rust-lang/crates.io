@@ -27,7 +27,7 @@ export function serializeCrate(
   let maxVersion = unyankedVersions[0] ?? '0.0.0';
   let maxStableVersion = unyankedVersions.find(it => !isPrerelease(it, { loose: true })) ?? null;
 
-  let newestVersions = versions.filter(it => !it.yanked).toSorted((a, b) => compareDates(b.updated_at, a.updated_at));
+  let newestVersions = versions.filter(it => !it.yanked).toSorted((a, b) => compareDates(b.created_at, a.created_at));
   let newestVersion = newestVersions[0]?.num ?? '0.0.0';
 
   return {
