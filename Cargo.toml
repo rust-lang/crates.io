@@ -110,7 +110,7 @@ crates_io_zulip = { path = "crates/crates_io_zulip" }
 crates_io_worker = { path = "crates/crates_io_worker" }
 csv = "=1.4.0"
 clap = { version = "=4.6.10", features = ["derive", "env", "unicode", "wrap_help"] }
-cookie = { version = "=0.18.3", features = ["secure"] }
+cookie = { version = "=0.18.4", features = ["secure"] }
 deadpool-runtime = { version = "=0.3.1", features = ["tokio_1"] }
 derive_more = { version = "=2.1.1", features = ["constructor", "deref", "deref_mut", "display"] }
 dialoguer = "=0.12.1"
