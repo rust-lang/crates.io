@@ -88,6 +88,12 @@ export async function loadFile(
   file: ManifestFile,
   signal?: AbortSignal,
 ): Promise<LoadedFile | null> {
+  // HTTP ranges cannot be empty, so servers may respond with the whole archive.
+  if (file.compressed_size === 0) {
+    await verifyIntegrity(new Uint8Array(), file);
+    return { kind: 'text', text: '' };
+  }
+
   let start = file.data_offset;
   let end = file.data_offset + file.compressed_size - 1;
 

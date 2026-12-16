@@ -41,8 +41,8 @@ function manifestFile(overrides: Partial<ManifestFile> = {}): ManifestFile {
   return {
     path: 'src/lib.rs',
     data_offset: 0,
-    compressed_size: 0,
-    uncompressed_size: 0,
+    compressed_size: 1,
+    uncompressed_size: 1,
     compression: 'deflate',
     sha256: '',
     ...overrides,
@@ -152,6 +152,26 @@ describe('loadFile()', () => {
     server.use(http.get(ARCHIVE, () => new HttpResponse(stored, { status: 206 })));
 
     expect(await loadFile(fetch, BASE, CRATE, VERSION, file)).toEqual({ kind: 'text', text });
+  });
+
+  it('loads an empty stored entry without requesting the archive', async () => {
+    let requests = 0;
+    server.use(
+      http.get(ARCHIVE, () => {
+        requests += 1;
+        return new HttpResponse(encode('zip'));
+      }),
+    );
+
+    let file = manifestFile({
+      compressed_size: 0,
+      uncompressed_size: 0,
+      compression: 'store',
+      sha256: await sha256Hex(encode('')),
+    });
+
+    expect(await loadFile(fetch, BASE, CRATE, VERSION, file)).toEqual({ kind: 'text', text: '' });
+    expect(requests).toBe(0);
   });
 
   it('slices the entry out of a full 200 response', async () => {
