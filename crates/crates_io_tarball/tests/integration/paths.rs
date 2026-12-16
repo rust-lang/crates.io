@@ -132,3 +132,40 @@ async fn test_nul_in_path() {
     let err = assert_err!(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
     assert_snapshot!(err, @"uploaded tarball is invalid: at byte 2048: effective member path contains a NUL byte");
 }
+
+#[tokio::test]
+async fn test_unsupported_path_characters() {
+    let process_file = async |path: &str, policy| {
+        let tarball = TarballBuilder::new()
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .add_file_with_raw_path(path, b"")
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, policy).await)
+    };
+
+    let process_dir = async |path: &str, policy| {
+        let tarball = TarballBuilder::new()
+            .add_dir_with_raw_path(path)
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, policy).await)
+    };
+
+    let path = r"foo-0.0.1/src\lib.rs";
+    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/C:/lib.rs";
+    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/\u{feff}lib.rs";
+    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/a:b/";
+    assert_snapshot!(process_dir(path, STRICT).await, @"ok");
+    assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
+}
