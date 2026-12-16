@@ -133,7 +133,7 @@ impl Emails {
 
         let backend = match (login, password, server) {
             (Ok(login), Ok(password), Ok(server)) => {
-                let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
+                let transport = AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
                     .unwrap()
                     .credentials(Credentials::new(login, password))
                     .authentication(vec![Mechanism::Plain])
