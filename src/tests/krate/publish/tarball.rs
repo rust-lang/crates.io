@@ -52,6 +52,18 @@ async fn new_krate_file_directory_conflict() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn new_krate_unsupported_path_character() {
+    let (app, _, user) = TestApp::full().with_user().await;
+
+    let builder = PublishBuilder::new("foo", "1.0.0").add_file("foo-1.0.0/src/a:b.rs", "");
+
+    let response = user.publish_crate(builder).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"path contains unsupported character ':': \"foo-1.0.0/src/a:b.rs\""}]}"#);
+    assert_that!(app.stored_files().await, is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn tarball_entry_limit_applies_to_new_versions() {
     let (_app, _, _, token) = TestApp::full()
         .with_config(|config| config.publish_limits.tarball_entries = 2)

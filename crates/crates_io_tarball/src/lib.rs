@@ -27,6 +27,13 @@ mod vcs_info;
 
 const DEFAULT_BUF_SIZE: usize = 128 * 1024;
 
+/// Characters that new publishes must not use in paths.
+///
+/// Windows treats `\` as a path separator and `:` as part of a drive prefix or
+/// an alternate data stream name. U+FEFF is invisible, and at the start of a
+/// file name it can be mistaken for a byte order mark.
+const UNSUPPORTED_PATH_CHARS: [char; 3] = ['\\', ':', '\u{feff}'];
+
 /// Validation rules and resource limits applied while processing a crate tarball.
 #[derive(Clone, Copy, Debug)]
 pub struct TarballPolicy {
@@ -120,6 +127,8 @@ pub enum TarballError {
     Malformed(#[source] std::io::Error),
     #[error("invalid path found: {0}")]
     InvalidPath(String),
+    #[error("path contains unsupported character {character:?}: {path:?}")]
+    UnsupportedPathCharacter { path: String, character: char },
     #[error("uploaded tarball is invalid: {0}")]
     Decode(DecodeError),
     #[error("unexpected tar entry type {entry_type} found: {path}")]
@@ -223,6 +232,15 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         };
         if !is_canonical {
             return Err(TarballError::InvalidPath(entry_path.display().to_string()));
+        }
+
+        if let Some(character) = path_str
+            .chars()
+            .find(|c| UNSUPPORTED_PATH_CHARS.contains(c))
+        {
+            let path = path_str.clone();
+            let error = TarballError::UnsupportedPathCharacter { path, character };
+            policy.enforce_rule(pkg_name, error)?;
         }
 
         // Crate packages only need regular files and directories. Other entry

@@ -154,18 +154,18 @@ async fn test_unsupported_path_characters() {
     };
 
     let path = r"foo-0.0.1/src\lib.rs";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path contains unsupported character '\\': "foo-0.0.1/src\\lib.rs""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/C:/lib.rs";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path contains unsupported character ':': "foo-0.0.1/C:/lib.rs""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/\u{feff}lib.rs";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path contains unsupported character '\u{feff}': "foo-0.0.1/\u{feff}lib.rs""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/a:b/";
-    assert_snapshot!(process_dir(path, STRICT).await, @"ok");
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path contains unsupported character ':': "foo-0.0.1/a:b/""#);
     assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
 }
