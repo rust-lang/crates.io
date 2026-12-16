@@ -24,10 +24,10 @@ expression: response.json()
       "version_downloads": "/api/v1/crates/foo_default_version/downloads",
       "versions": "/api/v1/crates/foo_default_version/versions"
     },
-    "max_stable_version": null,
-    "max_version": "0.0.0",
+    "max_stable_version": "0.5.1",
+    "max_version": "0.5.1",
     "name": "foo_default_version",
-    "newest_version": "0.0.0",
+    "newest_version": "0.5.1",
     "num_versions": 3,
     "recent_downloads": null,
     "repository": null,

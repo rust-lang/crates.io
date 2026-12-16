@@ -133,7 +133,14 @@ pub async fn find_crate(
     // `default_version` available.
     let include_default_version =
         include.default_version && !include.versions && default_version.is_some();
-    let (versions_and_publishers, default_versions_and_publishers, kws, cats, recent_downloads) = tokio::try_join!(
+    let (
+        versions_and_publishers,
+        default_versions_and_publishers,
+        top_versions,
+        kws,
+        cats,
+        recent_downloads,
+    ) = tokio::try_join!(
         load_versions_and_publishers(&conn, &krate, include.versions),
         load_default_versions_and_publishers(
             &conn,
@@ -141,6 +148,8 @@ pub async fn find_crate(
             default_version.as_deref(),
             include_default_version,
         ),
+        // If all versions are loaded anyway, the top versions are derived from them below.
+        load_top_versions(&conn, &krate, !include.versions),
         load_keywords(&conn, &krate, include.keywords),
         load_categories(&conn, &krate, include.categories),
         load_recent_downloads(&conn, krate.id, include.downloads),
@@ -169,19 +178,15 @@ pub async fn find_crate(
         None
     };
 
-    let top_versions = if let Some(versions) = versions_publishers_and_audit_actions
-        .as_ref()
-        .filter(|_| include.versions)
-    {
-        let pairs = versions
+    let top_versions = top_versions.or_else(|| {
+        let pairs = versions_publishers_and_audit_actions
+            .as_ref()?
             .iter()
             .filter(|(v, _, _)| !v.yanked)
             .cloned()
             .map(|(v, _, _)| (v.created_at, v.num));
         Some(TopVersions::from_date_version_pairs(pairs))
-    } else {
-        None
-    };
+    });
 
     let encodable_crate = EncodableCrate::from(
         krate.clone(),
@@ -256,6 +261,19 @@ async fn load_default_versions_and_publishers(
             )
         })?;
     Ok(Some(records))
+}
+
+/// Loads the top versions of a crate with a narrow query over its non-yanked versions.
+async fn load_top_versions(
+    conn: &AsyncPgConnection,
+    krate: &Crate,
+    includes: bool,
+) -> AppResult<Option<TopVersions>> {
+    if !includes {
+        return Ok(None);
+    }
+
+    Ok(Some(krate.top_versions(conn).await?))
 }
 
 async fn load_keywords(

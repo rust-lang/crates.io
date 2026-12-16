@@ -461,9 +461,6 @@ test('without versions included', async function () {
     ...expected,
     crate: {
       ...expected.crate,
-      max_version: '0.0.0',
-      newest_version: '0.0.0',
-      max_stable_version: null,
       versions: null,
     },
     versions: null,
@@ -492,9 +489,6 @@ test('includes default_version', async function () {
       ...expected.crate,
       categories: null,
       keywords: null,
-      max_version: '0.0.0',
-      newest_version: '0.0.0',
-      max_stable_version: null,
       versions: null,
     },
     categories: null,
@@ -529,4 +523,26 @@ test('calculates max versions in semver order', async function () {
   let { crate: payload } = await response.json();
   expect(payload.max_version).toBe('1.10.0-beta.1');
   expect(payload.max_stable_version).toBe('1.9.0');
+});
+
+test('calculates newest version by publish date', async function () {
+  let crate = await db.crate.create({ name: 'rand' });
+  await db.version.create({
+    crate,
+    num: '1.0.0',
+    created_at: '2020-01-01T00:00:00Z',
+    updated_at: '2020-03-01T00:00:00Z',
+  });
+  await db.version.create({
+    crate,
+    num: '0.9.0',
+    created_at: '2020-02-01T00:00:00Z',
+    updated_at: '2020-02-01T00:00:00Z',
+  });
+
+  let response = await fetch('/api/v1/crates/rand');
+  expect(response.status).toBe(200);
+
+  let { crate: payload } = await response.json();
+  expect(payload.newest_version).toBe('0.9.0');
 });
