@@ -1,7 +1,7 @@
-use crate::schema::{background_jobs, crates, versions};
+use crate::schema::{background_jobs, default_versions};
 use crate::util::errors::AppResult;
 use diesel::data_types::PgInterval;
-use diesel::dsl::{count_star, min, now};
+use diesel::dsl::{count_star, min, now, sum};
 use diesel::prelude::*;
 use diesel::sql_types::Interval;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
@@ -11,10 +11,11 @@ use std::collections::HashMap;
 /// A complete snapshot of service-level metrics queried from the database.
 #[derive(Debug)]
 pub struct ServiceMetricsSnapshot {
-    /// Number of crates ever published.
+    /// Number of crates that currently exist, without deleted crates.
     pub crates_total: i64,
 
-    /// Number of versions ever published.
+    /// Number of versions that currently exist, including yanked versions but
+    /// without deleted versions.
     pub versions_total: i64,
 
     /// Outstanding background jobs grouped by `(priority, job)`.
@@ -33,9 +34,21 @@ pub struct BackgroundJobStats {
 
 impl ServiceMetricsSnapshot {
     /// Loads a complete snapshot from the database.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if one of the database queries fails.
     pub async fn load(conn: &mut AsyncPgConnection) -> AppResult<Self> {
-        let crates_total = crates::table.select(count_star()).first(conn).await?;
-        let versions_total = versions::table.select(count_star()).first(conn).await?;
+        // `default_versions` has one row per crate, and a database trigger keeps
+        // `num_versions` up to date. Counting the rows of `versions` instead would
+        // read most of that much larger table.
+        let (crates_total, versions_total) = default_versions::table
+            .select((count_star(), sum(default_versions::num_versions)))
+            .first::<(i64, Option<i64>)>(conn)
+            .await?;
+
+        // `SUM()` returns `NULL` if there are no rows.
+        let versions_total = versions_total.unwrap_or(0);
 
         // Diesel only implements timestamp-minus-interval subtraction directly.
         diesel::infix_operator!(TimestampDifference, " - ", Interval, backend: diesel::pg::Pg);
@@ -82,6 +95,7 @@ fn interval_to_duration(interval: PgInterval) -> SignedDuration {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::schema::{crates, versions};
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
     use diesel_async::AsyncConnection;
