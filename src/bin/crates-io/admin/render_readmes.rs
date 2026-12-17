@@ -14,7 +14,6 @@ use crates_io::tasks::spawn_blocking;
 use crates_io_markdown::text_to_html;
 use crates_io_tarball::{Manifest, StringOrBool, TarballCompatibility, read_payload};
 use diesel::prelude::*;
-use diesel_async::async_connection_wrapper::AsyncConnectionWrapper;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use jiff::Timestamp;
 use jiff::civil::DateTime;
@@ -47,14 +46,21 @@ pub struct Opts {
 }
 
 pub async fn run(opts: Opts) -> anyhow::Result<()> {
-    let conn = db::oneoff_connection()
+    let mut conn = db::oneoff_connection()
         .await
         .context("Failed to connect to the database")?;
 
-    let mut conn = AsyncConnectionWrapper::<AsyncPgConnection>::from(conn);
-
     let storage = Arc::new(Storage::from_environment());
 
+    render_readmes(&mut conn, storage, opts).await
+}
+
+/// Renders and uploads the readmes of all versions selected by `opts`.
+async fn render_readmes(
+    conn: &mut AsyncPgConnection,
+    storage: Arc<Storage>,
+    opts: Opts,
+) -> anyhow::Result<()> {
     let start_time = Timestamp::now();
 
     let older_than = if let Some(ref time) = opts.older_than {
@@ -85,7 +91,7 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
     }
 
     let version_ids: Vec<i32> = query
-        .load(&mut conn)
+        .load(conn)
         .await
         .context("error loading version ids")?;
 
@@ -108,13 +114,13 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
             .inner_join(crates::table)
             .filter(versions::id.eq_any(version_ids_chunk))
             .select((Version::as_select(), crates::name))
-            .load(&mut conn)
+            .load(conn)
             .await
             .context("error loading versions")?;
 
         let mut tasks = Vec::with_capacity(page_size);
         for (version, krate_name) in versions {
-            Version::record_readme_rendering(version.id, &conn)
+            Version::record_readme_rendering(version.id, conn)
                 .await
                 .context("Couldn't record rendering time")?;
 
@@ -256,11 +262,37 @@ async fn find_file_by_path<R: AsyncRead + Unpin>(
 
 #[cfg(test)]
 pub mod tests {
-    use claims::assert_err;
+    use super::*;
+    use claims::{assert_err, assert_ok};
+    use crates_io::storage::StorageConfig;
     use crates_io_tarball::TarballBuilder;
-    use tar_codec::TarArchive;
+    use crates_io_test_db::TestDatabase;
+    use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
 
-    use super::render_pkg_readme;
+    #[tokio::test]
+    async fn records_failed_versions_as_rendered() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+
+        let user_id = assert_ok!(UserBuilder::new("foo").insert(&conn).await);
+        CrateBuilder::new("foo", user_id)
+            .version("1.0.0")
+            .expect_build(&mut conn)
+            .await;
+
+        // The crate file can't be downloaded, because there is no CDN.
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        let opts = Opts {
+            page_size: 25,
+            older_than: None,
+            crate_name: None,
+        };
+        assert_ok!(render_readmes(&mut conn, storage, opts).await);
+
+        let query = readme_renderings::table.count();
+        let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
+        assert_eq!(recorded, 1);
+    }
 
     #[tokio::test]
     async fn test_render_pkg_readme() {
