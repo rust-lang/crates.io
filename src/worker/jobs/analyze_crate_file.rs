@@ -83,7 +83,7 @@ async fn get_crate_version_info(
 }
 
 /// Downloads and analyzes a crate tarball to generate linecount statistics.
-#[instrument(skip(storage))]
+#[instrument(skip_all, fields(crate.name = %krate, crate.version = %version))]
 async fn analyze_crate_tarball(
     krate: &str,
     version: &str,
