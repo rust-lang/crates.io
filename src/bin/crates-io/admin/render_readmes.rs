@@ -2,7 +2,6 @@ use anyhow::{Context, anyhow};
 use crates_io::db;
 use crates_io::models::Version;
 use crates_io::schema::{crates, readme_renderings, versions};
-use futures_util::TryStreamExt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tokio::io::AsyncRead;
@@ -18,11 +17,8 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::Offset;
-use reqwest::{Client, header};
 use std::str::FromStr;
 use tar_codec::{Archive, Member, TarArchive};
-
-const USER_AGENT: &str = "crates-io";
 
 #[derive(clap::Parser, Debug)]
 #[command(
@@ -101,8 +97,6 @@ async fn render_readmes(
     let page_size = opts.page_size;
     let total_pages = total_versions.div_ceil(page_size);
 
-    let client = Client::new();
-
     for (page_num, version_ids_chunk) in version_ids.chunks(page_size).enumerate() {
         println!(
             "= Page {} of {} ==================================",
@@ -121,11 +115,10 @@ async fn render_readmes(
         let mut tasks = Vec::with_capacity(page_size);
         for (version, krate_name) in versions {
             let version_id = version.id;
-            let client = client.clone();
             let storage = storage.clone();
             let handle = tokio::spawn(async move {
                 println!("[{}-{}] Rendering README...", krate_name, version.num);
-                let readme = get_readme(&storage, &client, &version, &krate_name).await?;
+                let readme = get_readme(&storage, &version, &krate_name).await?;
                 if readme.is_empty() {
                     return Ok(false);
                 }
@@ -161,32 +154,15 @@ async fn render_readmes(
 /// Renders the readme of an uploaded crate version.
 async fn get_readme(
     storage: &Storage,
-    client: &Client,
     version: &Version,
     krate_name: &str,
 ) -> anyhow::Result<String> {
     let pkg_name = format!("{}-{}", krate_name, version.num);
 
     let key = StorageKey::for_crate_file(krate_name, &version.num);
-    let location = storage.location(&key);
-
-    let mut extra_headers = header::HeaderMap::new();
-    extra_headers.insert(
-        header::USER_AGENT,
-        header::HeaderValue::from_static(USER_AGENT),
-    );
-    let request = client.get(location).headers(extra_headers);
-    let response = request.send().await.context("Failed to fetch crate")?;
-
-    if !response.status().is_success() {
-        return Err(anyhow!(
-            "Failed to get a 200 response: {}",
-            response.text().await?
-        ));
-    }
-
-    let reader = response.bytes_stream().map_err(std::io::Error::other);
-    let reader = StreamReader::new(reader);
+    let result = storage.download_stream(&key).await;
+    let stream = result.context("Failed to download crate file")?;
+    let reader = StreamReader::new(stream);
     let reader = GzipDecoder::new(reader);
     let policy = TarballCompatibility::Legacy.decode_policy();
     let archive = TarArchive::new(reader).with_policy(policy);
@@ -285,7 +261,7 @@ pub mod tests {
             .expect_build(&mut conn)
             .await;
 
-        // The crate file can't be downloaded, because there is no CDN.
+        // The crate file can't be downloaded, because the storage is empty.
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
         let opts = Opts {
             page_size: 25,
@@ -297,6 +273,41 @@ pub mod tests {
         let query = readme_renderings::table.count();
         let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
         assert_eq!(recorded, 0);
+    }
+
+    #[tokio::test]
+    async fn uploads_and_records_rendered_readme() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+
+        let user_id = assert_ok!(UserBuilder::new("foo").insert(&conn).await);
+        CrateBuilder::new("foo", user_id)
+            .version("1.0.0")
+            .expect_build(&mut conn)
+            .await;
+
+        let tarball = TarballBuilder::new()
+            .add_file("foo-1.0.0/Cargo.toml", b"[package]\nname = \"foo\"")
+            .add_file("foo-1.0.0/README.md", b"readme")
+            .build();
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        let key = StorageKey::for_crate_file("foo", "1.0.0");
+        assert_ok!(storage.upload(&key, tarball.into()).await);
+
+        let opts = Opts {
+            page_size: 25,
+            older_than: None,
+            crate_name: None,
+        };
+        assert_ok!(render_readmes(&mut conn, storage.clone(), opts).await);
+
+        let key = StorageKey::for_readme("foo", "1.0.0");
+        let html = assert_ok!(storage.download(&key).await);
+        assert_eq!(html, "<p>readme</p>\n");
+
+        let query = readme_renderings::table.count();
+        let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
+        assert_eq!(recorded, 1);
     }
 
     #[tokio::test]
