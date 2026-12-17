@@ -131,7 +131,7 @@ impl CrateVersionInfo {
 }
 
 /// Downloads the `.crate` tarball into a temporary file and returns it.
-#[instrument(skip(storage))]
+#[instrument(skip_all, fields(crate.name = %krate, crate.version = %version))]
 async fn download_to_tempfile(
     storage: &crate::storage::Storage,
     krate: &str,

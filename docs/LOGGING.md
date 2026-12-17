@@ -29,10 +29,10 @@ in the readable message and add it as a field.
 info!("Generated OG image for crate `{name}`");
 
 // Bad: filterable, but every line reads the same in the log view
-info!(krate.name = %name, "Generated OG image");
+info!(crate.name = %name, "Generated OG image");
 
-// Good: readable in the log view and filterable by `krate.name`
-info!(krate.name = %name, "Generated OG image for crate `{name}`");
+// Good: readable in the log view and filterable by `crate.name`
+info!(crate.name = %name, "Generated OG image for crate `{name}`");
 ```
 
 Avoid vague messages with no context. `"operation failed"` tells the reader
@@ -41,8 +41,11 @@ nothing. Say which operation failed for what input.
 ## Field naming
 
 - Use dotted names that group related fields by their domain entity:
-  `krate.name`, `user.id`, `version.num`. We spell it `krate` because `crate` is
-  a reserved word in Rust.
+  `crate.name`, `crate.version`, `user.id`.
+- Do not use bare `version`, `service` or `env` fields. Datadog uses these names
+  to identify deployments, so a span field called `version` overrides the
+  release version. `#[instrument]` records function arguments under their own
+  names, so use `skip_all` and explicit `fields(...)` for such arguments.
 - Use the same name for the same thing everywhere, so a single query finds every
   occurrence.
 - Use Datadog's standard `duration` field for durations, expressed in
