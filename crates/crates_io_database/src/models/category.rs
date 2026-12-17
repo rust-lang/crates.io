@@ -2,7 +2,7 @@ use crate::models::Crate;
 use crate::schema::*;
 use diesel::dsl;
 use diesel::prelude::*;
-use diesel::sql_types::Text;
+use diesel::sql_types::{Integer, Text};
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use jiff::Timestamp;
 
@@ -60,21 +60,21 @@ impl Category {
                 .map(ToString::to_string)
                 .collect();
 
-            let crate_categories = categories
-                .iter()
-                .map(|c| CrateCategory {
-                    category_id: c.id,
-                    crate_id,
-                })
-                .collect::<Vec<_>>();
+            let ids: Vec<_> = categories.iter().map(|c| c.id).collect();
+            let current = crates_categories::table.filter(crates_categories::crate_id.eq(crate_id));
 
-            diesel::delete(crates_categories::table)
-                .filter(crates_categories::crate_id.eq(crate_id))
+            diesel::delete(current.filter(crates_categories::category_id.ne_all(&ids)))
                 .execute(conn)
                 .await?;
 
+            let missing = categories::table
+                .filter(categories::id.eq_any(ids))
+                .filter(categories::id.ne_all(current.select(crates_categories::category_id)))
+                .select((crate_id.into_sql::<Integer>(), categories::id));
+
             diesel::insert_into(crates_categories::table)
-                .values(&crate_categories)
+                .values(missing)
+                .into_columns((crates_categories::crate_id, crates_categories::category_id))
                 .execute(conn)
                 .await?;
 

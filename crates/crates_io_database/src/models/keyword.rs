@@ -1,4 +1,5 @@
 use diesel::prelude::*;
+use diesel::sql_types::Integer;
 use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use jiff::Timestamp;
 
@@ -76,21 +77,21 @@ impl Keyword {
         conn.transaction(async |conn| {
             let keywords = Keyword::find_or_create_all(conn, keywords).await?;
 
-            diesel::delete(crates_keywords::table)
-                .filter(crates_keywords::crate_id.eq(crate_id))
+            let ids: Vec<_> = keywords.iter().map(|kw| kw.id).collect();
+            let current = crates_keywords::table.filter(crates_keywords::crate_id.eq(crate_id));
+
+            diesel::delete(current.filter(crates_keywords::keyword_id.ne_all(&ids)))
                 .execute(conn)
                 .await?;
 
-            let crate_keywords = keywords
-                .into_iter()
-                .map(|kw| CrateKeyword {
-                    crate_id,
-                    keyword_id: kw.id,
-                })
-                .collect::<Vec<_>>();
+            let missing = keywords::table
+                .filter(keywords::id.eq_any(ids))
+                .filter(keywords::id.ne_all(current.select(crates_keywords::keyword_id)))
+                .select((crate_id.into_sql::<Integer>(), keywords::id));
 
             diesel::insert_into(crates_keywords::table)
-                .values(&crate_keywords)
+                .values(missing)
+                .into_columns((crates_keywords::crate_id, crates_keywords::keyword_id))
                 .execute(conn)
                 .await?;
 
