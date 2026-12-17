@@ -195,12 +195,13 @@ async fn get_readme(
     let reader = GzipDecoder::new(reader);
     let policy = TarballCompatibility::Legacy.decode_policy();
     let archive = TarArchive::new(reader).with_policy(policy);
-    render_pkg_readme(archive, &pkg_name).await
+    render_pkg_readme(archive, &pkg_name, version.repository.clone()).await
 }
 
 async fn render_pkg_readme<R: AsyncRead + Unpin>(
     mut archive: TarArchive<R>,
     pkg_name: &str,
+    repository: Option<String>,
 ) -> anyhow::Result<String> {
     let manifest: Manifest = {
         let path = format!("{pkg_name}/Cargo.toml");
@@ -237,12 +238,7 @@ async fn render_pkg_readme<R: AsyncRead + Unpin>(
         let pkg_path_in_vcs = None;
 
         spawn_blocking(move || {
-            let repository = manifest
-                .package
-                .as_ref()
-                .and_then(|p| p.repository.as_ref())
-                .and_then(|r| r.as_ref().as_local())
-                .map(|s| s.as_str());
+            let repository = repository.as_deref();
             text_to_html(&contents, &readme_path, repository, pkg_path_in_vcs)
         })
         .await?
@@ -305,12 +301,16 @@ pub mod tests {
         let package = assert_some!(info.manifest.package);
         let name = package.name;
         let version = assert_some!(package.version).as_local().unwrap();
+        let repository = package.repository.map(|it| it.as_local().unwrap());
 
         let user_id = assert_ok!(UserBuilder::new("foo").insert(conn).await);
         CrateBuilder::new(&name, user_id)
             .version(version.as_str())
             .expect_build(conn)
             .await;
+
+        let update = diesel::update(versions::table).set(versions::repository.eq(repository));
+        assert_ok!(update.execute(conn).await);
 
         let key = StorageKey::for_crate_file(&name, &version);
         assert_ok!(storage.upload(&key, tarball.into()).await);
