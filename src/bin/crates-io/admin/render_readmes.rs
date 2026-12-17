@@ -252,6 +252,12 @@ pub mod tests {
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
 
+    const OPTS: Opts = Opts {
+        page_size: 25,
+        older_than: None,
+        crate_name: None,
+    };
+
     /// Saves the version described by the manifest and uploads its crate file.
     ///
     /// `root` is the root directory in the tarball, for example `foo-1.0.0`.
@@ -289,12 +295,7 @@ pub mod tests {
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
         publish(&mut conn, &storage, "foo-0.0.1", tarball).await;
 
-        let opts = Opts {
-            page_size: 25,
-            older_than: None,
-            crate_name: None,
-        };
-        assert_ok!(render_readmes(&mut conn, storage.clone(), opts).await);
+        assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
 
         let key = StorageKey::for_readme("foo", "0.0.1");
         let html = storage.download(&key).await.ok()?;
@@ -315,12 +316,7 @@ pub mod tests {
         publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
         assert_ok!(storage.delete_all_crate_files("foo").await);
 
-        let opts = Opts {
-            page_size: 25,
-            older_than: None,
-            crate_name: None,
-        };
-        assert_ok!(render_readmes(&mut conn, storage, opts).await);
+        assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
 
         let query = readme_renderings::table.count();
         let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
@@ -342,12 +338,7 @@ pub mod tests {
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
         publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
 
-        let opts = Opts {
-            page_size: 25,
-            older_than: None,
-            crate_name: None,
-        };
-        assert_ok!(render_readmes(&mut conn, storage.clone(), opts).await);
+        assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
 
         let key = StorageKey::for_readme("foo", "1.0.0");
         let html = assert_ok!(storage.download(&key).await);
