@@ -45,22 +45,22 @@ impl BackgroundJob for DumpDb {
         let postgres_bin_dir = ctx.config.postgres_bin_dir.clone();
         let schema = self.schema;
 
-        let (tarball, zip) = spawn_blocking(move || {
+        let directory = spawn_blocking(move || {
             let directory = DumpDirectory::create(postgres_bin_dir)?;
 
             info!("Exporting database…");
             directory.populate(database_url.expose_secret(), schema.as_deref())?;
 
-            let export_dir = directory.path();
-            info!(path = ?export_dir, "Creating archives…");
-            let tarball_prefix =
-                PathBuf::from(directory.timestamp.strftime("%F-%H%M%S").to_string());
-            let tarball = create_tarball(export_dir, &tarball_prefix)?;
-            let zip = create_zip(export_dir)?;
-
-            anyhow::Ok((tarball, zip))
+            anyhow::Ok(directory)
         })
         .await??;
+
+        info!(path = ?directory.path(), "Creating tarball…");
+        let tarball_prefix = PathBuf::from(directory.timestamp.strftime("%F-%H%M%S").to_string());
+        let tarball = create_tarball(directory.path(), &tarball_prefix).await?;
+
+        info!(path = ?directory.path(), "Creating zip file…");
+        let zip = spawn_blocking(move || create_zip(directory.path())).await??;
 
         info!("Uploading tarball…");
         let tar_key = StorageKey::DbDumpTar;
