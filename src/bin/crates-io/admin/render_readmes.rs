@@ -120,32 +120,37 @@ async fn render_readmes(
 
         let mut tasks = Vec::with_capacity(page_size);
         for (version, krate_name) in versions {
-            Version::record_readme_rendering(version.id, conn)
-                .await
-                .context("Couldn't record rendering time")?;
-
+            let version_id = version.id;
             let client = client.clone();
             let storage = storage.clone();
             let handle = tokio::spawn(async move {
                 println!("[{}-{}] Rendering README...", krate_name, version.num);
                 let readme = get_readme(&storage, &client, &version, &krate_name).await?;
-                if !readme.is_empty() {
-                    let key = StorageKey::for_readme(&krate_name, &version.num);
-                    storage
-                        .upload(&key, readme.into())
-                        .await
-                        .context("Failed to upload rendered README file to S3")?;
+                if readme.is_empty() {
+                    return Ok(false);
                 }
 
-                Ok::<_, anyhow::Error>(())
+                let key = StorageKey::for_readme(&krate_name, &version.num);
+                storage
+                    .upload(&key, readme.into())
+                    .await
+                    .context("Failed to upload rendered README file to S3")?;
+
+                Ok::<_, anyhow::Error>(true)
             });
-            tasks.push(handle);
+            tasks.push((version_id, handle));
         }
-        for handle in tasks {
+        for (version_id, handle) in tasks {
             match handle.await {
                 Err(err) => println!("Task panicked: {err:?}"),
                 Ok(Err(err)) => println!("Task failed: {err:?}"),
-                _ => {}
+                Ok(Ok(true)) => {
+                    // The version might have been deleted in the meantime.
+                    if let Err(err) = Version::record_readme_rendering(version_id, conn).await {
+                        println!("Couldn't record rendering time: {err:?}");
+                    }
+                }
+                Ok(Ok(false)) => {}
             }
         }
     }
@@ -270,7 +275,7 @@ pub mod tests {
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
 
     #[tokio::test]
-    async fn records_failed_versions_as_rendered() {
+    async fn does_not_record_failed_versions() {
         let test_db = TestDatabase::new();
         let mut conn = test_db.async_connect().await;
 
@@ -291,7 +296,7 @@ pub mod tests {
 
         let query = readme_renderings::table.count();
         let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
-        assert_eq!(recorded, 1);
+        assert_eq!(recorded, 0);
     }
 
     #[tokio::test]
