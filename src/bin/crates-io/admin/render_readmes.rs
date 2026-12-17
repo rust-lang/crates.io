@@ -244,26 +244,75 @@ async fn find_file_by_path<R: AsyncRead + Unpin>(
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use claims::{assert_err, assert_ok};
+    use claims::{assert_none, assert_ok, assert_some};
     use crates_io::storage::StorageConfig;
-    use crates_io_tarball::TarballBuilder;
+    use crates_io_tarball::{TarballBuilder, TarballPolicy, process_tarball};
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
-    use insta::assert_snapshot;
+
+    /// Saves the version described by the manifest and uploads its crate file.
+    ///
+    /// `root` is the root directory in the tarball, for example `foo-1.0.0`.
+    async fn publish(
+        conn: &mut AsyncPgConnection,
+        storage: &Storage,
+        root: &str,
+        tarball: Vec<u8>,
+    ) {
+        let policy = TarballPolicy {
+            unpack_size: 1024 * 1024,
+            entries: None,
+            metadata_file_size: 1024 * 1024,
+            compatibility: TarballCompatibility::Strict,
+        };
+        let info = assert_ok!(process_tarball(root, &*tarball, policy).await);
+        let package = assert_some!(info.manifest.package);
+        let name = package.name;
+        let version = assert_some!(package.version).as_local().unwrap();
+
+        let user_id = assert_ok!(UserBuilder::new("foo").insert(conn).await);
+        CrateBuilder::new(&name, user_id)
+            .version(version.as_str())
+            .expect_build(conn)
+            .await;
+
+        let key = StorageKey::for_crate_file(&name, &version);
+        assert_ok!(storage.upload(&key, tarball.into()).await);
+    }
+
+    /// Runs the command for a `foo-0.0.1` crate file and returns the uploaded README.
+    async fn render_crate_file(tarball: Vec<u8>) -> Option<String> {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        publish(&mut conn, &storage, "foo-0.0.1", tarball).await;
+
+        let opts = Opts {
+            page_size: 25,
+            older_than: None,
+            crate_name: None,
+        };
+        assert_ok!(render_readmes(&mut conn, storage.clone(), opts).await);
+
+        let key = StorageKey::for_readme("foo", "0.0.1");
+        let html = storage.download(&key).await.ok()?;
+        Some(assert_ok!(String::from_utf8(html.into())))
+    }
 
     #[tokio::test]
     async fn does_not_record_failed_versions() {
         let test_db = TestDatabase::new();
         let mut conn = test_db.async_connect().await;
 
-        let user_id = assert_ok!(UserBuilder::new("foo").insert(&conn).await);
-        CrateBuilder::new("foo", user_id)
-            .version("1.0.0")
-            .expect_build(&mut conn)
-            .await;
-
-        // The crate file can't be downloaded, because the storage is empty.
+        let manifest = b"[package]\nname = \"foo\"\nversion = \"1.0.0\"";
+        let tarball = TarballBuilder::new()
+            .add_file("foo-1.0.0/Cargo.toml", manifest)
+            .add_file("foo-1.0.0/README.md", b"readme")
+            .build();
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
+        assert_ok!(storage.delete_all_crate_files("foo").await);
+
         let opts = Opts {
             page_size: 25,
             older_than: None,
@@ -281,12 +330,6 @@ pub mod tests {
         let test_db = TestDatabase::new();
         let mut conn = test_db.async_connect().await;
 
-        let user_id = assert_ok!(UserBuilder::new("foo").insert(&conn).await);
-        CrateBuilder::new("foo", user_id)
-            .version("1.0.0")
-            .expect_build(&mut conn)
-            .await;
-
         let tarball = TarballBuilder::new()
             .add_file(
                 "foo-1.0.0/Cargo.toml",
@@ -295,8 +338,7 @@ pub mod tests {
             .add_file("foo-1.0.0/README.md", b"readme")
             .build();
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
-        let key = StorageKey::for_crate_file("foo", "1.0.0");
-        assert_ok!(storage.upload(&key, tarball.into()).await);
+        publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
 
         let opts = Opts {
             page_size: 25,
@@ -327,11 +369,9 @@ readme = "README.md"
 "#,
             )
             .add_file("foo-0.0.1/README.md", b"readme")
-            .build_unzipped();
+            .build();
 
-        let result = render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1")
-            .await
-            .unwrap();
+        let result = render_crate_file(serialized_archive).await.unwrap();
         assert!(result.contains("readme"))
     }
 
@@ -346,10 +386,9 @@ name = "foo"
 version = "0.0.1"
 "#,
             )
-            .build_unzipped();
+            .build();
 
-        let result = render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1").await;
-        assert_snapshot!(assert_err!(result), @"Failed to read README.md file");
+        assert_none!(render_crate_file(serialized_archive).await);
     }
 
     #[tokio::test]
@@ -364,11 +403,9 @@ version = "0.0.1"
 "#,
             )
             .add_file("foo-0.0.1/README.md", b"readme")
-            .build_unzipped();
+            .build();
 
-        let result = render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1")
-            .await
-            .unwrap();
+        let result = render_crate_file(serialized_archive).await.unwrap();
         assert!(result.contains("readme"))
     }
 
@@ -386,11 +423,9 @@ repository = "https://github.com/foo/foo"
 "#,
             )
             .add_file("foo-0.0.1/README.md", b"readme [link](./Other.md)")
-            .build_unzipped();
+            .build();
 
-        let result = render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1")
-            .await
-            .unwrap();
+        let result = render_crate_file(serialized_archive).await.unwrap();
         assert!(result.contains("\"https://github.com/foo/foo/blob/HEAD/Other.md\""))
     }
 
@@ -411,11 +446,9 @@ repository = "https://github.com/foo/foo"
                 "foo-0.0.1/docs/README.md",
                 b"docs/readme [link](./Other.md)",
             )
-            .build_unzipped();
+            .build();
 
-        let result = render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1")
-            .await
-            .unwrap();
+        let result = render_crate_file(serialized_archive).await.unwrap();
         assert!(result.contains("docs/readme"));
         assert!(result.contains("\"https://github.com/foo/foo/blob/HEAD/docs/Other.md\""))
     }
