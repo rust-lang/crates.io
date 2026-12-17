@@ -133,7 +133,9 @@ impl Emails {
 
         let backend = match (login, password, server) {
             (Ok(login), Ok(password), Ok(server)) => {
-                let transport = AsyncSmtpTransport::<Tokio1Executor>::relay(&server)
+                // Mailgun negotiates TLS 1.3 with X25519MLKEM768 on port 587,
+                // but only TLS 1.2 with X25519 on port 465.
+                let transport = AsyncSmtpTransport::<Tokio1Executor>::starttls_relay(&server)
                     .unwrap()
                     .credentials(Credentials::new(login, password))
                     .authentication(vec![Mechanism::Plain])
