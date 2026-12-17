@@ -1,12 +1,15 @@
 #![doc = include_str!("../README.md")]
 
 use anyhow::{Context, anyhow};
+use async_compression::tokio::write::GzipEncoder;
 use serde::Serialize;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tar_codec::{ArchiveBuilder, EntryMetadata, FilePayload, TarEncoder};
 use tempfile::NamedTempFile;
+use tokio::io::AsyncWriteExt;
 use tracing::debug;
 use zip::write::SimpleFileOptions;
 
@@ -266,84 +269,90 @@ fn command_output(command: &mut Command) -> anyhow::Result<Vec<u8>> {
     Ok(output.stdout)
 }
 
-pub struct Archives {
-    pub tar: tempfile::NamedTempFile,
-    pub zip: tempfile::NamedTempFile,
-}
-
-pub fn create_archives(export_dir: &Path, tarball_prefix: &Path) -> anyhow::Result<Archives> {
+/// Creates a gzip-compressed tarball of the export directory, with all entries
+/// nested below `tarball_prefix`.
+pub async fn create_tarball(
+    export_dir: &Path,
+    tarball_prefix: &Path,
+) -> anyhow::Result<NamedTempFile> {
     debug!("Creating tarball file…");
-    let tar_tempfile = tempfile::NamedTempFile::new()?;
-    let encoder =
-        flate2::write::GzEncoder::new(tar_tempfile.as_file(), flate2::Compression::default());
-    let mut tar = tar::Builder::new(encoder);
-
-    debug!("Creating zip file…");
-    let zip_tempfile = tempfile::NamedTempFile::new()?;
-    let mut zip = zip::ZipWriter::new(zip_tempfile.as_file());
+    let tempfile = NamedTempFile::new()?;
+    let file = tokio::fs::File::from_std(tempfile.reopen()?);
+    let mut tar = TarEncoder::new(GzipEncoder::new(file)).builder();
 
     debug!("Appending `{tarball_prefix:?}` directory to tarball…");
-    tar.append_dir(tarball_prefix, export_dir)?;
+    tar.add_directory(tarball_prefix).await?;
 
-    // Append readme, metadata, schemas.
+    for path in archive_paths(export_dir)? {
+        let name = tarball_prefix.join(&path);
+        debug!("Appending `{name:?}` to tarball…");
+        let source = export_dir.join(path);
+        if source.is_dir() {
+            tar.add_directory(name).await?;
+        } else {
+            let file = tokio::fs::File::open(source).await?;
+            let size = file.metadata().await?.len();
+            let payload = FilePayload::new(size, file);
+            tar.add_file(name, payload, EntryMetadata::default())
+                .await?;
+        }
+    }
+
+    let mut encoder = tar.finish_into_inner().await?.into_inner();
+    encoder.shutdown().await?;
+
+    Ok(tempfile)
+}
+
+/// Creates a zip file of the export directory.
+pub fn create_zip(export_dir: &Path) -> anyhow::Result<NamedTempFile> {
+    debug!("Creating zip file…");
+    let tempfile = NamedTempFile::new()?;
+    let mut zip = zip::ZipWriter::new(tempfile.as_file());
+
+    for path in archive_paths(export_dir)? {
+        debug!("Appending `{path:?}` to zip file…");
+        let source = export_dir.join(&path);
+        if source.is_dir() {
+            zip.add_directory_from_path(&path, SimpleFileOptions::default())?;
+        } else {
+            zip.start_file_from_path(&path, SimpleFileOptions::default())?;
+            std::io::copy(&mut File::open(source)?, &mut zip)?;
+        }
+    }
+
+    zip.finish()?;
+
+    Ok(tempfile)
+}
+
+/// Lists the files and directories to archive, relative to `export_dir`, in
+/// the order in which they should be added to an archive.
+fn archive_paths(export_dir: &Path) -> anyhow::Result<Vec<PathBuf>> {
+    // Start with readme, metadata, schemas.
     let mut paths = Vec::new();
     for entry in fs::read_dir(export_dir)? {
         let entry = entry?;
-        let file_type = entry.file_type()?;
-        if file_type.is_file() {
-            paths.push((entry.path(), entry.file_name()));
+        if entry.file_type()?.is_file() {
+            paths.push(PathBuf::from(entry.file_name()));
         }
     }
-    // Sort paths to make the tarball deterministic.
+    // Sort paths to make the archives deterministic.
     paths.sort();
-    for (path, file_name) in paths {
-        let name = tarball_prefix.join(&file_name);
-        debug!("Appending `{name:?}` file to tarball…");
-        tar.append_path_with_name(&path, name)?;
 
-        debug!("Appending `{file_name:?}` file to zip file…");
-        zip.start_file_from_path(&file_name, SimpleFileOptions::default())?;
-        std::io::copy(&mut File::open(path)?, &mut zip)?;
-    }
+    let data_dir = Path::new("data");
+    paths.push(data_dir.to_owned());
 
     // Append topologically sorted tables to make it possible to pipeline
     // importing with gz extraction.
-
-    debug!("Sorting database tables");
-    let visibility_config = VisibilityConfig::get();
-    let sorted_tables = visibility_config.topological_sort();
-
-    let path = tarball_prefix.join("data");
-    debug!("Appending `data` directory to tarball…");
-    tar.append_dir(path, export_dir.join("data"))?;
-
-    debug!("Appending `data` directory to zip file…");
-    zip.add_directory("data", SimpleFileOptions::default())?;
-
-    for table in sorted_tables {
-        let csv_path = export_dir.join("data").join(table).with_extension("csv");
-        if csv_path.exists() {
-            let name = tarball_prefix
-                .join("data")
-                .join(table)
-                .with_extension("csv");
-            debug!("Appending `{name:?}` file to tarball…");
-            tar.append_path_with_name(&csv_path, name)?;
-
-            let name = PathBuf::from("data").join(table).with_extension("csv");
-            debug!("Appending `{name:?}` file to zip file…");
-            zip.start_file_from_path(&name, SimpleFileOptions::default())?;
-            std::io::copy(&mut File::open(csv_path)?, &mut zip)?;
+    for table in VisibilityConfig::get().topological_sort() {
+        let path = data_dir.join(table).with_extension("csv");
+        if export_dir.join(&path).exists() {
+            paths.push(path);
         }
     }
 
-    drop(tar);
-    zip.finish()?;
-
-    Ok(Archives {
-        tar: tar_tempfile,
-        zip: zip_tempfile,
-    })
+    Ok(paths)
 }
 
 #[cfg(test)]
@@ -360,8 +369,8 @@ mod tests {
         var_parsed("POSTGRES_BIN_DIR").unwrap()
     }
 
-    #[test]
-    fn test_dump_tarball() {
+    #[tokio::test]
+    async fn test_dump_archives() {
         let tempdir = tempfile::Builder::new()
             .prefix("DumpTarball")
             .tempdir()
@@ -377,8 +386,8 @@ mod tests {
         fs::write(p.join("data").join("crate_owners.csv"), "").unwrap();
         fs::write(p.join("data").join("users.csv"), "").unwrap();
 
-        let archives = create_archives(p, &PathBuf::from("0000-00-00")).unwrap();
-        let gz = GzDecoder::new(File::open(archives.tar.path()).unwrap());
+        let tarball = create_tarball(p, Path::new("0000-00-00")).await.unwrap();
+        let gz = GzDecoder::new(File::open(tarball.path()).unwrap());
         let mut tar = Archive::new(gz);
 
         let entries = tar.entries().unwrap();
@@ -400,7 +409,8 @@ mod tests {
         ]
         "#);
 
-        let file = File::open(archives.zip.path()).unwrap();
+        let zip = create_zip(p).unwrap();
+        let file = File::open(zip.path()).unwrap();
         let reader = BufReader::new(file);
 
         let archive = zip::ZipArchive::new(reader).unwrap();
