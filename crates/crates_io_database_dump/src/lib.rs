@@ -1,12 +1,15 @@
 #![doc = include_str!("../README.md")]
 
 use anyhow::{Context, anyhow};
+use async_compression::tokio::write::GzipEncoder;
 use serde::Serialize;
 use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use tar_codec::{ArchiveBuilder, EntryMetadata, FilePayload, TarEncoder};
 use tempfile::NamedTempFile;
+use tokio::io::AsyncWriteExt;
 use tracing::debug;
 use zip::write::SimpleFileOptions;
 
@@ -268,22 +271,35 @@ fn command_output(command: &mut Command) -> anyhow::Result<Vec<u8>> {
 
 /// Creates a gzip-compressed tarball of the export directory, with all entries
 /// nested below `tarball_prefix`.
-pub fn create_tarball(export_dir: &Path, tarball_prefix: &Path) -> anyhow::Result<NamedTempFile> {
+pub async fn create_tarball(
+    export_dir: &Path,
+    tarball_prefix: &Path,
+) -> anyhow::Result<NamedTempFile> {
     debug!("Creating tarball file…");
     let tempfile = NamedTempFile::new()?;
-    let encoder = flate2::write::GzEncoder::new(tempfile.as_file(), flate2::Compression::default());
-    let mut tar = tar::Builder::new(encoder);
+    let file = tokio::fs::File::from_std(tempfile.reopen()?);
+    let mut tar = TarEncoder::new(GzipEncoder::new(file)).builder();
 
     debug!("Appending `{tarball_prefix:?}` directory to tarball…");
-    tar.append_dir(tarball_prefix, export_dir)?;
+    tar.add_directory(tarball_prefix).await?;
 
     for path in archive_paths(export_dir)? {
         let name = tarball_prefix.join(&path);
         debug!("Appending `{name:?}` to tarball…");
-        tar.append_path_with_name(export_dir.join(path), name)?;
+        let source = export_dir.join(path);
+        if source.is_dir() {
+            tar.add_directory(name).await?;
+        } else {
+            let file = tokio::fs::File::open(source).await?;
+            let size = file.metadata().await?.len();
+            let payload = FilePayload::new(size, file);
+            tar.add_file(name, payload, EntryMetadata::default())
+                .await?;
+        }
     }
 
-    drop(tar);
+    let mut encoder = tar.finish_into_inner().await?.into_inner();
+    encoder.shutdown().await?;
 
     Ok(tempfile)
 }
@@ -353,8 +369,8 @@ mod tests {
         var_parsed("POSTGRES_BIN_DIR").unwrap()
     }
 
-    #[test]
-    fn test_dump_archives() {
+    #[tokio::test]
+    async fn test_dump_archives() {
         let tempdir = tempfile::Builder::new()
             .prefix("DumpTarball")
             .tempdir()
@@ -370,7 +386,7 @@ mod tests {
         fs::write(p.join("data").join("crate_owners.csv"), "").unwrap();
         fs::write(p.join("data").join("users.csv"), "").unwrap();
 
-        let tarball = create_tarball(p, Path::new("0000-00-00")).unwrap();
+        let tarball = create_tarball(p, Path::new("0000-00-00")).await.unwrap();
         let gz = GzDecoder::new(File::open(tarball.path()).unwrap());
         let mut tar = Archive::new(gz);
 

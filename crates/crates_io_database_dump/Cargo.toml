@@ -9,14 +9,15 @@ workspace = true
 
 [dependencies]
 anyhow = "=1.0.105"
+async-compression = { version = "=0.4.54", default-features = false, features = ["gzip", "tokio"] }
 crates_io_version = { path = "../crates_io_version" }
-flate2 = "=1.1.11"
 jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
 minijinja = { version = "=3.1.0", features = ["serde"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
-tar = { version = "=0.4.47", default-features = false }
+tar-codec = { version = "=0.0.21", default-features = false }
 tempfile = "=3.27.0"
+tokio = { workspace = true, features = ["fs", "io-util"] }
 toml = "=1.2.3"
 tracing = "=0.1.45"
 zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
@@ -26,5 +27,7 @@ crates_io_env_vars = { path = "../crates_io_env_vars" }
 crates_io_test_db = { path = "../crates_io_test_db" }
 diesel = "=2.4.1"
 diesel-async = { version = "=0.10.1", features = ["postgres"] }
+flate2 = "=1.1.11"
 insta = { version = "=1.49.0", features = ["glob"] }
+tar = { version = "=0.4.47", default-features = false }
 tokio = { workspace = true, features = ["macros", "rt"] }
