@@ -249,6 +249,7 @@ pub mod tests {
     use crates_io_tarball::TarballBuilder;
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
+    use insta::assert_snapshot;
 
     #[tokio::test]
     async fn does_not_record_failed_versions() {
@@ -287,7 +288,10 @@ pub mod tests {
             .await;
 
         let tarball = TarballBuilder::new()
-            .add_file("foo-1.0.0/Cargo.toml", b"[package]\nname = \"foo\"")
+            .add_file(
+                "foo-1.0.0/Cargo.toml",
+                b"[package]\nname = \"foo\"\nversion = \"1.0.0\"",
+            )
             .add_file("foo-1.0.0/README.md", b"readme")
             .build();
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
@@ -338,11 +342,14 @@ readme = "README.md"
                 "foo-0.0.1/Cargo.toml",
                 br#"
 [package]
+name = "foo"
+version = "0.0.1"
 "#,
             )
             .build_unzipped();
 
-        assert_err!(render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1").await);
+        let result = render_pkg_readme(TarArchive::new(&*serialized_archive), "foo-0.0.1").await;
+        assert_snapshot!(assert_err!(result), @"Failed to read README.md file");
     }
 
     #[tokio::test]
