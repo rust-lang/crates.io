@@ -115,9 +115,11 @@ async fn render_readmes(
         let mut tasks = Vec::with_capacity(page_size);
         for (version, krate_name) in versions {
             let version_id = version.id;
+            let label = format!("{krate_name}-{}", version.num);
+            println!("[{label}] Rendering README...");
+
             let storage = storage.clone();
             let handle = tokio::spawn(async move {
-                println!("[{}-{}] Rendering README...", krate_name, version.num);
                 let readme = get_readme(&storage, &version, &krate_name).await?;
                 if readme.is_empty() {
                     return Ok(false);
@@ -131,16 +133,16 @@ async fn render_readmes(
 
                 Ok::<_, anyhow::Error>(true)
             });
-            tasks.push((version_id, handle));
+            tasks.push((version_id, label, handle));
         }
-        for (version_id, handle) in tasks {
+        for (version_id, label, handle) in tasks {
             match handle.await {
-                Err(err) => println!("Task panicked: {err:?}"),
-                Ok(Err(err)) => println!("Task failed: {err:?}"),
+                Err(err) => println!("[{label}] Task panicked: {err:?}"),
+                Ok(Err(err)) => println!("[{label}] Task failed: {err:?}"),
                 Ok(Ok(true)) => {
                     // The version might have been deleted in the meantime.
                     if let Err(err) = Version::record_readme_rendering(version_id, conn).await {
-                        println!("Couldn't record rendering time: {err:?}");
+                        println!("[{label}] Couldn't record rendering time: {err:?}");
                     }
                 }
                 Ok(Ok(false)) => {}
