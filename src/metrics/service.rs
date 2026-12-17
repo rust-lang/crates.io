@@ -83,7 +83,48 @@ fn interval_to_duration(interval: PgInterval) -> SignedDuration {
 mod tests {
     use super::*;
     use crates_io_test_db::TestDatabase;
+    use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
     use diesel_async::AsyncConnection;
+
+    #[tokio::test]
+    async fn loads_crate_and_version_totals() -> anyhow::Result<()> {
+        async fn totals(conn: &mut AsyncPgConnection) -> anyhow::Result<(i64, i64)> {
+            let snapshot = ServiceMetricsSnapshot::load(conn).await;
+            let snapshot = snapshot.map_err(|error| anyhow::anyhow!("{error}"))?;
+            Ok((snapshot.crates_total, snapshot.versions_total))
+        }
+
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        assert_eq!(totals(&mut conn).await?, (0, 0));
+
+        let user_id = UserBuilder::new("user").insert(&conn).await?;
+        let foo = CrateBuilder::new("foo", user_id)
+            .version("1.0.0")
+            .version("1.1.0")
+            .version("2.0.0")
+            .build(&mut conn)
+            .await?;
+        CrateBuilder::new("bar", user_id)
+            .version("0.1.0")
+            .version("0.2.0")
+            .build(&mut conn)
+            .await?;
+        assert_eq!(totals(&mut conn).await?, (2, 5));
+
+        let version = versions::table
+            .filter(versions::crate_id.eq(foo.id))
+            .filter(versions::num.eq("1.0.0"));
+        diesel::delete(version).execute(&mut conn).await?;
+        assert_eq!(totals(&mut conn).await?, (2, 4));
+
+        diesel::delete(crates::table.find(foo.id))
+            .execute(&mut conn)
+            .await?;
+        assert_eq!(totals(&mut conn).await?, (1, 2));
+
+        Ok(())
+    }
 
     #[tokio::test]
     async fn loads_background_job_ages() -> AppResult<()> {
