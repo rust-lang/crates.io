@@ -72,6 +72,7 @@ pub struct AuthCheck {
     endpoint_scope: Option<EndpointScope>,
     crate_name: Option<String>,
     allow_any_crate_scope: bool,
+    allow_any_scope: bool,
     require_trustpub: bool,
     reject_legacy_tokens: bool,
 }
@@ -86,6 +87,7 @@ impl AuthCheck {
             endpoint_scope: None,
             crate_name: None,
             allow_any_crate_scope: false,
+            allow_any_scope: false,
             require_trustpub: false,
             reject_legacy_tokens: false,
         }
@@ -98,6 +100,7 @@ impl AuthCheck {
             endpoint_scope: None,
             crate_name: None,
             allow_any_crate_scope: false,
+            allow_any_scope: false,
             require_trustpub: false,
             reject_legacy_tokens: false,
         }
@@ -109,6 +112,7 @@ impl AuthCheck {
             endpoint_scope: Some(endpoint_scope),
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            allow_any_scope: self.allow_any_scope,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
         }
@@ -120,6 +124,7 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: Some(crate_name.to_string()),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            allow_any_scope: self.allow_any_scope,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
         }
@@ -135,6 +140,27 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: true,
+            allow_any_scope: self.allow_any_scope,
+            require_trustpub: self.require_trustpub,
+            reject_legacy_tokens: self.reject_legacy_tokens,
+        }
+    }
+
+    /// Allows API tokens regardless of their endpoint and crate scopes.
+    ///
+    /// Do not use this for regular endpoints. It bypasses the restrictions that
+    /// users put on their tokens. Regular endpoints should declare the scope
+    /// they require via [`with_endpoint_scope()`](Self::with_endpoint_scope).
+    ///
+    /// This is only meant for endpoints where a token acts on nothing but
+    /// itself, such as a token revoking itself.
+    pub fn allow_any_scope(&self) -> Self {
+        Self {
+            allow_token: self.allow_token,
+            endpoint_scope: self.endpoint_scope,
+            crate_name: self.crate_name.clone(),
+            allow_any_crate_scope: self.allow_any_crate_scope,
+            allow_any_scope: true,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
         }
@@ -148,6 +174,7 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            allow_any_scope: self.allow_any_scope,
             require_trustpub,
             reject_legacy_tokens: self.reject_legacy_tokens,
         }
@@ -161,6 +188,7 @@ impl AuthCheck {
             endpoint_scope: self.endpoint_scope,
             crate_name: self.crate_name.clone(),
             allow_any_crate_scope: self.allow_any_crate_scope,
+            allow_any_scope: self.allow_any_scope,
             require_trustpub: self.require_trustpub,
             reject_legacy_tokens: true,
         }
@@ -216,6 +244,10 @@ impl AuthCheck {
     }
 
     fn endpoint_scope_matches(&self, token_scopes: Option<&Vec<EndpointScope>>) -> bool {
+        if self.allow_any_scope {
+            return true;
+        }
+
         match (&token_scopes, &self.endpoint_scope) {
             // The token is a legacy token.
             (None, _) => true,
@@ -229,6 +261,10 @@ impl AuthCheck {
     }
 
     fn crate_scope_matches(&self, token_scopes: Option<&Vec<CrateScope>>) -> bool {
+        if self.allow_any_scope {
+            return true;
+        }
+
         match (&token_scopes, &self.crate_name) {
             // The token is a legacy token.
             (None, _) => true,
@@ -618,6 +654,21 @@ mod tests {
         assert!(auth_check.crate_scope_matches(None));
         assert!(!auth_check.crate_scope_matches(Some(&vec![cs("tokio-console")])));
         assert!(!auth_check.crate_scope_matches(Some(&vec![cs("tokio-*")])));
+    }
+
+    #[test]
+    fn any_scope_endpoint() {
+        let auth_check = AuthCheck::default().allow_any_scope();
+
+        assert!(auth_check.endpoint_scope_matches(None));
+        assert!(auth_check.endpoint_scope_matches(Some(&vec![])));
+        assert!(auth_check.endpoint_scope_matches(Some(&vec![EndpointScope::PublishNew])));
+        assert!(auth_check.endpoint_scope_matches(Some(&vec![EndpointScope::Yank])));
+
+        assert!(auth_check.crate_scope_matches(None));
+        assert!(auth_check.crate_scope_matches(Some(&vec![])));
+        assert!(auth_check.crate_scope_matches(Some(&vec![cs("tokio-console")])));
+        assert!(auth_check.crate_scope_matches(Some(&vec![cs("tokio-*")])));
     }
 
     #[test]

@@ -320,6 +320,8 @@ pub async fn revoke_api_token(
 ///
 /// This endpoint revokes the API token that is used to authenticate
 /// the request.
+///
+/// Any API token can be used, regardless of its endpoint and crate scopes.
 #[utoipa::path(
     delete,
     path = "/api/v1/tokens/current",
@@ -333,7 +335,10 @@ pub async fn revoke_api_token(
 )]
 pub async fn revoke_current_api_token(ctx: ServerContext, req: Parts) -> AppResult<Response> {
     let mut conn = ctx.db_write().await?;
-    let auth = AuthCheck::default().check(&req, &mut conn).await?;
+    let auth = AuthCheck::default()
+        .allow_any_scope()
+        .check(&req, &mut conn)
+        .await?;
     let api_token_id = auth
         .api_token_id()
         .ok_or_else(|| bad_request("token not provided"))?;

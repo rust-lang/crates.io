@@ -880,6 +880,8 @@ export interface paths {
          * Revoke the current API token.
          * @description This endpoint revokes the API token that is used to authenticate
          *     the request.
+         *
+         *     Any API token can be used, regardless of its endpoint and crate scopes.
          */
         delete: operations["revoke_current_api_token"];
         options?: never;

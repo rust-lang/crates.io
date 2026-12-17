@@ -6185,7 +6185,7 @@ expression: response.json()
     },
     "/api/v1/tokens/current": {
       "delete": {
-        "description": "This endpoint revokes the API token that is used to authenticate\nthe request.",
+        "description": "This endpoint revokes the API token that is used to authenticate\nthe request.\n\nAny API token can be used, regardless of its endpoint and crate scopes.",
         "operationId": "revoke_current_api_token",
         "responses": {
           "204": {

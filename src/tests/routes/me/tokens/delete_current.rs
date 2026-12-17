@@ -47,12 +47,11 @@ async fn revoke_current_token_with_endpoint_scope() {
     let mut conn = app.db_conn().await;
 
     let response = token.delete::<()>("/api/v1/tokens/current").await;
-    assert_snapshot!(response.status(), @"403 Forbidden");
-    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"this token does not have the required permissions to perform this action"}]}"#);
+    assert_snapshot!(response.status(), @"204 No Content");
 
     let query = api_tokens::table.find(token.as_model().id);
     let revoked: bool = assert_ok!(query.select(api_tokens::revoked).first(&mut conn).await);
-    assert!(!revoked);
+    assert!(revoked);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -63,12 +62,11 @@ async fn revoke_current_token_with_endpoint_and_crate_scopes() {
     let mut conn = app.db_conn().await;
 
     let response = token.delete::<()>("/api/v1/tokens/current").await;
-    assert_snapshot!(response.status(), @"403 Forbidden");
-    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"this token does not have the required permissions to perform this action"}]}"#);
+    assert_snapshot!(response.status(), @"204 No Content");
 
     let query = api_tokens::table.find(token.as_model().id);
     let revoked: bool = assert_ok!(query.select(api_tokens::revoked).first(&mut conn).await);
-    assert!(!revoked);
+    assert!(revoked);
 }
 
 #[tokio::test(flavor = "multi_thread")]
