@@ -1100,7 +1100,8 @@ impl From<TarballError> for BoxedAppError {
                 bad_request(format!("uploaded tarball contains more than {max} entries"))
             }
             TarballError::InvalidPath(path) => bad_request(format!("invalid path found: {path}")),
-            error @ (TarballError::Decode(_)
+            error @ (TarballError::UnsupportedPathCharacter { .. }
+            | TarballError::Decode(_)
             | TarballError::UnexpectedEntry { .. }
             | TarballError::TrailingData
             | TarballError::DuplicatePath(_)
