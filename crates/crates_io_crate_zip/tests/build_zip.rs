@@ -162,6 +162,58 @@ fn duplicate_paths_keep_the_last_occurrence() {
     }
 }
 
+/// Builds a zip from root files with the given names and lists its files by
+/// position in the archive. The file that `Manifest::cargo_toml()` returns is
+/// marked with `*`.
+fn list_zip_files(names: &[&str]) -> String {
+    let builder = names.iter().fold(TarballBuilder::new(), |builder, name| {
+        builder.add_file(&format!("crate-1.0.0/{name}"), name.as_bytes())
+    });
+
+    let (zip_bytes, manifest) = build(&builder.build());
+    let selected = manifest.cargo_toml().ok();
+
+    let mut files = manifest.files.iter().collect::<Vec<_>>();
+    files.sort_by_key(|file| file.data_offset);
+
+    let files = files.into_iter().map(|file| {
+        assert_eq!(payload_from_offsets(&zip_bytes, file), file.path.as_bytes());
+        let marker = if selected == Some(file) { "*" } else { "" };
+        format!("{marker}{}", file.path)
+    });
+    files.collect::<Vec<_>>().join(", ")
+}
+
+#[test]
+fn multiple_manifests() {
+    let files = list_zip_files(&["README.md", "Cargo.toml", "cargo.toml"]);
+    assert_snapshot!(files, @"*cargo.toml, README.md");
+
+    let files = list_zip_files(&["README.md", "cargo.toml", "Cargo.toml"]);
+    assert_snapshot!(files, @"*Cargo.toml, README.md");
+
+    let files = list_zip_files(&["cargo.toml", "Cargo.toml", "cargo.toml"]);
+    assert_snapshot!(files, @"*cargo.toml");
+
+    let files = list_zip_files(&["README.md", "Cargo.toml", "CARGO.TOML"]);
+    assert_snapshot!(files, @"*CARGO.TOML, README.md");
+
+    let files = list_zip_files(&["README.md", "cargo.toml", "Cargo.Toml"]);
+    assert_snapshot!(files, @"*Cargo.Toml, README.md");
+
+    let files = list_zip_files(&["README.md", "Cargo.Toml", "cargo.toml"]);
+    assert_snapshot!(files, @"*cargo.toml, README.md");
+}
+
+#[test]
+fn incorrectly_cased_manifest() {
+    let files = list_zip_files(&["README.md", "cargo.toml"]);
+    assert_snapshot!(files, @"*cargo.toml, README.md");
+
+    let files = list_zip_files(&["README.md", "CARGO.TOML"]);
+    assert_snapshot!(files, @"*CARGO.TOML, README.md");
+}
+
 #[test]
 fn entry_outside_package_directory_is_an_error() {
     // Every entry in a published `.crate` lives under `{name}-{version}/`. A
