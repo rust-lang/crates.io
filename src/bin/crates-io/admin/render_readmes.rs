@@ -1,24 +1,19 @@
-use anyhow::{Context, anyhow};
+use anyhow::Context;
 use crates_io::db;
-use crates_io::models::Version;
+use crates_io::models::{Version, VersionNotableFiles};
 use crates_io::schema::{crates, readme_renderings, versions};
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use tokio::io::AsyncRead;
-use tokio_util::io::StreamReader;
 
-use async_compression::tokio::bufread::GzipDecoder;
 use crates_io::storage::{Storage, StorageKey};
 use crates_io::tasks::spawn_blocking;
+use crates_io_cargo_toml::notable_files::NotableFilesAnalysis;
+use crates_io_crate_zip::Manifest as ZipManifest;
 use crates_io_markdown::text_to_html;
-use crates_io_tarball::{Manifest, StringOrBool, TarballCompatibility, read_payload};
 use diesel::prelude::*;
 use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use jiff::Timestamp;
 use jiff::civil::DateTime;
 use jiff::tz::Offset;
-use std::str::FromStr;
-use tar_codec::{Archive, Member, TarArchive};
 
 #[derive(clap::Parser, Debug)]
 #[command(
@@ -50,9 +45,13 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
 
     let summary = render_readmes(&mut conn, storage, opts).await?;
 
-    println!("Rendered:      {}", summary.rendered);
-    println!("Empty README:  {}", summary.empty);
-    println!("Failed:        {}", summary.failed);
+    println!("Rendered:             {}", summary.rendered);
+    println!("Empty README:         {}", summary.empty);
+    println!("No README:            {}", summary.no_readme);
+    println!("README not packaged:  {}", summary.missing_readme);
+    println!("Not analyzed yet:     {}", summary.not_analyzed);
+    println!("Failed analysis:      {}", summary.failed_analysis);
+    println!("Failed:               {}", summary.failed);
 
     Ok(())
 }
@@ -64,6 +63,14 @@ struct Summary {
     rendered: usize,
     /// The README rendered to an empty string and was not uploaded.
     empty: usize,
+    /// The package has no README.
+    no_readme: usize,
+    /// The manifest declares a README that is not part of the package.
+    missing_readme: usize,
+    /// The notable files of the version have not been analyzed yet.
+    not_analyzed: usize,
+    /// The notable files analysis failed permanently.
+    failed_analysis: usize,
     /// The README could not be fetched, rendered or uploaded.
     failed: usize,
 }
@@ -123,23 +130,49 @@ async fn render_readmes(
             total_pages
         );
 
-        let versions: Vec<(Version, String)> = versions::table
+        let versions: Vec<(Version, String, Option<VersionNotableFiles>)> = versions::table
             .inner_join(crates::table)
             .filter(versions::id.eq_any(version_ids_chunk))
-            .select((Version::as_select(), crates::name))
+            .select((Version::as_select(), crates::name, versions::notable_files))
             .load(conn)
             .await
             .context("error loading versions")?;
 
         let mut tasks = Vec::with_capacity(page_size);
-        for (version, krate_name) in versions {
+        for (version, krate_name, notable_files) in versions {
             let version_id = version.id;
             let label = format!("{krate_name}-{}", version.num);
+
+            let notable_files = match notable_files {
+                Some(VersionNotableFiles(NotableFilesAnalysis::Success(files))) => files,
+                Some(VersionNotableFiles(NotableFilesAnalysis::Error { .. })) => {
+                    println!("[{label}] Skipping, notable files analysis failed");
+                    summary.failed_analysis += 1;
+                    continue;
+                }
+                None => {
+                    println!("[{label}] Skipping, notable files not analyzed yet");
+                    summary.not_analyzed += 1;
+                    continue;
+                }
+            };
+
+            let Some(readme) = notable_files.readme else {
+                summary.no_readme += 1;
+                continue;
+            };
+            let path = readme.path;
+            if !readme.exists {
+                println!("[{label}] Skipping, `{path}` is not in the package");
+                summary.missing_readme += 1;
+                continue;
+            }
+
             println!("[{label}] Rendering README...");
 
             let storage = storage.clone();
             let handle = tokio::spawn(async move {
-                let readme = get_readme(&storage, &version, &krate_name).await?;
+                let readme = get_readme(&storage, &version, &krate_name, path).await?;
                 if readme.is_empty() {
                     return Ok(false);
                 }
@@ -180,90 +213,35 @@ async fn render_readmes(
     Ok(summary)
 }
 
-/// Renders the readme of an uploaded crate version.
+/// Renders the README file at `path` from the ZIP source archive of a version.
 async fn get_readme(
     storage: &Storage,
     version: &Version,
     krate_name: &str,
+    path: String,
 ) -> anyhow::Result<String> {
-    let pkg_name = format!("{}-{}", krate_name, version.num);
+    let key = StorageKey::for_crate_zip_manifest(krate_name, &version.num);
+    let json = storage.download(&key).await;
+    let json = json.context("Failed to download ZIP manifest")?;
+    let zip_manifest: ZipManifest =
+        serde_json::from_slice(&json).context("Failed to parse ZIP manifest")?;
 
-    let key = StorageKey::for_crate_file(krate_name, &version.num);
-    let result = storage.download_stream(&key).await;
-    let stream = result.context("Failed to download crate file")?;
-    let reader = StreamReader::new(stream);
-    let reader = GzipDecoder::new(reader);
-    let policy = TarballCompatibility::Legacy.decode_policy();
-    let archive = TarArchive::new(reader).with_policy(policy);
-    render_pkg_readme(archive, &pkg_name, version.repository.clone()).await
-}
+    let file = zip_manifest.files.iter().find(|file| file.path == path);
+    let file = file.with_context(|| format!("Failed to find `{path}` in ZIP manifest"))?;
 
-async fn render_pkg_readme<R: AsyncRead + Unpin>(
-    mut archive: TarArchive<R>,
-    pkg_name: &str,
-    repository: Option<String>,
-) -> anyhow::Result<String> {
-    let manifest: Manifest = {
-        let path = format!("{pkg_name}/Cargo.toml");
-        let contents = find_file_by_path(&mut archive, Path::new(&path))
-            .await
-            .context("Failed to read Cargo.toml file")?;
+    let key = StorageKey::for_crate_zip(krate_name, &version.num);
+    let compressed = storage.download_range(&key, file.data_range()?).await;
+    let compressed = compressed.with_context(|| format!("Failed to download `{path}`"))?;
+    let bytes = file.decode(&compressed)?;
+    let text = String::from_utf8(bytes).with_context(|| format!("`{path}` is not valid UTF-8"))?;
 
-        Manifest::from_str(&contents).context("Failed to parse manifest file")?
+    // pkg_path_in_vcs Unsupported from admin::render_readmes. See #4095
+    // Would need access to cargo_vcs_info
+    let pkg_path_in_vcs = None;
 
-        // We don't call `validate_manifest()` here since the additional validation is not needed
-        // and it would prevent us from reading a couple of legacy crate files.
-    };
-
-    let rendered = {
-        let readme = manifest
-            .package
-            .as_ref()
-            .and_then(|p| p.readme.as_ref())
-            .and_then(|r| r.as_ref().as_local());
-
-        let readme_path = match readme {
-            Some(StringOrBool::Bool(bool)) if !(*bool) => return Ok("".to_string()),
-            Some(StringOrBool::String(path)) => PathBuf::from(path),
-            _ => PathBuf::from("README.md"),
-        };
-
-        let path = Path::new(pkg_name).join(&readme_path);
-        let contents = find_file_by_path(&mut archive, Path::new(&path))
-            .await
-            .with_context(|| format!("Failed to read {} file", readme_path.display()))?;
-
-        // pkg_path_in_vcs Unsupported from admin::render_readmes. See #4095
-        // Would need access to cargo_vcs_info
-        let pkg_path_in_vcs = None;
-
-        spawn_blocking(move || {
-            let repository = repository.as_deref();
-            text_to_html(&contents, &readme_path, repository, pkg_path_in_vcs)
-        })
-        .await?
-    };
-    Ok(rendered)
-}
-
-/// Search a file by its path in a Tar archive.
-async fn find_file_by_path<R: AsyncRead + Unpin>(
-    archive: &mut TarArchive<R>,
-    path: &Path,
-) -> anyhow::Result<String> {
-    while let Some(member) = archive.next_member().await? {
-        if Path::new(&member.metadata().path) != path {
-            continue;
-        }
-        let Member::File { payload, .. } = member else {
-            continue;
-        };
-
-        let contents = read_payload(payload).await?;
-        return String::from_utf8(contents).context("Failed to read file contents");
-    }
-
-    Err(anyhow!("Failed to find tarball entry: {}", path.display()))
+    let repository = version.repository.clone();
+    let render = move || text_to_html(&text, &path, repository.as_deref(), pkg_path_in_vcs);
+    Ok(spawn_blocking(render).await?)
 }
 
 #[cfg(test)]
@@ -271,10 +249,13 @@ pub mod tests {
     use super::*;
     use claims::{assert_err, assert_ok, assert_some};
     use crates_io::storage::StorageConfig;
-    use crates_io_tarball::{TarballBuilder, TarballPolicy, process_tarball};
+    use crates_io_crate_zip::build_zip;
+    use crates_io_tarball::{TarballBuilder, TarballCompatibility, TarballPolicy, process_tarball};
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
     use insta::assert_compact_debug_snapshot;
+    use serde_json::{Value, json};
+    use std::io::Cursor;
 
     const OPTS: Opts = Opts {
         page_size: 25,
@@ -302,6 +283,7 @@ pub mod tests {
         let name = package.name;
         let version = assert_some!(package.version).as_local().unwrap();
         let repository = package.repository.map(|it| it.as_local().unwrap());
+        let notable_files = VersionNotableFiles(info.notable_files.into());
 
         let user_id = assert_ok!(UserBuilder::new("foo").insert(conn).await);
         CrateBuilder::new(&name, user_id)
@@ -309,11 +291,24 @@ pub mod tests {
             .expect_build(conn)
             .await;
 
-        let update = diesel::update(versions::table).set(versions::repository.eq(repository));
+        let update = diesel::update(versions::table).set((
+            versions::repository.eq(repository),
+            versions::notable_files.eq(notable_files),
+        ));
         assert_ok!(update.execute(conn).await);
+
+        let mut zip = Cursor::new(Vec::new());
+        let zip_manifest = build_zip(&mut Cursor::new(&tarball), Default::default(), &mut zip);
+        let zip_manifest = assert_ok!(serde_json::to_vec(&assert_ok!(zip_manifest)));
 
         let key = StorageKey::for_crate_file(&name, &version);
         assert_ok!(storage.upload(&key, tarball.into()).await);
+
+        let key = StorageKey::for_crate_zip(&name, &version);
+        assert_ok!(storage.upload(&key, zip.into_inner().into()).await);
+
+        let key = StorageKey::for_crate_zip_manifest(&name, &version);
+        assert_ok!(storage.upload(&key, zip_manifest.into()).await);
     }
 
     /// Runs the command for a `foo-0.0.1` crate file and returns the uploaded README.
@@ -345,7 +340,7 @@ pub mod tests {
         assert_ok!(storage.delete_all_crate_files("foo").await);
 
         let summary = assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
-        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, failed: 1 }");
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, no_readme: 0, missing_readme: 0, not_analyzed: 0, failed_analysis: 0, failed: 1 }");
 
         let query = readme_renderings::table.count();
         let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
@@ -368,7 +363,7 @@ pub mod tests {
         publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
 
         let summary = assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
-        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 1, empty: 0, failed: 0 }");
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 1, empty: 0, no_readme: 0, missing_readme: 0, not_analyzed: 0, failed_analysis: 0, failed: 0 }");
 
         let key = StorageKey::for_readme("foo", "1.0.0");
         let html = assert_ok!(storage.download(&key).await);
@@ -393,7 +388,7 @@ pub mod tests {
         publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
 
         let summary = assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
-        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 1, failed: 0 }");
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 1, no_readme: 0, missing_readme: 0, not_analyzed: 0, failed_analysis: 0, failed: 0 }");
 
         let key = StorageKey::for_readme("foo", "1.0.0");
         assert_err!(storage.download(&key).await);
@@ -441,7 +436,7 @@ version = "0.0.1"
         publish(&mut conn, &storage, "foo-0.0.1", serialized_archive).await;
 
         let summary = assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
-        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, failed: 1 }");
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, no_readme: 1, missing_readme: 0, not_analyzed: 0, failed_analysis: 0, failed: 0 }");
     }
 
     #[tokio::test]
@@ -504,5 +499,83 @@ repository = "https://github.com/foo/foo"
         let result = render_crate_file(serialized_archive).await.unwrap();
         assert!(result.contains("docs/readme"));
         assert!(result.contains("\"https://github.com/foo/foo/blob/HEAD/docs/Other.md\""))
+    }
+
+    /// Runs the command for a `foo-1.0.0` version with the given `notable_files`
+    /// value and checks that a previously rendered README is kept.
+    async fn render_with_notable_files(notable_files: Option<Value>) -> Summary {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+
+        let manifest = b"[package]\nname = \"foo\"\nversion = \"1.0.0\"";
+        let tarball = TarballBuilder::new()
+            .add_file("foo-1.0.0/Cargo.toml", manifest)
+            .add_file("foo-1.0.0/README.md", b"readme")
+            .build();
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
+
+        let update = diesel::update(versions::table).set(versions::notable_files.eq(notable_files));
+        assert_ok!(update.execute(&mut conn).await);
+
+        let key = StorageKey::for_readme("foo", "1.0.0");
+        assert_ok!(storage.upload(&key, "existing".into()).await);
+
+        let summary = assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
+        assert_eq!(assert_ok!(storage.download(&key).await), "existing");
+        summary
+    }
+
+    #[tokio::test]
+    async fn skips_versions_without_notable_files() {
+        let summary = render_with_notable_files(None).await;
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, no_readme: 0, missing_readme: 0, not_analyzed: 1, failed_analysis: 0, failed: 0 }");
+    }
+
+    #[tokio::test]
+    async fn skips_versions_with_failed_analysis() {
+        let summary = render_with_notable_files(Some(json!({ "status": "error" }))).await;
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, no_readme: 0, missing_readme: 0, not_analyzed: 0, failed_analysis: 1, failed: 0 }");
+    }
+
+    #[tokio::test]
+    async fn skips_readme_outside_of_package() {
+        let serialized_archive = TarballBuilder::new()
+            .add_file(
+                "foo-0.0.1/Cargo.toml",
+                br#"
+[package]
+name = "foo"
+version = "0.0.1"
+readme = "../README.md"
+"#,
+            )
+            .build();
+
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        publish(&mut conn, &storage, "foo-0.0.1", serialized_archive).await;
+
+        let summary = assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, no_readme: 0, missing_readme: 1, not_analyzed: 0, failed_analysis: 0, failed: 0 }");
+    }
+
+    #[tokio::test]
+    async fn test_render_pkg_implicit_readme_without_extension() {
+        let serialized_archive = TarballBuilder::new()
+            .add_file(
+                "foo-0.0.1/Cargo.toml",
+                br#"
+[package]
+name = "foo"
+version = "0.0.1"
+"#,
+            )
+            .add_file("foo-0.0.1/README", b"*readme*")
+            .build();
+
+        let result = render_crate_file(serialized_archive).await.unwrap();
+        assert_eq!(result, "<p><em>readme</em></p>\n");
     }
 }
