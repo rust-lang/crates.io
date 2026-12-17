@@ -48,7 +48,24 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
 
     let storage = Arc::new(Storage::from_environment());
 
-    render_readmes(&mut conn, storage, opts).await
+    let summary = render_readmes(&mut conn, storage, opts).await?;
+
+    println!("Rendered:      {}", summary.rendered);
+    println!("Empty README:  {}", summary.empty);
+    println!("Failed:        {}", summary.failed);
+
+    Ok(())
+}
+
+/// Number of versions per rendering outcome.
+#[derive(Debug, Default)]
+struct Summary {
+    /// The rendered README was uploaded.
+    rendered: usize,
+    /// The README rendered to an empty string and was not uploaded.
+    empty: usize,
+    /// The README could not be fetched, rendered or uploaded.
+    failed: usize,
 }
 
 /// Renders and uploads the readmes of all versions selected by `opts`.
@@ -56,7 +73,7 @@ async fn render_readmes(
     conn: &mut AsyncPgConnection,
     storage: Arc<Storage>,
     opts: Opts,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Summary> {
     let start_time = Timestamp::now();
 
     let older_than = if let Some(ref time) = opts.older_than {
@@ -96,6 +113,8 @@ async fn render_readmes(
 
     let page_size = opts.page_size;
     let total_pages = total_versions.div_ceil(page_size);
+
+    let mut summary = Summary::default();
 
     for (page_num, version_ids_chunk) in version_ids.chunks(page_size).enumerate() {
         println!(
@@ -137,20 +156,28 @@ async fn render_readmes(
         }
         for (version_id, label, handle) in tasks {
             match handle.await {
-                Err(err) => println!("[{label}] Task panicked: {err:?}"),
-                Ok(Err(err)) => println!("[{label}] Task failed: {err:?}"),
+                Err(err) => {
+                    println!("[{label}] Task panicked: {err:?}");
+                    summary.failed += 1;
+                }
+                Ok(Err(err)) => {
+                    println!("[{label}] Task failed: {err:?}");
+                    summary.failed += 1;
+                }
                 Ok(Ok(true)) => {
+                    summary.rendered += 1;
+
                     // The version might have been deleted in the meantime.
                     if let Err(err) = Version::record_readme_rendering(version_id, conn).await {
                         println!("[{label}] Couldn't record rendering time: {err:?}");
                     }
                 }
-                Ok(Ok(false)) => {}
+                Ok(Ok(false)) => summary.empty += 1,
             }
         }
     }
 
-    Ok(())
+    Ok(summary)
 }
 
 /// Renders the readme of an uploaded crate version.
@@ -246,11 +273,12 @@ async fn find_file_by_path<R: AsyncRead + Unpin>(
 #[cfg(test)]
 pub mod tests {
     use super::*;
-    use claims::{assert_none, assert_ok, assert_some};
+    use claims::{assert_err, assert_ok, assert_some};
     use crates_io::storage::StorageConfig;
     use crates_io_tarball::{TarballBuilder, TarballPolicy, process_tarball};
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
+    use insta::assert_compact_debug_snapshot;
 
     const OPTS: Opts = Opts {
         page_size: 25,
@@ -316,7 +344,8 @@ pub mod tests {
         publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
         assert_ok!(storage.delete_all_crate_files("foo").await);
 
-        assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
+        let summary = assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, failed: 1 }");
 
         let query = readme_renderings::table.count();
         let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
@@ -338,7 +367,8 @@ pub mod tests {
         let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
         publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
 
-        assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
+        let summary = assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 1, empty: 0, failed: 0 }");
 
         let key = StorageKey::for_readme("foo", "1.0.0");
         let html = assert_ok!(storage.download(&key).await);
@@ -347,6 +377,30 @@ pub mod tests {
         let query = readme_renderings::table.count();
         let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
         assert_eq!(recorded, 1);
+    }
+
+    #[tokio::test]
+    async fn does_not_upload_or_record_empty_readme() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+
+        let manifest = b"[package]\nname = \"foo\"\nversion = \"1.0.0\"";
+        let tarball = TarballBuilder::new()
+            .add_file("foo-1.0.0/Cargo.toml", manifest)
+            .add_file("foo-1.0.0/README.md", b"")
+            .build();
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        publish(&mut conn, &storage, "foo-1.0.0", tarball).await;
+
+        let summary = assert_ok!(render_readmes(&mut conn, storage.clone(), OPTS).await);
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 1, failed: 0 }");
+
+        let key = StorageKey::for_readme("foo", "1.0.0");
+        assert_err!(storage.download(&key).await);
+
+        let query = readme_renderings::table.count();
+        let recorded: i64 = assert_ok!(query.get_result(&mut conn).await);
+        assert_eq!(recorded, 0);
     }
 
     #[tokio::test]
@@ -381,7 +435,13 @@ version = "0.0.1"
             )
             .build();
 
-        assert_none!(render_crate_file(serialized_archive).await);
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        let storage = Arc::new(Storage::from_config(&StorageConfig::in_memory()));
+        publish(&mut conn, &storage, "foo-0.0.1", serialized_archive).await;
+
+        let summary = assert_ok!(render_readmes(&mut conn, storage, OPTS).await);
+        assert_compact_debug_snapshot!(summary, @"Summary { rendered: 0, empty: 0, failed: 1 }");
     }
 
     #[tokio::test]
