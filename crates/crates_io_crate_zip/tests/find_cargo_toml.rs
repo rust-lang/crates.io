@@ -14,7 +14,7 @@ fn file(path: &str) -> FileEntry {
 }
 
 #[test]
-fn finds_cargo_toml_case_insensitively() {
+fn finds_cargo_toml() {
     for path in ["Cargo.toml", "cargo.toml"] {
         let manifest = Manifest {
             files: vec![file("src/lib.rs"), file(path)],

@@ -187,22 +187,22 @@ fn list_zip_files(names: &[&str]) -> String {
 #[test]
 fn multiple_manifests() {
     let files = list_zip_files(&["README.md", "Cargo.toml", "cargo.toml"]);
-    assert_snapshot!(files, @"*cargo.toml, README.md");
+    assert_snapshot!(files, @"*Cargo.toml, README.md, cargo.toml");
 
     let files = list_zip_files(&["README.md", "cargo.toml", "Cargo.toml"]);
-    assert_snapshot!(files, @"*Cargo.toml, README.md");
+    assert_snapshot!(files, @"*Cargo.toml, README.md, cargo.toml");
 
     let files = list_zip_files(&["cargo.toml", "Cargo.toml", "cargo.toml"]);
-    assert_snapshot!(files, @"*cargo.toml");
+    assert_snapshot!(files, @"*Cargo.toml, cargo.toml");
 
     let files = list_zip_files(&["README.md", "Cargo.toml", "CARGO.TOML"]);
-    assert_snapshot!(files, @"*CARGO.TOML, README.md");
+    assert_snapshot!(files, @"*Cargo.toml, README.md, CARGO.TOML");
 
     let files = list_zip_files(&["README.md", "cargo.toml", "Cargo.Toml"]);
-    assert_snapshot!(files, @"*Cargo.Toml, README.md");
+    assert_snapshot!(files, @"*cargo.toml, README.md, Cargo.Toml");
 
     let files = list_zip_files(&["README.md", "Cargo.Toml", "cargo.toml"]);
-    assert_snapshot!(files, @"*cargo.toml, README.md");
+    assert_snapshot!(files, @"*cargo.toml, README.md, Cargo.Toml");
 }
 
 #[test]
@@ -211,7 +211,7 @@ fn incorrectly_cased_manifest() {
     assert_snapshot!(files, @"*cargo.toml, README.md");
 
     let files = list_zip_files(&["README.md", "CARGO.TOML"]);
-    assert_snapshot!(files, @"*CARGO.TOML, README.md");
+    assert_snapshot!(files, @"README.md, CARGO.TOML");
 }
 
 #[test]
