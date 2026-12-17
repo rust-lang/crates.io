@@ -2,7 +2,7 @@ use crate::storage::StorageKey;
 use crate::tasks::spawn_blocking;
 use crate::worker::WorkerContext;
 use crates_io_database::models::CloudFrontDistribution;
-use crates_io_database_dump::{DumpDirectory, create_archives};
+use crates_io_database_dump::{DumpDirectory, create_tarball, create_zip};
 use crates_io_worker::BackgroundJob;
 use secrecy::ExposeSecret;
 use serde::{Deserialize, Serialize};
@@ -45,23 +45,26 @@ impl BackgroundJob for DumpDb {
         let postgres_bin_dir = ctx.config.postgres_bin_dir.clone();
         let schema = self.schema;
 
-        let archives = spawn_blocking(move || {
+        let (tarball, zip) = spawn_blocking(move || {
             let directory = DumpDirectory::create(postgres_bin_dir)?;
 
             info!("Exporting database…");
             directory.populate(database_url.expose_secret(), schema.as_deref())?;
 
             let export_dir = directory.path();
-            info!(path = ?export_dir, "Creating tarball…");
+            info!(path = ?export_dir, "Creating archives…");
             let tarball_prefix =
                 PathBuf::from(directory.timestamp.strftime("%F-%H%M%S").to_string());
-            create_archives(export_dir, &tarball_prefix)
+            let tarball = create_tarball(export_dir, &tarball_prefix)?;
+            let zip = create_zip(export_dir)?;
+
+            anyhow::Ok((tarball, zip))
         })
         .await??;
 
         info!("Uploading tarball…");
         let tar_key = StorageKey::DbDumpTar;
-        let tar_file = tokio::fs::File::open(archives.tar.path()).await?;
+        let tar_file = tokio::fs::File::open(tarball.path()).await?;
         let size = tar_file.metadata().await?.len();
         let upload_start = Instant::now();
         ctx.storage.upload_stream(&tar_key, tar_file).await?;
@@ -79,7 +82,7 @@ impl BackgroundJob for DumpDb {
 
         info!("Uploading zip file…");
         let zip_key = StorageKey::DbDumpZip;
-        let zip_file = tokio::fs::File::open(archives.zip.path()).await?;
+        let zip_file = tokio::fs::File::open(zip.path()).await?;
         let size = zip_file.metadata().await?.len();
         let upload_start = Instant::now();
         ctx.storage.upload_stream(&zip_key, zip_file).await?;
