@@ -26,6 +26,7 @@ This is a dump of the public information in the crates.io database.
 The structure of the JSON data in the following columns is unstable and may change at any time:
 
 - `versions.linecounts` – line count statistics for the version, in total and per programming language. This is empty if the version has not been analyzed.
+- `versions.notable_files` – paths of the build script, library, binaries, README and changelog of the version. This is empty if the version has not been analyzed, and contains `"status": "error"` if the analysis failed. If a file has `"exists": false`, its path may be absolute or contain `..`.
 - `versions.trustpub_data` – information about the trusted publisher that published the version. The available fields depend on the `provider` field. This is empty if the version was not published via trusted publishing.
 
 ## Historical version downloads
