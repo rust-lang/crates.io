@@ -57,7 +57,7 @@
     "prettier": "3.10.3",
     "prettier-plugin-svelte": "4.2.0",
     "typescript": "6.0.3",
-    "typescript-eslint": "8.75.0"
+    "typescript-eslint": "8.76.0"
   },
   "devEngines": {
     "runtime": {
