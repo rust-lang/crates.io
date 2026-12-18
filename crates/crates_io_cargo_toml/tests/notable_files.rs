@@ -60,6 +60,27 @@ fn serializes_notable_files_analysis() {
 }
 
 #[test]
+fn analysis_returns_lib_and_bin_names() {
+    let error: NotableFilesAnalysis = from_json(json!({ "status": "error" }));
+    assert_eq!(error.has_lib(), None);
+    assert_eq!(error.bin_names(), None);
+
+    let empty: NotableFilesAnalysis = from_json(json!({}));
+    assert_eq!(empty.has_lib(), Some(false));
+    assert_eq!(empty.bin_names(), Some(vec![]));
+
+    let targets: NotableFilesAnalysis = from_json(json!({
+        "lib": { "path": "src/lib.rs", "name": "foo" },
+        "bins": [
+            { "path": "src/main.rs", "name": "foo" },
+            { "path": "src/bin/bar.rs", "name": "bar" },
+        ],
+    }));
+    assert_eq!(targets.has_lib(), Some(true));
+    assert_eq!(targets.bin_names(), Some(vec!["foo".into(), "bar".into()]));
+}
+
+#[test]
 fn extracts_custom_and_inferred_targets() {
     let manifest = r#"
         [package]
