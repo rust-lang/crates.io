@@ -1,6 +1,6 @@
 use crate::{
     auth::AuthCheck,
-    models::{OwnerKind, User, users_by_username},
+    models::{OwnerKind, User, VersionNotableFiles, users_by_username},
     schema::*,
     server::ServerContext,
     util::errors::{AppResult, custom},
@@ -54,8 +54,8 @@ struct DatabaseCrateInfo {
     #[diesel(select_expression = versions::columns::crate_size)]
     crate_size: i32,
 
-    #[diesel(select_expression = versions::columns::bin_names)]
-    bin_names: Option<Vec<Option<String>>>,
+    #[diesel(select_expression = versions::columns::notable_files)]
+    notable_files: Option<VersionNotableFiles>,
 
     #[diesel(select_expression = rev_deps_subquery())]
     num_rev_deps: i64,
@@ -111,7 +111,7 @@ pub async fn list(
                 yanked,
                 default_version_num,
                 crate_size,
-                bin_names,
+                notable_files,
                 num_rev_deps,
             } = database_crate_info;
 
@@ -126,7 +126,7 @@ pub async fn list(
                 yanked,
                 default_version_num,
                 crate_size,
-                bin_names,
+                bin_names: notable_files.and_then(|files| files.0.bin_names()),
             }
         })
         .collect();
@@ -158,7 +158,7 @@ pub struct AdminCrateInfo {
     pub yanked: bool,
     pub default_version_num: String,
     pub crate_size: i32,
-    pub bin_names: Option<Vec<Option<String>>>,
+    pub bin_names: Option<Vec<String>>,
 }
 
 /// A subquery that returns the number of reverse dependencies of a crate.
