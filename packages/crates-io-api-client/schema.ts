@@ -1552,6 +1552,61 @@ export interface components {
             /** @enum {string} */
             provider: "github";
         };
+        /** @description Metadata describing a binary target. */
+        NotableBinaryFile: components["schemas"]["NotableFile"] & {
+            /** @description The target name used by Cargo. */
+            name: string;
+        };
+        /** @description Metadata describing a package source file. */
+        NotableFile: {
+            /**
+             * @description Whether the file is present in the package source inventory.
+             *
+             *     This field is omitted if the file is present.
+             */
+            exists?: boolean;
+            /**
+             * @description The path relative to the package root.
+             *
+             *     If `exists` is `false`, the path may contain `..` or be absolute.
+             */
+            path: string;
+        };
+        /**
+         * @description Notable files of a package, like its build script, targets, README, and
+         *     changelog.
+         */
+        NotableFiles: {
+            /** @description The package binary targets. */
+            bins?: components["schemas"]["NotableBinaryFile"][];
+            /** @description The package build script. */
+            build?: components["schemas"]["NotableFile"];
+            /** @description The package changelog, if detected. */
+            changelog?: components["schemas"]["NotableFile"];
+            /** @description The package library target, if declared or inferred. */
+            lib?: components["schemas"]["NotableLibraryFile"];
+            /** @description The package README, if declared or detected. */
+            readme?: components["schemas"]["NotableFile"];
+        };
+        /** @description The stored outcome of package notable files analysis. */
+        NotableFilesAnalysis: {
+            /**
+             * @description The status stored for a failed notable files analysis.
+             * @enum {string}
+             */
+            status: "error";
+        } | components["schemas"]["NotableFiles"];
+        /** @description Metadata describing a library target. */
+        NotableLibraryFile: components["schemas"]["NotableFile"] & {
+            /**
+             * @description Whether the library is a procedural macro.
+             *
+             *     This field is omitted if the library is not a procedural macro.
+             */
+            is_proc_macro?: boolean;
+            /** @description The target name used by Cargo. */
+            name: string;
+        };
         /** @description A user or team that owns a crate. */
         Owner: {
             /**
@@ -1880,6 +1935,15 @@ export interface components {
             } | null;
             /** @description Links to other API endpoints related to this version. */
             links: components["schemas"]["VersionLinks"];
+            /**
+             * @description Notable files of this version, like its build script, targets, README,
+             *     and changelog.
+             *
+             *     Status: **Unstable**
+             *
+             *     This field is omitted if the version has not been analyzed.
+             */
+            notable_files?: components["schemas"]["NotableFilesAnalysis"];
             /**
              * @description The version number.
              * @example 1.0.0
@@ -5619,6 +5683,9 @@ export const endpointScopeValues: ReadonlyArray<FlattenedDeepRequired<components
 export const linkedAccountOneOf0ProviderValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["LinkedAccount"], {
     provider: unknown;
 }>["provider"]> = ["github"];
+export const notableFilesAnalysisOneOf0StatusValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["NotableFilesAnalysis"], {
+    status: unknown;
+}>["status"]> = ["error"];
 export const ownerOneOf0KindValues: ReadonlyArray<Extract<FlattenedDeepRequired<components>["schemas"]["Owner"], {
     kind: unknown;
 }>["kind"]> = ["user"];

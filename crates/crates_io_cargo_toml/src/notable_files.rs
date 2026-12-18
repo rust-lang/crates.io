@@ -11,13 +11,16 @@ const DEFAULT_README_FILES: [&str; 3] = ["README.md", "README.txt", "README"];
 const CHANGELOG_FILE: &str = "CHANGELOG.md";
 
 /// Metadata describing a package source file.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+#[schema(as = NotableFile)]
 pub struct SourceFile {
     /// The path relative to the package root.
     ///
     /// If `exists` is `false`, the path may contain `..` or be absolute.
     pub path: String,
     /// Whether the file is present in the package source inventory.
+    ///
+    /// This field is omitted if the file is present.
     #[serde(default = "default_true", skip_serializing_if = "is_true")]
     pub exists: bool,
 }
@@ -38,7 +41,8 @@ impl SourceFile {
 }
 
 /// Metadata describing a library target.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+#[schema(as = NotableLibraryFile)]
 pub struct LibraryMetadata {
     /// The library source file.
     #[serde(flatten)]
@@ -46,12 +50,15 @@ pub struct LibraryMetadata {
     /// The target name used by Cargo.
     pub name: String,
     /// Whether the library is a procedural macro.
+    ///
+    /// This field is omitted if the library is not a procedural macro.
     #[serde(default, skip_serializing_if = "is_false")]
     pub is_proc_macro: bool,
 }
 
 /// Metadata describing a binary target.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
+#[schema(as = NotableBinaryFile)]
 pub struct BinaryMetadata {
     /// The binary source file.
     #[serde(flatten)]
@@ -62,32 +69,36 @@ pub struct BinaryMetadata {
 
 /// Notable files of a package, like its build script, targets, README, and
 /// changelog.
-#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Default, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 pub struct NotableFiles {
     /// The package build script.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub build: Option<SourceFile>,
     /// The package library target, if declared or inferred.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub lib: Option<LibraryMetadata>,
     /// The package binary targets.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub bins: Vec<BinaryMetadata>,
     /// The package README, if declared or detected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub readme: Option<SourceFile>,
     /// The package changelog, if detected.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
     pub changelog: Option<SourceFile>,
 }
 
 /// The stored outcome of package notable files analysis.
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(untagged)]
 pub enum NotableFilesAnalysis {
     /// Notable files analysis failed permanently.
     Error {
-        /// The error outcome marker.
+        #[schema(inline)]
         status: ErrorStatus,
     },
     /// Notable files analysis completed successfully.
@@ -101,7 +112,7 @@ impl From<NotableFiles> for NotableFilesAnalysis {
 }
 
 /// The status stored for a failed notable files analysis.
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum ErrorStatus {
     /// Notable files analysis failed permanently.
