@@ -63,6 +63,7 @@ pub struct Version {
     pub repository: Option<String>,
     pub trustpub_data: Option<TrustpubData>,
     pub linecounts: Option<serde_json::Value>,
+    pub notable_files: Option<VersionNotableFiles>,
     /// SHA256 checksum of the zip source archive,
     /// or `None` if it has not been built yet.
     pub zip_sha256: Option<Vec<u8>>,
