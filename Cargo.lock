@@ -322,9 +322,9 @@ checksum = "107d767ae7f210ff0fc54d5c3a5b82d419af40bac5d038cc0a8a85c1c9720d0c"
 
 [[package]]
 name = "aws-credential-types"
-version = "1.3.2"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d13ca97060325a6f08feaad87d4a65c850192fd7b10372cd1f79d1f7d5a569e5"
+checksum = "60b269bb580b71471e58925320df40a5d1ab49d2f07ba4dd48ba003c0843de1e"
 dependencies = [
  "aws-smithy-async",
  "aws-smithy-runtime-api",
@@ -357,9 +357,9 @@ dependencies = [
 
 [[package]]
 name = "aws-runtime"
-version = "1.11.0"
+version = "1.12.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e19a9e6a500fd13da1d4393b018b22d499c49fa5cff09bd03499f603840d442"
+checksum = "730a879a9973a41ab3800ac7a163740dd8be0d67b4406e063b33b166a3a2d203"
 dependencies = [
  "aws-credential-types",
  "aws-sigv4",
@@ -376,15 +376,16 @@ dependencies = [
  "http-body",
  "percent-encoding",
  "pin-project-lite",
+ "tokio",
  "tracing",
  "uuid",
 ]
 
 [[package]]
 name = "aws-sdk-cloudfront"
-version = "1.150.0"
+version = "1.151.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d48f9b4b6eadc1fee8d76e944397b5f3a490066a8f73c3a99a3b09e81f74a1ab"
+checksum = "ddad17228c45b6b5f9bf790c112df1d04081b381c5d322beec2d179e30408f45"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -406,9 +407,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-sqs"
-version = "1.125.0"
+version = "1.126.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "e0e967049afb96b01cc2c602118d61d8db5aa526b481239829735aedd2218215"
+checksum = "59ca57592368c30afbe020baf4c577f9a65a757f30da8d099144af09e877cadc"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -429,9 +430,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sigv4"
-version = "1.7.0"
+version = "1.7.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "662b23f91d63437d26325d075a7415106cc5d92f5ae9a0352bbf76bf72dfd73c"
+checksum = "cc0965153de30a2a1e07b331cc1b2007cb420dafbdf94ce92dd2faf9d18e8e5b"
 dependencies = [
  "aws-credential-types",
  "aws-smithy-http",
