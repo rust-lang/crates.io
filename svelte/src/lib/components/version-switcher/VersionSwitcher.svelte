@@ -17,7 +17,17 @@
   import Panel from './Panel.svelte';
 
   interface Props {
-    store: Pick<VersionStore, 'isComplete' | 'error' | 'loadMore' | 'loadAll'> & { versions: VersionRowData[] };
+    store: Pick<
+      VersionStore,
+      | 'releaseTracks'
+      | 'total'
+      | 'isComplete'
+      | 'error'
+      | 'isReleaseTrackLoaded'
+      | 'loadMore'
+      | 'loadAll'
+      | 'loadThrough'
+    > & { versions: VersionRowData[] };
     crateName: string;
     currentNum: string;
     defaultNum?: string;
@@ -32,7 +42,8 @@
   let trigger = $state<HTMLButtonElement>();
 
   function preload() {
-    if (store.versions.length === 0) store.loadMore();
+    // The open panel loads the versions itself.
+    if (!open && store.versions.length === 0) store.loadMore();
   }
 </script>
 
@@ -51,18 +62,25 @@
 
 {#snippet panel()}
   <div class={['content', { popover: !isNarrow.current }]}>
-    <Panel
-      versions={store.versions}
-      isComplete={store.isComplete}
-      error={store.error}
-      {currentNum}
-      {defaultNum}
-      {versionHref}
-      onLoadMore={() => store.loadMore()}
-      onLoadAll={() => store.loadAll()}
-      focusSearch={!isNarrow.current}
-      onSelect={() => (open = false)}
-    />
+    <!-- `Panel` only starts loading when it is mounted. -->
+    {#key store}
+      <Panel
+        versions={store.versions}
+        releaseTracks={store.releaseTracks}
+        total={store.total}
+        isComplete={store.isComplete}
+        isReleaseTrackLoaded={name => store.isReleaseTrackLoaded(name)}
+        error={store.error}
+        {currentNum}
+        {defaultNum}
+        {versionHref}
+        onLoadMore={() => store.loadMore()}
+        onLoadAll={() => store.loadAll()}
+        onLoadThrough={name => store.loadThrough(name)}
+        focusSearch={!isNarrow.current}
+        onSelect={() => (open = false)}
+      />
+    {/key}
   </div>
 {/snippet}
 

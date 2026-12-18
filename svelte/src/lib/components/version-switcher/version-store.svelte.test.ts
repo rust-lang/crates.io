@@ -112,6 +112,192 @@ describe('VersionStore', () => {
     worker.events.removeAllListeners();
   });
 
+  test('loads pages with 100 versions each until a release track is complete', async ({ worker }) => {
+    worker.use(...handlers);
+    let crate = await db.crate.create({ name: 'foo' });
+    for (let i = 0; i < 50; i++) {
+      await db.version.create({ crate, num: `0.1.${i}` });
+    }
+    for (let i = 0; i < 150; i++) {
+      await db.version.create({ crate, num: `0.2.${i}` });
+    }
+    for (let i = 0; i < 30; i++) {
+      await db.version.create({ crate, num: `1.0.${i}` });
+    }
+
+    let perPage: (string | null)[] = [];
+    worker.events.on('request:start', ({ request }) => perPage.push(new URL(request.url).searchParams.get('per_page')));
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+    await store.loadThrough('0.2');
+    expect(perPage).toEqual(['25', '100', '100']);
+    expect(store.versions).toHaveLength(225);
+    expect(store.versions.at(-1)!.num).toBe('0.1.5');
+    expect(store.isComplete).toBe(false);
+
+    await store.loadThrough('1');
+    expect(perPage).toHaveLength(3);
+
+    await store.loadThrough('0.1');
+    expect(perPage).toEqual(['25', '100', '100', '100']);
+    expect(store.isComplete).toBe(true);
+
+    worker.events.removeAllListeners();
+  });
+
+  test('knows whether all versions of a release track are loaded', async ({ worker }) => {
+    worker.use(...handlers);
+    let crate = await db.crate.create({ name: 'foo' });
+    await db.version.create({ crate, num: '0.1.0' });
+    for (let i = 0; i < 30; i++) {
+      await db.version.create({ crate, num: `1.0.${i}` });
+    }
+    await db.version.create({ crate, num: '2.0.0' });
+    await db.version.create({ crate, num: '2.0.0-beta.1' });
+
+    let store = new VersionStore('foo');
+    expect(store.isReleaseTrackLoaded('2')).toBe(false);
+
+    await store.loadMore();
+    expect(store.isReleaseTrackLoaded('2')).toBe(true);
+    expect(store.isReleaseTrackLoaded('1')).toBe(false);
+    expect(store.isReleaseTrackLoaded('0.1')).toBe(false);
+
+    await store.loadMore();
+    expect(store.isReleaseTrackLoaded('1')).toBe(true);
+    expect(store.isReleaseTrackLoaded('0.1')).toBe(true);
+  });
+
+  test('knows that a release track is not loaded while the last version is one of its pre-releases', async ({
+    worker,
+  }) => {
+    worker.use(...handlers);
+    let crate = await db.crate.create({ name: 'foo' });
+    await db.version.create({ crate, num: '1.0.0-alpha.1' });
+    await db.version.create({ crate, num: '1.0.0-rc.1' });
+    for (let i = 0; i < 24; i++) {
+      await db.version.create({ crate, num: `2.0.${i}` });
+    }
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+    expect(store.versions.at(-1)!.num).toBe('1.0.0-rc.1');
+    expect(store.isReleaseTrackLoaded('2')).toBe(true);
+    expect(store.isReleaseTrackLoaded('1')).toBe(false);
+
+    await store.loadThrough('1');
+    expect(store.versions.at(-1)!.num).toBe('1.0.0-alpha.1');
+    expect(store.isReleaseTrackLoaded('1')).toBe(true);
+  });
+
+  test('stops loading a release track after a failed request', async ({ worker }) => {
+    worker.use(...handlers);
+    await createCrate(260);
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+
+    worker.use(http.get('/api/v1/crates/:name/versions', () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await store.loadThrough('1');
+    expect(store.error).toBe(true);
+    expect(store.versions).toHaveLength(25);
+
+    await store.loadThrough('1');
+    expect(store.error).toBe(false);
+    expect(store.versions).toHaveLength(260);
+  });
+
+  test('loads release tracks with numbers that are too large for JS', async ({ worker }) => {
+    let pages = [
+      { versions: [{ num: '18446744073709551615.0.0' }], meta: { total: 3, next_page: '?seek=1' } },
+      { versions: [{ num: '1.0.0' }], meta: { total: 3, next_page: '?seek=2' } },
+      { versions: [{ num: '0.1.0' }], meta: { total: 3, next_page: '?seek=3' } },
+    ];
+    worker.use(
+      http.get('/api/v1/crates/:name/versions', ({ request }) => {
+        let seek = new URL(request.url).searchParams.get('seek') ?? '0';
+        return HttpResponse.json(pages[Number(seek)]);
+      }),
+    );
+
+    let store = new VersionStore('foo');
+    await store.loadThrough('18446744073709551615');
+    expect(store.versions.map(v => v.num)).toEqual(['18446744073709551615.0.0', '1.0.0']);
+
+    await store.loadThrough('1');
+    expect(store.versions.map(v => v.num)).toEqual(['18446744073709551615.0.0', '1.0.0', '0.1.0']);
+  });
+
+  test('keeps the release tracks and the total of the first page', async ({ worker }) => {
+    worker.use(...handlers);
+    let crate = await db.crate.create({ name: 'foo' });
+    await db.version.create({ crate, num: '0.9.0' });
+    await db.version.create({ crate, num: '0.10.0' });
+    await db.version.create({ crate, num: '2.0.0' });
+    await db.version.create({ crate, num: '10.0.0' });
+    for (let i = 0; i < 30; i++) {
+      await db.version.create({ crate, num: `1.0.${i}` });
+    }
+
+    let includes: (string | null)[] = [];
+    worker.events.on('request:start', ({ request }) => includes.push(new URL(request.url).searchParams.get('include')));
+
+    let store = new VersionStore('foo');
+    expect(store.releaseTracks).toEqual([]);
+    expect(store.total).toBe(null);
+
+    await store.loadMore();
+    expect(store.releaseTracks.map(track => track.name)).toEqual(['10', '2', '1', '0.10', '0.9']);
+    expect(store.releaseTracks[2]).toMatchObject({ name: '1', highest: '1.0.29', count: 30 });
+    expect(store.total).toBe(34);
+
+    await store.loadMore();
+    expect(includes).toEqual(['release_tracks', null]);
+    expect(store.releaseTracks).toHaveLength(5);
+    expect(store.isComplete).toBe(true);
+
+    worker.events.removeAllListeners();
+  });
+
+  test('keeps the total when the last page is empty', async ({ worker }) => {
+    worker.use(...handlers);
+    await createCrate(25);
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+    expect(store.total).toBe(25);
+    expect(store.isComplete).toBe(false);
+
+    // The API only counts the versions for pages that contain any.
+    let emptyPage = { versions: [], meta: { total: 0, next_page: null } };
+    worker.use(http.get('/api/v1/crates/:name/versions', () => HttpResponse.json(emptyPage), { once: true }));
+    await store.loadMore();
+    expect(store.total).toBe(25);
+    expect(store.isComplete).toBe(true);
+  });
+
+  test('keeps release tracks with numbers that are too large for JS', async ({ worker }) => {
+    let track = {
+      yanked: false,
+      count: 1,
+      first_published: '2026-01-01T00:00:00Z',
+      last_published: '2026-01-01T00:00:00Z',
+    };
+    let releaseTracks = {
+      '1': { ...track, highest: '1.0.0' },
+      '18446744073709551615': { ...track, highest: '18446744073709551615.0.0' },
+      '0.1': { ...track, highest: '0.1.0' },
+    };
+    let firstPage = { versions: [], meta: { total: 3, next_page: null, release_tracks: releaseTracks } };
+    worker.use(http.get('/api/v1/crates/:name/versions', () => HttpResponse.json(firstPage)));
+
+    let store = new VersionStore('foo');
+    await store.loadMore();
+    expect(store.error).toBe(false);
+    expect(store.releaseTracks.map(track => track.name)).toEqual(['18446744073709551615', '1', '0.1']);
+  });
+
   test('stops loading all pages after a failed request', async ({ worker }) => {
     worker.use(...handlers);
     await createCrate(260);

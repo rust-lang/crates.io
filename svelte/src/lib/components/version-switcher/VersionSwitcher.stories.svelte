@@ -16,10 +16,14 @@
       created_at: `2026-05-${String(30 - i).padStart(2, '0')}T12:00:00Z`,
       yanked: i % 7 === 3,
     })),
+    releaseTracks: [],
+    total: 30,
     isComplete: true,
     error: false,
+    isReleaseTrackLoaded: () => true,
     loadMore: () => Promise.resolve(),
     loadAll: () => Promise.resolve(),
+    loadThrough: () => Promise.resolve(),
   };
 
   function versionHref(num: string) {
