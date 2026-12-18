@@ -1536,6 +1536,7 @@ name = "crates_io_api_types"
 version = "0.0.0"
 dependencies = [
  "claims",
+ "crates_io_cargo_toml",
  "crates_io_database",
  "hex",
  "indexmap",
@@ -1559,6 +1560,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "toml 1.2.3+spec-1.1.0",
+ "utoipa",
 ]
 
 [[package]]
