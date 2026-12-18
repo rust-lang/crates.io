@@ -23,8 +23,11 @@ use zip::{CompressionMethod, ZipWriter};
 /// build one without depending on the `zip` crate directly.
 pub use zip::DateTime;
 
-/// Name of the entry that is always written first in the zip.
+/// Name of the package manifest, which is always written first in the zip.
 const CARGO_TOML: &str = "Cargo.toml";
+
+/// Manifest name that some old packages use instead of [`CARGO_TOML`].
+const LOWERCASE_CARGO_TOML: &str = "cargo.toml";
 
 /// Chunk size used while streaming entry contents into the zip and hasher.
 const CHUNK_SIZE: usize = 64 * 1024;
@@ -37,11 +40,13 @@ pub struct Manifest {
 }
 
 impl Manifest {
-    /// Returns the package manifest entry, including historical lowercase names.
+    /// Returns the `Cargo.toml` entry, or the `cargo.toml` entry of old packages
+    /// that have no `Cargo.toml`.
     pub fn cargo_toml(&self) -> anyhow::Result<&FileEntry> {
-        self.files
-            .iter()
-            .find(|file| file.path.eq_ignore_ascii_case(CARGO_TOML))
+        let find = |name| self.files.iter().find(|file| file.path == name);
+
+        find(CARGO_TOML)
+            .or_else(|| find(LOWERCASE_CARGO_TOML))
             .context("ZIP manifest contains no `Cargo.toml` entry")
     }
 }
@@ -139,15 +144,17 @@ pub fn build_zip<R: Read + Seek, W: Read + Write + Seek>(
     let mut zip = ZipWriter::new(zip_out);
 
     // Pass 1: Count how often each path occurs, and buffer the contents of the
-    // last `Cargo.toml`. We match case-insensitively to also catch the
-    // deprecated lowercase `cargo.toml` and keep the last occurrence to
-    // match cargo, which overwrites earlier entries when it extracts a crate.
+    // package manifest. Like `process_tarball()` in legacy mode, we only use
+    // `cargo.toml` if there is no `Cargo.toml`, since some old packages were
+    // published with the lowercase name. We keep the last occurrence to match
+    // cargo, which overwrites earlier entries when it extracts a crate.
     let mut remaining: HashMap<String, usize> = HashMap::new();
     let mut cargo_toml: Option<(String, Vec<u8>)> = None;
     for_each_file(tarball, |path, reader| {
         *remaining.entry(path.to_string()).or_insert(0) += 1;
 
-        if path.eq_ignore_ascii_case(CARGO_TOML) {
+        let has_cargo_toml = matches!(&cargo_toml, Some((path, _)) if path == CARGO_TOML);
+        if path == CARGO_TOML || (path == LOWERCASE_CARGO_TOML && !has_cargo_toml) {
             let mut contents = Vec::new();
             reader
                 .read_to_end(&mut contents)
@@ -163,9 +170,10 @@ pub fn build_zip<R: Read + Seek, W: Read + Write + Seek>(
 
     // Write `Cargo.toml` first so a consumer can fetch it from the start of the
     // zip without consulting the manifest.
-    if let Some((path, contents)) = &cargo_toml {
-        let sha256 = write_entry(&mut zip, path, options, &mut contents.as_slice())?;
-        hashes.insert(path.clone(), sha256);
+    if let Some((path, contents)) = cargo_toml {
+        let sha256 = write_entry(&mut zip, &path, options, &mut contents.as_slice())?;
+        remaining.remove(&path);
+        hashes.insert(path, sha256);
     }
 
     // Pass 2: Write the last occurrence of every other path. A `.crate` may
@@ -174,10 +182,6 @@ pub fn build_zip<R: Read + Seek, W: Read + Write + Seek>(
     // cannot hold duplicate names, so we keep only the last occurrence to match
     // that behavior.
     for_each_file(tarball, |path, reader| {
-        if path.eq_ignore_ascii_case(CARGO_TOML) {
-            return Ok(());
-        }
-
         if let Some(count) = remaining.get_mut(path) {
             *count -= 1;
             if *count == 0 {
