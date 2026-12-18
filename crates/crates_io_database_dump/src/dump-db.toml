@@ -315,10 +315,8 @@ documentation = "public"
 repository = "public"
 categories = "public"
 keywords = "public"
-# The following column is private for now, until we can guarantee a stable data schema.
-trustpub_data = "private"
-# The following column is private for now, until we can guarantee a stable data schema.
-linecounts = "private"
+trustpub_data = "public"
+linecounts = "public"
 zip_sha256 = "public"
 zip_json_sha256 = "public"
 # The following column is private for now, until we can guarantee a stable data schema.
