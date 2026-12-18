@@ -19,7 +19,7 @@ tar-codec = { version = "=0.0.21", default-features = false }
 tar-framing = "=0.0.21"
 tar = { version = "=0.4.47", optional = true, default-features = false }
 thiserror = "=2.0.21"
-tracing = "=0.1.44"
+tracing = "=0.1.45"
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }
 async-compression = { version = "=0.4.54", default-features = false, features = ["gzip", "tokio"] }
 
@@ -35,5 +35,5 @@ insta = "=1.49.0"
 rayon = "=1.12.0"
 tokio = { workspace = true, features = ["fs"] }
 tar = { version = "=0.4.47", default-features = false }
-tracing-subscriber = { version = "=0.3.23", features = ["env-filter"] }
+tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
 walkdir = "=3.1.1"
