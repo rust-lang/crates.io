@@ -94,6 +94,29 @@ pub enum NotableFilesAnalysis {
     Success(NotableFiles),
 }
 
+impl NotableFilesAnalysis {
+    /// Returns the notable files, or `None` if the analysis failed.
+    fn files(&self) -> Option<&NotableFiles> {
+        match self {
+            Self::Error { .. } => None,
+            Self::Success(files) => Some(files),
+        }
+    }
+
+    /// Returns whether the package has a library target, or `None` if the
+    /// analysis failed.
+    pub fn has_lib(&self) -> Option<bool> {
+        self.files().map(|files| files.lib.is_some())
+    }
+
+    /// Returns the names of the binary targets, or `None` if the analysis
+    /// failed.
+    pub fn bin_names(&self) -> Option<Vec<String>> {
+        let files = self.files()?;
+        Some(files.bins.iter().map(|bin| bin.name.clone()).collect())
+    }
+}
+
 impl From<NotableFiles> for NotableFilesAnalysis {
     fn from(metadata: NotableFiles) -> Self {
         Self::Success(metadata)

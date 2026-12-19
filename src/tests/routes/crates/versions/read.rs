@@ -2,10 +2,11 @@ use crate::builders::{CrateBuilder, VersionBuilder};
 use crate::util::insta::{self, assert_json_snapshot};
 use crate::util::{RequestHelper, TestApp};
 use crates_io::models::{NewVersionOwnerAction, VersionAction};
+use crates_io::schema::versions;
 use diesel::prelude::*;
 use diesel_async::RunQueryDsl;
 use http::StatusCode;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 #[tokio::test(flavor = "multi_thread")]
 async fn show_by_crate_name_and_version() {
@@ -47,7 +48,6 @@ async fn show_by_crate_name_and_version() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn show_by_crate_name_and_semver_no_published_by() {
-    use crates_io::schema::versions;
     use diesel::update;
 
     let (app, anon, user) = TestApp::init().with_user().await;
@@ -80,7 +80,6 @@ async fn show_by_crate_name_and_semver_no_published_by() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn block_bad_version_urls() {
-    use crates_io::schema::versions;
     use diesel::{ExpressionMethods, update};
 
     let (app, anon, user) = TestApp::init().with_user().await;
@@ -119,4 +118,45 @@ async fn test_null_byte_in_crate_name() {
     // regular "not found" response.
     let response = anon.get::<()>("/api/v1/crates/foo%00bar/1.0.0").await;
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn lib_and_bins_from_notable_files() {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+    let user = user.as_model();
+
+    CrateBuilder::new("foo", user.id)
+        .version("1.0.0")
+        .expect_build(&mut conn)
+        .await;
+
+    let error = json!({ "status": "error" });
+    let lib = json!({ "lib": { "path": "src/lib.rs", "name": "foo" } });
+    let bins = json!({
+        "bins": [
+            { "path": "src/main.rs", "name": "foo" },
+            { "path": "src/bin/bar.rs", "name": "bar" },
+        ],
+    });
+
+    let cases = [
+        (None, json!(null), json!(null)),
+        (Some(error), json!(null), json!(null)),
+        (Some(json!({})), json!(false), json!([])),
+        (Some(lib), json!(true), json!([])),
+        (Some(bins), json!(false), json!(["foo", "bar"])),
+    ];
+    for (notable_files, has_lib, bin_names) in cases {
+        diesel::update(versions::table)
+            .set(versions::notable_files.eq(&notable_files))
+            .execute(&mut conn)
+            .await
+            .unwrap();
+
+        let json: Value = anon.get("/api/v1/crates/foo/1.0.0").await.good();
+        let version = &json["version"];
+        assert_eq!(version["has_lib"], has_lib, "{notable_files:?}");
+        assert_eq!(version["bin_names"], bin_names, "{notable_files:?}");
+    }
 }
