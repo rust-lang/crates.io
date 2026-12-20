@@ -1,5 +1,8 @@
-import type { Preview } from '@storybook/sveltekit';
-
+import addonChromatic from '@chromatic-com/storybook';
+import addonA11y from '@storybook/addon-a11y';
+import addonDocs from '@storybook/addon-docs';
+import addonVitest from '@storybook/addon-vitest';
+import { definePreview } from '@storybook/sveltekit';
 import { themes } from 'storybook/theming';
 
 import 'virtual:uno.css';
@@ -16,7 +19,8 @@ const THEME_ITEMS = [
   { value: 'system', icon: 'mirror' },
 ] as const;
 
-const preview: Preview = {
+export default definePreview({
+  addons: [addonChromatic(), addonVitest(), addonA11y(), addonDocs()],
   decorators: [
     (_, context) => {
       let { theme } = context.globals;
@@ -68,6 +72,4 @@ const preview: Preview = {
       theme: themes.normal,
     },
   },
-};
-
-export default preview;
+});
