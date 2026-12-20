@@ -14,7 +14,7 @@ const THEME_ITEMS = [
   { value: 'light', icon: 'sun' },
   { value: 'dark', icon: 'moon' },
   { value: 'system', icon: 'mirror' },
-];
+] as const;
 
 const preview: Preview = {
   decorators: [
@@ -27,9 +27,9 @@ const preview: Preview = {
         },
       };
     },
-    () => HeaderSearchDecorator,
-    () => NotificationDecorator,
-    () => SessionDecorator,
+    () => ({ Component: HeaderSearchDecorator }),
+    () => ({ Component: NotificationDecorator }),
+    () => ({ Component: SessionDecorator }),
   ],
   globalTypes: {
     theme: {
@@ -41,7 +41,6 @@ const preview: Preview = {
           ...c,
           title: c.value.charAt(0).toUpperCase() + c.value.slice(1),
         })),
-        showName: true,
         dynamicTitle: true,
       },
     },
