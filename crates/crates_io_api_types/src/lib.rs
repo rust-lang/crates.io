@@ -1072,8 +1072,6 @@ impl EncodableVersion {
             crate_size,
             tar_sha256,
             rust_version,
-            has_lib,
-            bin_names,
             edition,
             description,
             homepage,
@@ -1081,8 +1079,12 @@ impl EncodableVersion {
             repository,
             trustpub_data,
             linecounts,
+            notable_files,
             ..
         } = version;
+
+        let has_lib = notable_files.as_ref().and_then(|files| files.0.has_lib());
+        let bin_names = notable_files.as_ref().and_then(|files| files.0.bin_names());
 
         let homepage = remove_blocked_urls(homepage);
         let documentation = remove_blocked_urls(documentation);
@@ -1113,7 +1115,7 @@ impl EncodableVersion {
             checksum: hex::encode(tar_sha256),
             rust_version,
             has_lib,
-            bin_names,
+            bin_names: bin_names.map(|names| names.into_iter().map(Some).collect()),
             edition,
             description,
             homepage,
