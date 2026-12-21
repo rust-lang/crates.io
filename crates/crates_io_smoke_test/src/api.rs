@@ -17,7 +17,7 @@ impl ApiClient {
     }
 
     pub async fn load_crate<N: Display>(&self, name: N) -> anyhow::Result<CrateResponse> {
-        let url = format!("https://staging.crates.io/api/v1/crates/{name}?include=versions");
+        let url = format!("https://staging.crates.io/api/v1/crates/{name}");
 
         let response = self.http_client.get(url).send().await?;
         let response = response.error_for_status()?;
