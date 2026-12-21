@@ -438,8 +438,8 @@ importers:
         specifier: 1.2.41
         version: 1.2.41
       '@iconify-json/simple-icons':
-        specifier: 1.2.106
-        version: 1.2.106
+        specifier: 1.2.107
+        version: 1.2.107
       '@storybook/addon-a11y':
         specifier: 11.0.7
         version: 11.0.7(storybook@11.0.7(@types/react@19.3.4)(prettier@3.10.3)(react@19.3.1))
@@ -898,8 +898,8 @@ packages:
   '@iconify-json/octicon@1.2.41':
     resolution: {integrity: sha512-NqxGDe2UjF2j9zMxmeY72iNBpLEjFszabngun5oJSpmwgoIkJg+/e08CpYsoVVMwiOt9T15UBxrzxlXetXf03g==}
 
-  '@iconify-json/simple-icons@1.2.106':
-    resolution: {integrity: sha512-vN9TaRtJC/tF+reZQplrgRjHn3M88End8R0+vX6Oe+eY9j+MkM+PZoLKOe/F3azT3F4mMeYZUCcMzIC66uSrSA==}
+  '@iconify-json/simple-icons@1.2.107':
+    resolution: {integrity: sha512-rSewGYyWwItIp+wn9sUC6V4ILwwkOxYaVVrw3Tn/oL3R1OuQUEvgyY7Tu9B9sJCBwq2b2yogbyJ7xaxa7EFXFA==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -5016,7 +5016,7 @@ snapshots:
     dependencies:
       '@iconify/types': 2.0.0
 
-  '@iconify-json/simple-icons@1.2.106':
+  '@iconify-json/simple-icons@1.2.107':
     dependencies:
       '@iconify/types': 2.0.0
 
