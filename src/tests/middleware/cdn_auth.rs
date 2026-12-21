@@ -5,13 +5,19 @@ use insta::assert_snapshot;
 
 const SUMMARY_URL: &str = "/api/v1/summary";
 const CDN_AUTH_TOKEN: &str = "secret";
+const PREVIOUS_CDN_AUTH_TOKEN: &str = "previous-secret";
 
-async fn app_with_token() -> MockAnonymousUser {
+async fn app_with_tokens(tokens: &[&str]) -> MockAnonymousUser {
+    let tokens = tokens.iter().map(|&token| token.into()).collect();
     let (_, anon) = TestApp::init()
-        .with_config(|config| config.cdn_auth_token = Some(CDN_AUTH_TOKEN.into()))
+        .with_config(|config| config.cdn_auth_tokens = tokens)
         .empty()
         .await;
     anon
+}
+
+async fn app_with_token() -> MockAnonymousUser {
+    app_with_tokens(&[CDN_AUTH_TOKEN]).await
 }
 
 async fn get_with_header(anon: &MockAnonymousUser, value: &str) -> Response<()> {
@@ -44,6 +50,20 @@ async fn valid_header_is_accepted() {
 
     let response = get_with_header(&anon, CDN_AUTH_TOKEN).await;
     assert_snapshot!(response.status(), @"200 OK");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn any_configured_token_is_accepted() {
+    let anon = app_with_tokens(&[CDN_AUTH_TOKEN, PREVIOUS_CDN_AUTH_TOKEN]).await;
+
+    let response = get_with_header(&anon, CDN_AUTH_TOKEN).await;
+    assert_snapshot!(response.status(), @"200 OK");
+
+    let response = get_with_header(&anon, PREVIOUS_CDN_AUTH_TOKEN).await;
+    assert_snapshot!(response.status(), @"200 OK");
+
+    let response = get_with_header(&anon, "wrong").await;
+    assert_snapshot!(response.status(), @"403 Forbidden");
 }
 
 #[tokio::test(flavor = "multi_thread")]
