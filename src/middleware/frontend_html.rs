@@ -98,13 +98,8 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
                 // during initialization.
                 let template_env = &*TEMPLATE_ENV;
 
-                // Render the HTML given the OG image URL
                 let env = template_env.clone().await;
-                let html = env
-                    .get_template(TEMPLATE_NAME)?
-                    .render(minijinja::context! { og_image_url => &og_image_url })?;
-
-                Ok(html)
+                render_html(&env, &og_image_url)
             })
             .await;
 
@@ -127,6 +122,15 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
     }
 }
 
+/// Renders the frontend HTML with the given OpenGraph image URL.
+fn render_html(
+    env: &minijinja::Environment<'_>,
+    og_image_url: &str,
+) -> Result<String, minijinja::Error> {
+    env.get_template(TEMPLATE_NAME)?
+        .render(minijinja::context! { og_image_url })
+}
+
 /// Extracts the crate name from the path by stripping the
 /// [`PATH_PREFIX_CRATES`] prefix and returning the first path segment from the
 /// result. Returns `None` if the path was not prefixed with [`PATH_PREFIX_CRATES`].
@@ -141,7 +145,28 @@ fn extract_crate_name(path: &str) -> Option<&str> {
 mod tests {
     use googletest::{assert_that, prelude::eq};
 
-    use crate::middleware::frontend_html::extract_crate_name;
+    use crate::middleware::frontend_html::{TEMPLATE_NAME, extract_crate_name, render_html};
+
+    const OG_IMAGE_URL: &str = "https://static.crates.io/og-images/foo.png";
+
+    /// Renders `svelte/src/app.html` and returns its OpenGraph lines.
+    fn render_og_tags() -> String {
+        let mut env = minijinja::Environment::empty();
+        env.add_template(TEMPLATE_NAME, include_str!("../../svelte/src/app.html"))
+            .unwrap();
+
+        let html = render_html(&env, OG_IMAGE_URL).unwrap();
+        html.lines()
+            .filter(|line| line.contains("og:"))
+            .map(str::trim)
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    #[test]
+    fn test_render_html() {
+        insta::assert_snapshot!(render_og_tags());
+    }
 
     #[test]
     fn test_extract_crate_name() {
