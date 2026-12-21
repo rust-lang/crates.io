@@ -383,9 +383,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-cloudfront"
-version = "1.151.0"
+version = "1.152.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ddad17228c45b6b5f9bf790c112df1d04081b381c5d322beec2d179e30408f45"
+checksum = "b754c9dc187999430865ba8455593564d9565f9a31d16a302ce0956faaf305ac"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
