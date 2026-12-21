@@ -28,6 +28,7 @@
     },
     args: {
       paths: PATHS,
+      selectedPath: 'src/lib.rs',
       colorScheme: 'light',
       onselect: fn(),
     },
@@ -35,7 +36,7 @@
 </script>
 
 <script lang="ts">
-  let selectedPath = $state<string | null>('src/lib.rs');
+  let clickedPath = $state<string>();
 </script>
 
 <Story name="Default">
@@ -43,10 +44,10 @@
     <div class="container">
       <FileTree
         paths={args.paths}
-        {selectedPath}
+        selectedPath={clickedPath ?? args.selectedPath}
         onselect={path => {
           args.onselect(path);
-          selectedPath = path;
+          clickedPath = path;
         }}
         colorScheme={args.colorScheme}
       />
