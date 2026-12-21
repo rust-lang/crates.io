@@ -390,6 +390,32 @@ async fn multiple_ids() -> anyhow::Result<()> {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn multiple_ids_without_per_page() -> anyhow::Result<()> {
+    let (app, anon, user) = TestApp::init().with_user().await;
+    let mut conn = app.db_conn().await;
+    let user = user.as_model();
+
+    let versions = (0..=100).map(|patch| format!("1.0.{patch}"));
+    let mut builder = CrateBuilder::new("foo_versions", user.id);
+    for version in versions.clone() {
+        builder = builder.version(version.as_str());
+    }
+    builder.expect_build(&mut conn).await;
+
+    let url = "/api/v1/crates/foo_versions/versions";
+    let query = versions
+        .map(|version| format!("nums[]={version}"))
+        .collect::<Vec<_>>()
+        .join("&");
+    let json: VersionList = anon.get_with_query(url, &query).await.good();
+    assert_eq!(json.versions.len(), 101);
+    assert_eq!(json.meta.total, 101);
+    assert!(json.meta.next_page.is_none());
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn test_seek_based_pagination_semver_sorting() -> anyhow::Result<()> {
     let (app, anon, user) = TestApp::init().with_user().await;
     let mut conn = app.db_conn().await;
