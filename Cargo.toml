@@ -150,7 +150,7 @@ paste = "=1.0.15"
 postgres-native-tls = "=0.5.3"
 rand = "=0.10.5"
 regex = "=1.13.2"
-reqwest = { version = "=0.13.5", features = ["gzip", "json", "stream"] }
+reqwest = { version = "=0.13.5", features = ["gzip", "json"] }
 rss = { version = "=2.1.2", default-features = false, features = ["atom"] }
 secrecy = "=0.10.3"
 semver = { version = "=1.0.28", features = ["serde"] }
