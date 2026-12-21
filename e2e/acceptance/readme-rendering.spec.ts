@@ -155,7 +155,7 @@ test.describe('Acceptance | README rendering', { tag: '@acceptance' }, () => {
     await expect(readme).toBeVisible();
     await expect(readme.locator('ul > li')).toHaveCount(11);
     await expect(readme.locator('pre > code.language-rust:has(span.line)')).toHaveCount(2);
-    await expect(readme.locator('pre > code.language-mermaid svg.flowchart')).toBeVisible();
+    await expect(readme.locator('pre > code.language-mermaid svg.mermaid-flowchart')).toBeVisible();
 
     await percy.snapshot();
     await expect(page).toMatchAriaSnapshot({ name: 'aria.yml' });
