@@ -1,11 +1,18 @@
 //! Response compression.
 
-use tower_http::compression::predicate::DefaultPredicate;
+use tower_http::compression::predicate::{And, DefaultPredicate, NotForContentType, Predicate};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 
 /// Compresses responses with the fastest compression level.
-pub fn layer() -> CompressionLayer<DefaultPredicate> {
-    CompressionLayer::new().quality(CompressionLevel::Fastest)
+///
+/// Videos are already compressed, and compressing them would also drop their
+/// `Accept-Ranges` header, which video players rely on.
+pub fn layer() -> CompressionLayer<And<DefaultPredicate, NotForContentType>> {
+    let predicate = DefaultPredicate::new().and(NotForContentType::const_new("video/"));
+
+    CompressionLayer::new()
+        .quality(CompressionLevel::Fastest)
+        .compress_when(predicate)
 }
 
 #[cfg(test)]
@@ -43,10 +50,10 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn compresses_video() {
+    async fn skips_video() {
         let response = response_for("video/mp4").await;
         let headers = response.headers();
-        assert_some_eq!(headers.get(CONTENT_ENCODING), "gzip");
-        assert_none!(headers.get(ACCEPT_RANGES));
+        assert_none!(headers.get(CONTENT_ENCODING));
+        assert_some_eq!(headers.get(ACCEPT_RANGES), "bytes");
     }
 }
