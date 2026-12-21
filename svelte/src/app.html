@@ -21,6 +21,12 @@
       content="crates.io serves as a central registry for sharing crates, which are packages or libraries written in Rust that you can use to enhance your projects"
     />
     <meta property="og:image" content="{{ og_image_url }}" />
+    <!-- {% if og_video_url %} -->
+    <meta property="og:video" content="{{ og_video_url }}" />
+    <meta property="og:video:type" content="video/mp4" />
+    <meta property="og:video:width" content="1200" />
+    <meta property="og:video:height" content="630" />
+    <!-- {% endif %} -->
     <meta name="twitter:card" content="summary_large_image" />
     <title>crates.io: Rust Package Registry</title>
     %sveltekit.head%

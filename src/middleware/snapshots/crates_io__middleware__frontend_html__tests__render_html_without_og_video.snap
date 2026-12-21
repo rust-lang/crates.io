@@ -1,6 +1,6 @@
 ---
 source: src/middleware/frontend_html.rs
-expression: render_og_tags()
+expression: render_og_tags(None)
 ---
 <meta property="og:title" content="crates.io: Rust Package Registry" />
 property="og:description"

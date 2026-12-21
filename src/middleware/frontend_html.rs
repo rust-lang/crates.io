@@ -22,6 +22,7 @@ use crate::server::ServerContext;
 use crate::storage::StorageKey;
 
 const OG_IMAGE_FALLBACK_URL: &str = "https://crates.io/assets/og-image.png";
+const OG_VIDEO_URL: &str = "https://crates.io/assets/og-video.mp4";
 const PATH_PREFIX_CRATES: &str = "/crates/";
 const TEMPLATE_NAME: &str = "index";
 const TEMPLATE_PATH: &str = "svelte/build/200.html";
@@ -85,6 +86,8 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
         let og_image_url = key
             .map(|key| Cow::Owned(ctx.storage.location(&key)))
             .unwrap_or(Cow::Borrowed(OG_IMAGE_FALLBACK_URL));
+        // The video animates the fallback image, so crate pages keep their own image.
+        let og_video_url = crate_name.is_none().then_some(OG_VIDEO_URL);
 
         // Fetch the HTML from cache given `og_image_url` as key or render it
         let html_cache = RENDERED_HTML_CACHE
@@ -99,7 +102,7 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
                 let template_env = &*TEMPLATE_ENV;
 
                 let env = template_env.clone().await;
-                render_html(&env, &og_image_url)
+                render_html(&env, &og_image_url, og_video_url)
             })
             .await;
 
@@ -122,13 +125,14 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
     }
 }
 
-/// Renders the frontend HTML with the given OpenGraph image URL.
+/// Renders the frontend HTML with the given OpenGraph image and video URLs.
 fn render_html(
     env: &minijinja::Environment<'_>,
     og_image_url: &str,
+    og_video_url: Option<&str>,
 ) -> Result<String, minijinja::Error> {
     env.get_template(TEMPLATE_NAME)?
-        .render(minijinja::context! { og_image_url })
+        .render(minijinja::context! { og_image_url, og_video_url })
 }
 
 /// Extracts the crate name from the path by stripping the
@@ -148,14 +152,15 @@ mod tests {
     use crate::middleware::frontend_html::{TEMPLATE_NAME, extract_crate_name, render_html};
 
     const OG_IMAGE_URL: &str = "https://static.crates.io/og-images/foo.png";
+    const OG_VIDEO_URL: &str = "https://crates.io/assets/og-video.mp4";
 
     /// Renders `svelte/src/app.html` and returns its OpenGraph lines.
-    fn render_og_tags() -> String {
+    fn render_og_tags(og_video_url: Option<&str>) -> String {
         let mut env = minijinja::Environment::empty();
         env.add_template(TEMPLATE_NAME, include_str!("../../svelte/src/app.html"))
             .unwrap();
 
-        let html = render_html(&env, OG_IMAGE_URL).unwrap();
+        let html = render_html(&env, OG_IMAGE_URL, og_video_url).unwrap();
         html.lines()
             .filter(|line| line.contains("og:"))
             .map(str::trim)
@@ -164,8 +169,13 @@ mod tests {
     }
 
     #[test]
-    fn test_render_html() {
-        insta::assert_snapshot!(render_og_tags());
+    fn test_render_html_without_og_video() {
+        insta::assert_snapshot!(render_og_tags(None));
+    }
+
+    #[test]
+    fn test_render_html_with_og_video() {
+        insta::assert_snapshot!(render_og_tags(Some(OG_VIDEO_URL)));
     }
 
     #[test]
