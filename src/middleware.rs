@@ -19,6 +19,8 @@ use axum::middleware::{ResponseAxumBodyLayer, from_fn, from_fn_with_state};
 use axum_extra::either::Either;
 use axum_extra::middleware::option_layer;
 use http::StatusCode;
+use secrecy::SecretString;
+use std::sync::Arc;
 use std::time::Duration;
 use tower::layer::util::Identity;
 use tower_http::add_extension::AddExtensionLayer;
@@ -55,8 +57,9 @@ pub fn apply_axum_middleware(ctx: ServerContext, router: Router<()>) -> Router {
             from_fn(debug::debug_requests)
         }));
 
-    let cdn_auth_token = config.cdn_auth_token.clone();
-    let cdn_auth_layer = cdn_auth_token.map(|t| from_fn_with_state(t, cdn_auth::middleware));
+    let cdn_auth_tokens = Arc::<[SecretString]>::from(config.cdn_auth_tokens.clone());
+    let cdn_auth_layer = (!cdn_auth_tokens.is_empty())
+        .then(|| from_fn_with_state(cdn_auth_tokens, cdn_auth::middleware));
 
     let middlewares_2 = tower::ServiceBuilder::new()
         .layer(option_layer(cdn_auth_layer))

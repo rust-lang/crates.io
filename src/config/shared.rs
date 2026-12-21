@@ -44,12 +44,18 @@ pub struct SharedConfig {
     pub rate_limits: RateLimitsConfig,
     pub block: BlockConfig,
 
-    /// Expected value of the `X-Crates-Origin-Auth` header that the CDNs send
-    /// with every request. When set, requests without a matching header are
-    /// rejected.
+    /// Accepted values of the [`X-Crates-Origin-Auth`] header.
     ///
-    /// Read from the `CRATES_ORIGIN_AUTH_TOKEN` environment variable.
-    pub cdn_auth_token: Option<SecretString>,
+    /// The CDNs send this header with every request. When the list is not
+    /// empty, requests without a matching header are rejected. A second token
+    /// allows a token rotation without downtime, because Fastly and CloudFront
+    /// switch to a new token at different times.
+    ///
+    /// Read from the `CRATES_ORIGIN_AUTH_TOKEN` environment variable as a
+    /// comma-separated list. Empty entries are ignored.
+    ///
+    /// [`X-Crates-Origin-Auth`]: crate::middleware::cdn_auth::X_CRATES_ORIGIN_AUTH
+    pub cdn_auth_tokens: Vec<SecretString>,
 
     pub max_allowed_page_offset: u32,
     pub excluded_crate_names: Vec<String>,
@@ -140,9 +146,11 @@ impl SharedConfig {
         let trustpub_audience = var("TRUSTPUB_AUDIENCE")?.unwrap_or_else(|| domain_name.clone());
         let disable_token_creation = var("DISABLE_TOKEN_CREATION")?.filter(|s| !s.is_empty());
         let banner_message = var("BANNER_MESSAGE")?.filter(|s| !s.is_empty());
-        let cdn_auth_token = var("CRATES_ORIGIN_AUTH_TOKEN")?
+        let cdn_auth_tokens = list("CRATES_ORIGIN_AUTH_TOKEN")?
+            .into_iter()
             .filter(|s| !s.is_empty())
-            .map(SecretString::from);
+            .map(SecretString::from)
+            .collect();
 
         Ok(SharedConfig {
             db: DatabasePools::full_from_environment(env)?,
@@ -159,7 +167,7 @@ impl SharedConfig {
             publish_limits: PublishLimitsConfig::from_env()?,
             rate_limits: RateLimitsConfig::from_env()?,
             block: BlockConfig::from_env()?,
-            cdn_auth_token,
+            cdn_auth_tokens,
             max_allowed_page_offset: var_parsed("WEB_MAX_ALLOWED_PAGE_OFFSET")?.unwrap_or(200),
             excluded_crate_names,
             domain_name,
