@@ -1633,6 +1633,7 @@ name = "crates_io_database_dump"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "async-compression",
  "crates_io_env_vars",
  "crates_io_test_db",
  "crates_io_version",
@@ -1645,6 +1646,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tar",
+ "tar-codec",
  "tempfile",
  "tokio",
  "toml 1.2.3+spec-1.1.0",
