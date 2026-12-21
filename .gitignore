@@ -24,9 +24,10 @@ node_modules/
 vite.config.js.timestamp-*
 vite.config.ts.timestamp-*
 
-# Storybook
+# Storybook. The lock file only records project data for the telemetry, which is off.
 *storybook.log
 storybook-static
+storybook.lock
 
 # Playwright
 /test-results/
