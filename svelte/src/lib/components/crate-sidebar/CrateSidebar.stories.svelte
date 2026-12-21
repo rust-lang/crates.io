@@ -20,6 +20,7 @@
   const playgroundCrates: PlaygroundCrate[] = [{ name: 'serde', version: '1.0.215', id: 'serde' }];
 
   const playgroundCratesPromise = Promise.resolve(playgroundCrates);
+  const docsRsStatusPromise = Promise.resolve(null);
   const cdnBase = 'https://static.crates.io';
 
   const baseCrate: Crate = {
@@ -179,6 +180,7 @@
     categories: baseCategories,
     owners: baseOwners,
     playgroundCratesPromise,
+    docsRsStatusPromise,
     cdnBase,
   }}
 />
@@ -191,6 +193,7 @@
     categories: baseCategories,
     owners: baseOwners,
     playgroundCratesPromise,
+    docsRsStatusPromise,
     cdnBase,
   }}
 />
@@ -203,6 +206,7 @@
     categories: baseCategories,
     owners: baseOwners,
     playgroundCratesPromise,
+    docsRsStatusPromise,
     cdnBase,
   }}
 />
@@ -215,6 +219,7 @@
     categories: baseCategories,
     owners: manyOwners,
     playgroundCratesPromise,
+    docsRsStatusPromise,
     cdnBase,
   }}
 />
@@ -231,6 +236,7 @@
     categories: baseCategories,
     owners: baseOwners,
     playgroundCratesPromise,
+    docsRsStatusPromise,
     cdnBase,
   }}
 />
@@ -243,6 +249,7 @@
     categories: [],
     owners: baseOwners,
     playgroundCratesPromise,
+    docsRsStatusPromise,
     cdnBase,
   }}
 />
