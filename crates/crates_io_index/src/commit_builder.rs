@@ -45,14 +45,18 @@ impl<'a> CommitBuilder<'a> {
             .blob(bytes)
             .with_context(|| format!("Failed to write blob for `{name}`"))?;
         let path = Repository::relative_index_file_for_url(name);
-        self.tub.upsert(&path, oid, git2::FileMode::Blob);
+        self.tub
+            .upsert(&path, oid, git2::FileMode::Blob)
+            .with_context(|| format!("Failed to stage update of `{name}`"))?;
         Ok(())
     }
 
     /// Stages removal of the index entry for `name`.
     pub fn remove_entry(&mut self, name: &str) -> anyhow::Result<()> {
         let path = Repository::relative_index_file_for_url(name);
-        self.tub.remove(&path);
+        self.tub
+            .remove(&path)
+            .with_context(|| format!("Failed to stage removal of `{name}`"))?;
         Ok(())
     }
 
