@@ -6,6 +6,7 @@ pub mod trustpub;
 pub use self::external_urls::remove_blocked_urls;
 pub use self::krate_publish::{EncodableCrateDependency, PublishMetadata};
 
+use crates_io_cargo_toml::notable_files::NotableFilesAnalysis;
 use crates_io_database::models::{
     ApiToken, Category, Crate, Dependency, DependencyKind, Keyword, PublicUser, ReverseDependency,
     Team, TopVersions, TrustpubData, User, Version, VersionDownload, VersionOwnerAction,
@@ -1049,6 +1050,16 @@ pub struct EncodableVersion {
         value_type = Option<HashMap<String, serde_json::Value>>
     )]
     pub linecounts: Option<serde_json::Value>,
+
+    /// Notable files of this version, like its build script, targets, README,
+    /// and changelog.
+    ///
+    /// Status: **Unstable**
+    ///
+    /// This field is omitted if the version has not been analyzed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    pub notable_files: Option<NotableFilesAnalysis>,
 }
 
 impl EncodableVersion {
@@ -1123,6 +1134,7 @@ impl EncodableVersion {
             repository,
             trustpub_data,
             linecounts,
+            notable_files: notable_files.map(|files| files.0),
             published_by: published_by.map(PublicUser::into),
             audit_actions: audit_actions
                 .into_iter()
@@ -1249,6 +1261,7 @@ mod tests {
             }],
             trustpub_data: None,
             linecounts: None,
+            notable_files: None,
         };
         let json = serde_json::to_string(&ver).unwrap();
         assert_some!(json.as_str().find(r#""updated_at":"2017-01-06T14:23:11Z""#));

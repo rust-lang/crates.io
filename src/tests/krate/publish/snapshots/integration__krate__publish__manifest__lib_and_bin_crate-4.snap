@@ -54,6 +54,22 @@ expression: response.json()
       "dependencies": "/api/v1/crates/foo/1.0.0/dependencies",
       "version_downloads": "/api/v1/crates/foo/1.0.0/downloads"
     },
+    "notable_files": {
+      "bins": [
+        {
+          "name": "bar",
+          "path": "src/bin/bar.rs"
+        },
+        {
+          "name": "foo",
+          "path": "src/main.rs"
+        }
+      ],
+      "lib": {
+        "name": "foo",
+        "path": "src/lib.rs"
+      }
+    },
     "num": "1.0.0",
     "published_by": {
       "avatar": null,

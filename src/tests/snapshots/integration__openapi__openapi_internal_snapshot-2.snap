@@ -845,6 +845,123 @@ expression: response.json()
           }
         ]
       },
+      "NotableBinaryFile": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotableFile",
+            "description": "The binary source file."
+          },
+          {
+            "properties": {
+              "name": {
+                "description": "The target name used by Cargo.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Metadata describing a binary target."
+      },
+      "NotableFile": {
+        "description": "Metadata describing a package source file.",
+        "properties": {
+          "exists": {
+            "description": "Whether the file is present in the package source inventory.\n\nThis field is omitted if the file is present.",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "The path relative to the package root.\n\nIf `exists` is `false`, the path may contain `..` or be absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "NotableFiles": {
+        "description": "Notable files of a package, like its build script, targets, README, and\nchangelog.",
+        "properties": {
+          "bins": {
+            "description": "The package binary targets.",
+            "items": {
+              "$ref": "#/components/schemas/NotableBinaryFile"
+            },
+            "type": "array"
+          },
+          "build": {
+            "$ref": "#/components/schemas/NotableFile",
+            "description": "The package build script."
+          },
+          "changelog": {
+            "$ref": "#/components/schemas/NotableFile",
+            "description": "The package changelog, if detected."
+          },
+          "lib": {
+            "$ref": "#/components/schemas/NotableLibraryFile",
+            "description": "The package library target, if declared or inferred."
+          },
+          "readme": {
+            "$ref": "#/components/schemas/NotableFile",
+            "description": "The package README, if declared or detected."
+          }
+        },
+        "type": "object"
+      },
+      "NotableFilesAnalysis": {
+        "description": "The stored outcome of package notable files analysis.",
+        "oneOf": [
+          {
+            "description": "Notable files analysis failed permanently.",
+            "properties": {
+              "status": {
+                "description": "The status stored for a failed notable files analysis.",
+                "enum": [
+                  "error"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "status"
+            ],
+            "type": "object"
+          },
+          {
+            "$ref": "#/components/schemas/NotableFiles",
+            "description": "Notable files analysis completed successfully."
+          }
+        ]
+      },
+      "NotableLibraryFile": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/NotableFile",
+            "description": "The library source file."
+          },
+          {
+            "properties": {
+              "is_proc_macro": {
+                "description": "Whether the library is a procedural macro.\n\nThis field is omitted if the library is not a procedural macro.",
+                "type": "boolean"
+              },
+              "name": {
+                "description": "The target name used by Cargo.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "name"
+            ],
+            "type": "object"
+          }
+        ],
+        "description": "Metadata describing a library target."
+      },
       "Owner": {
         "description": "A user or team that owns a crate.",
         "oneOf": [
@@ -1423,6 +1540,10 @@ expression: response.json()
           "links": {
             "$ref": "#/components/schemas/VersionLinks",
             "description": "Links to other API endpoints related to this version."
+          },
+          "notable_files": {
+            "$ref": "#/components/schemas/NotableFilesAnalysis",
+            "description": "Notable files of this version, like its build script, targets, README,\nand changelog.\n\nStatus: **Unstable**\n\nThis field is omitted if the version has not been analyzed."
           },
           "num": {
             "description": "The version number.",

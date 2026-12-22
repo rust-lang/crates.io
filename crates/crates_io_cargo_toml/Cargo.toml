@@ -17,6 +17,7 @@ toml = { version = "=1.2.3", default-features = false, features = [
   "serde",
   "preserve_order",
 ] }
+utoipa = "=6.0.0"
 
 [dev-dependencies]
 insta = "=1.49.0"
