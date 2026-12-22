@@ -53,7 +53,7 @@
     "eslint-plugin-svelte": "3.24.1",
     "eslint-plugin-unicorn": "81.0.2",
     "globals": "17.15.0",
-    "msw": "3.0.11",
+    "msw": "3.0.12",
     "prettier": "3.10.3",
     "prettier-plugin-svelte": "4.2.0",
     "typescript": "6.0.3",
