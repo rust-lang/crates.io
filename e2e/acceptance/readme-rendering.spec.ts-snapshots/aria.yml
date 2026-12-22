@@ -112,11 +112,7 @@
         - link "1":
           - /url: "#user-content-fn-1"
     - code:
-      - document:
-        - paragraph: A
-        - paragraph: B
-        - paragraph: C
-        - paragraph: D
+      - img: A B C D
     - list:
       - listitem:
         - paragraph: Delegate to a method with a different name
