@@ -1,0 +1,11 @@
+---
+source: src/middleware/frontend_html.rs
+expression: render_og_tags(Some(OG_VIDEO_URL))
+---
+<meta property="og:title" content="crates.io: Rust Package Registry" />
+property="og:description"
+<meta property="og:image" content="https://static.crates.io/og-images/foo.png" />
+<meta property="og:video" content="https://crates.io/assets/og-video.mp4" />
+<meta property="og:video:type" content="video/mp4" />
+<meta property="og:video:width" content="1200" />
+<meta property="og:video:height" content="630" />

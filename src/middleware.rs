@@ -2,6 +2,7 @@ pub mod block_traffic;
 pub mod cargo_compat;
 pub mod cdn_auth;
 mod common_headers;
+mod compression;
 pub mod context;
 mod debug;
 mod frontend_html;
@@ -25,7 +26,6 @@ use std::time::Duration;
 use tower::layer::util::Identity;
 use tower_http::add_extension::AddExtensionLayer;
 use tower_http::catch_panic::CatchPanicLayer;
-use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::timeout::{RequestBodyTimeoutLayer, TimeoutLayer};
 use tower_http::trace::TraceLayer;
 
@@ -96,7 +96,7 @@ pub fn apply_axum_middleware(ctx: ServerContext, router: Router<()>) -> Router {
             Duration::from_secs(30),
         ))
         .layer(RequestBodyTimeoutLayer::new(Duration::from_secs(30)))
-        .layer(CompressionLayer::new().quality(CompressionLevel::Fastest))
+        .layer(compression::layer())
         .layer(
             TraceLayer::new_for_http()
                 .make_span_with(trace_request::make_span)
