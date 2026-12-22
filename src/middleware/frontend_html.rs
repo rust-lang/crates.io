@@ -7,7 +7,6 @@
 //! For now, there is an additional check to see if the `Accept` header contains "html". This is
 //! likely to be removed in the future.
 
-use std::borrow::Cow;
 use std::ops::Not;
 use std::sync::{Arc, LazyLock, OnceLock};
 
@@ -21,8 +20,6 @@ use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use crate::server::ServerContext;
 use crate::storage::{Storage, StorageKey};
 
-const OG_IMAGE_FALLBACK_URL: &str = "https://crates.io/assets/og-image.png";
-const OG_VIDEO_URL: &str = "https://crates.io/assets/og-video.mp4";
 const PATH_PREFIX_CRATES: &str = "/crates/";
 const TEMPLATE_NAME: &str = "index";
 const TEMPLATE_PATH: &str = "svelte/build/200.html";
@@ -31,7 +28,7 @@ const TEMPLATE_PATH: &str = "svelte/build/200.html";
 /// us to name the type in the declaration of static variables, and the [`Arc`] ensures
 /// the [`minijinja::Environment`] doesn't get cloned each request.
 type TemplateEnvFut = Shared<BoxFuture<'static, Arc<minijinja::Environment<'static>>>>;
-type TemplateCache = moka::future::Cache<Cow<'static, str>, String>;
+type TemplateCache = moka::future::Cache<String, String>;
 
 /// Initializes [`minijinja::Environment`] given the SvelteKit fallback
 /// document at [`TEMPLATE_PATH`]. This should only be done once as it will
@@ -81,7 +78,7 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
             return (StatusCode::METHOD_NOT_ALLOWED, headers).into_response();
         }
 
-        let (og_image_url, og_video_url) = og_urls(&ctx.storage, path);
+        let (og_image_url, og_video_url) = og_urls(&ctx.storage, &ctx.config.domain_name, path);
 
         // Fetch the HTML from cache given `og_image_url` as key or render it
         let html_cache = RENDERED_HTML_CACHE
@@ -96,7 +93,7 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
                 let template_env = &*TEMPLATE_ENV;
 
                 let env = template_env.clone().await;
-                render_html(&env, &og_image_url, og_video_url)
+                render_html(&env, &og_image_url, og_video_url.as_deref())
             })
             .await;
 
@@ -123,13 +120,21 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
 ///
 /// Crate pages use their generated image. They get no video, because the video
 /// animates the static fallback image of the other pages.
-fn og_urls(storage: &Storage, path: &str) -> (Cow<'static, str>, Option<&'static str>) {
+///
+/// The static assets are loaded from `domain_name`, so that each deployment
+/// references the files that it serves itself.
+fn og_urls(storage: &Storage, domain_name: &str, path: &str) -> (String, Option<String>) {
     match extract_crate_name(path) {
         Some(name) => {
             let image_url = storage.location(&StorageKey::for_og_image(name));
-            (Cow::Owned(image_url), None)
+            (image_url, None)
         }
-        None => (Cow::Borrowed(OG_IMAGE_FALLBACK_URL), Some(OG_VIDEO_URL)),
+        None => {
+            let assets_url = format!("https://{domain_name}/assets");
+            let image_url = format!("{assets_url}/og-image.png");
+            let video_url = format!("{assets_url}/og-video.mp4");
+            (image_url, Some(video_url))
+        }
     }
 }
 
@@ -192,7 +197,7 @@ mod tests {
     fn test_og_urls_for_crate_page() {
         let storage = Storage::from_config(&StorageConfig::in_memory());
 
-        let (image_url, video_url) = og_urls(&storage, "/crates/foo");
+        let (image_url, video_url) = og_urls(&storage, "staging.crates.io", "/crates/foo");
         assert_eq!(image_url, "/og-images/foo.png");
         assert_none!(video_url);
     }
@@ -201,9 +206,9 @@ mod tests {
     fn test_og_urls_for_other_page() {
         let storage = Storage::from_config(&StorageConfig::in_memory());
 
-        let (image_url, video_url) = og_urls(&storage, "/");
-        assert_eq!(image_url, "https://crates.io/assets/og-image.png");
-        assert_some_eq!(video_url, "https://crates.io/assets/og-video.mp4");
+        let (image_url, video_url) = og_urls(&storage, "staging.crates.io", "/");
+        assert_eq!(image_url, "https://staging.crates.io/assets/og-image.png");
+        assert_some_eq!(video_url, "https://staging.crates.io/assets/og-video.mp4");
     }
 
     #[test]
