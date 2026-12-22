@@ -19,7 +19,7 @@ use futures_util::future::{BoxFuture, Shared};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 
 use crate::server::ServerContext;
-use crate::storage::StorageKey;
+use crate::storage::{Storage, StorageKey};
 
 const OG_IMAGE_FALLBACK_URL: &str = "https://crates.io/assets/og-image.png";
 const OG_VIDEO_URL: &str = "https://crates.io/assets/og-video.mp4";
@@ -81,13 +81,7 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
             return (StatusCode::METHOD_NOT_ALLOWED, headers).into_response();
         }
 
-        let crate_name = extract_crate_name(path);
-        let key = crate_name.map(StorageKey::for_og_image);
-        let og_image_url = key
-            .map(|key| Cow::Owned(ctx.storage.location(&key)))
-            .unwrap_or(Cow::Borrowed(OG_IMAGE_FALLBACK_URL));
-        // The video animates the fallback image, so crate pages keep their own image.
-        let og_video_url = crate_name.is_none().then_some(OG_VIDEO_URL);
+        let (og_image_url, og_video_url) = og_urls(&ctx.storage, path);
 
         // Fetch the HTML from cache given `og_image_url` as key or render it
         let html_cache = RENDERED_HTML_CACHE
@@ -125,6 +119,20 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
     }
 }
 
+/// Returns the OpenGraph image and video URLs for the page at `path`.
+///
+/// Crate pages use their generated image. They get no video, because the video
+/// animates the static fallback image of the other pages.
+fn og_urls(storage: &Storage, path: &str) -> (Cow<'static, str>, Option<&'static str>) {
+    match extract_crate_name(path) {
+        Some(name) => {
+            let image_url = storage.location(&StorageKey::for_og_image(name));
+            (Cow::Owned(image_url), None)
+        }
+        None => (Cow::Borrowed(OG_IMAGE_FALLBACK_URL), Some(OG_VIDEO_URL)),
+    }
+}
+
 /// Renders the frontend HTML with the given OpenGraph image and video URLs.
 fn render_html(
     env: &minijinja::Environment<'_>,
@@ -147,9 +155,11 @@ fn extract_crate_name(path: &str) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
+    use claims::{assert_none, assert_some_eq};
     use googletest::{assert_that, prelude::eq};
 
-    use crate::middleware::frontend_html::{TEMPLATE_NAME, extract_crate_name, render_html};
+    use super::{TEMPLATE_NAME, extract_crate_name, og_urls, render_html};
+    use crate::storage::{Storage, StorageConfig};
 
     const OG_IMAGE_URL: &str = "https://static.crates.io/og-images/foo.png";
     const OG_VIDEO_URL: &str = "https://crates.io/assets/og-video.mp4";
@@ -176,6 +186,24 @@ mod tests {
     #[test]
     fn test_render_html_with_og_video() {
         insta::assert_snapshot!(render_og_tags(Some(OG_VIDEO_URL)));
+    }
+
+    #[test]
+    fn test_og_urls_for_crate_page() {
+        let storage = Storage::from_config(&StorageConfig::in_memory());
+
+        let (image_url, video_url) = og_urls(&storage, "/crates/foo");
+        assert_eq!(image_url, "/og-images/foo.png");
+        assert_none!(video_url);
+    }
+
+    #[test]
+    fn test_og_urls_for_other_page() {
+        let storage = Storage::from_config(&StorageConfig::in_memory());
+
+        let (image_url, video_url) = og_urls(&storage, "/");
+        assert_eq!(image_url, "https://crates.io/assets/og-image.png");
+        assert_some_eq!(video_url, "https://crates.io/assets/og-video.mp4");
     }
 
     #[test]
