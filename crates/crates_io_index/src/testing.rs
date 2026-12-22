@@ -23,7 +23,7 @@ impl UpstreamIndex {
             temp_dir.path(),
             git2::RepositoryInitOptions::new()
                 .bare(true)
-                .initial_head("master"),
+                .initial_head("master")?,
         )?;
 
         {
@@ -156,7 +156,7 @@ impl UpstreamIndex {
         let path = PathBuf::from(path);
         let blob_oid = repo.blob(content.as_bytes())?;
         let tree_oid = TreeUpdateBuilder::new()
-            .upsert(path, blob_oid, FileMode::Blob)
+            .upsert(path, blob_oid, FileMode::Blob)?
             .create_updated(&repo, &tree)?;
 
         let new_tree = repo.find_tree(tree_oid)?;
@@ -191,7 +191,7 @@ impl UpstreamIndex {
         let empty_tree_oid = repo.treebuilder(None)?.write()?;
         let empty_tree = repo.find_tree(empty_tree_oid)?;
         let tree_oid = TreeUpdateBuilder::new()
-            .upsert(PathBuf::from(path), blob_oid, FileMode::Blob)
+            .upsert(PathBuf::from(path), blob_oid, FileMode::Blob)?
             .create_updated(&repo, &empty_tree)?;
         let tree = repo.find_tree(tree_oid)?;
 

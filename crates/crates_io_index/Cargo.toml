@@ -16,7 +16,7 @@ testing = []
 anyhow = "=1.0.105"
 base64 = "=0.23.1"
 crates_io_env_vars = { path = "../crates_io_env_vars" }
-git2 = "=0.21.0"
+git2 = "=0.22.0"
 jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
 secrecy = "=0.10.3"
 serde = { version = "=1.0.230", features = ["derive"] }

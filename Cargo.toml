@@ -126,7 +126,7 @@ diesel_migrations = { version = "=2.4.0", features = ["postgres"] }
 dotenvy = "=0.15.7"
 flate2 = "=1.1.11"
 futures-util = "=0.3.34"
-git2 = "=0.21.0"
+git2 = "=0.22.0"
 hex = "=0.4.3"
 http = "=1.6.0"
 hyper = { version = "=1.13.1", features = ["client", "http1"] }
