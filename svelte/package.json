@@ -28,7 +28,7 @@
     "@crates-io/favicon-ico": "workspace:*",
     "@crates-io/file-tree-icons": "workspace:*",
     "@crates-io/strip-test-selectors": "workspace:*",
-    "@floating-ui/dom": "1.8.0",
+    "@floating-ui/dom": "1.8.1",
     "@fontsource/fira-mono": "5.3.1",
     "@fontsource/fira-sans": "5.3.1",
     "@pierre/diffs": "1.7.3",
