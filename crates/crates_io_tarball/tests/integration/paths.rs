@@ -169,3 +169,37 @@ async fn test_unsupported_path_characters() {
     assert_snapshot!(process_dir(path, STRICT).await, @r#"path contains unsupported character ':': "foo-0.0.1/a:b/""#);
     assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
 }
+
+#[tokio::test]
+async fn test_path_length_limits() {
+    let with_manifest = || TarballBuilder::new().add_file("foo-0.0.1/Cargo.toml", MANIFEST);
+    let file = |path: &str| with_manifest().add_file(path, b"").build();
+    let dir = |path: &str| with_manifest().add_dir(path).build();
+
+    let process = async |tarball: Vec<u8>| {
+        let strict = describe_result(process_tarball("foo-0.0.1", &*tarball, STRICT).await);
+        let legacy = describe_result(process_tarball("foo-0.0.1", &*tarball, LEGACY).await);
+        assert_eq!(strict, legacy);
+        strict
+    };
+
+    let max_name = format!("foo-0.0.1/{}", "a".repeat(255));
+    assert_eq!(process(file(&max_name)).await, "ok");
+    assert_eq!(process(dir(&max_name)).await, "ok");
+
+    let long_name = format!("foo-0.0.1/{}", "a".repeat(256));
+    let error = format!("path component exceeds the maximum length of 255 bytes: {long_name}");
+    assert_eq!(process(file(&long_name)).await, error);
+    assert_eq!(process(dir(&long_name)).await, error);
+
+    let max_path = format!("foo-0.0.1/{}/{}/c", "a".repeat(255), "b".repeat(243));
+    assert_eq!(max_path.len(), 511);
+    assert_eq!(process(file(&max_path)).await, "ok");
+    assert_eq!(process(dir(&max_path)).await, "ok");
+
+    let long_path = format!("foo-0.0.1/{}/{}/c", "a".repeat(255), "b".repeat(244));
+    assert_eq!(long_path.len(), 512);
+    let error = format!("path exceeds the maximum length of 511 bytes: {long_path}");
+    assert_eq!(process(file(&long_path)).await, error);
+    assert_eq!(process(dir(&long_path)).await, error);
+}
