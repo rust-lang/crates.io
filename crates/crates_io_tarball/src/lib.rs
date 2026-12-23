@@ -30,9 +30,10 @@ const DEFAULT_BUF_SIZE: usize = 128 * 1024;
 /// Characters that new publishes must not use in paths.
 ///
 /// Windows treats `\` as a path separator and `:` as part of a drive prefix or
-/// an alternate data stream name. U+FEFF is invisible, and at the start of a
-/// file name it can be mistaken for a byte order mark.
-const UNSUPPORTED_PATH_CHARS: [char; 3] = ['\\', ':', '\u{feff}'];
+/// an alternate data stream name. It does not allow `<>"|?*` in file names.
+/// U+FEFF is invisible, and at the start of a file name it can be mistaken for a
+/// byte order mark.
+const UNSUPPORTED_PATH_CHARS: [char; 9] = ['\\', ':', '<', '>', '"', '|', '?', '*', '\u{feff}'];
 
 /// Maximum length in bytes of a single path component. This matches
 /// `NAME_MAX` on Linux and macOS, and such names also fit the 255 UTF-16 code
