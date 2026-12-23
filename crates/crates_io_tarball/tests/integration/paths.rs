@@ -171,7 +171,8 @@ async fn test_unsupported_path_characters() {
 
     for character in "<>\"|?*".chars() {
         let path = format!("foo-0.0.1/a{character}b/lib.rs");
-        assert_eq!(process_file(&path, STRICT).await, "ok");
+        let error = format!("path contains unsupported character {character:?}: {path:?}");
+        assert_eq!(process_file(&path, STRICT).await, error);
         assert_eq!(process_file(&path, LEGACY).await, "ok");
     }
 
