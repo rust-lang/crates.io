@@ -29,8 +29,7 @@
 
 <ul
   role="list"
-  class="list"
-  class:detailed={showDetailedList}
+  class={['list', { detailed: showDetailedList }]}
   data-test-owners={showDetailedList ? 'detailed' : 'basic'}
 >
   {#each owners as owner (`${owner.kind}:${owner.id}`)}
@@ -45,7 +44,7 @@
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() is used above -->
       <a {href} class="link" data-test-owner-link={owner.login}>
         <Avatar {owner} {mismatched} aria-hidden="true" />
-        <span class="name" class:sr-only={!showDetailedList}>{displayName(owner)}</span>
+        <span class={['name', { 'sr-only': !showDetailedList }]}>{displayName(owner)}</span>
         {#if mismatched}
           <UsernameMismatchNote login={owner.login} />
         {/if}

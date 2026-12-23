@@ -39,8 +39,7 @@
       {#each COLOR_SCHEMES as { mode, iconClass } (mode)}
         <Dropdown.Item>
           <button
-            class="menu-button button-reset"
-            class:selected={mode === colorScheme.scheme}
+            class={['menu-button', 'button-reset', { selected: mode === colorScheme.scheme }]}
             type="button"
             onclick={() => colorScheme.setScheme(mode)}
           >

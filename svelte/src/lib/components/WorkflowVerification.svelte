@@ -80,9 +80,10 @@
 </script>
 
 <div
-  class="workflow-verification"
-  class:workflow-verification--success={isSuccess}
-  class:workflow-verification--warning={isWarning}
+  class={[
+    'workflow-verification',
+    { 'workflow-verification--success': isSuccess, 'workflow-verification--warning': isWarning },
+  ]}
   data-test-workflow-verification={status}
 >
   {#if status === 'running'}

@@ -131,7 +131,7 @@ ${detail}
 
   <fieldset class="form-group" data-test-id="fieldset-reasons">
     <legend class="form-group-name">Reasons</legend>
-    <ul role="list" class="reasons-list scopes-list" class:invalid={reasonsInvalid}>
+    <ul role="list" class={['reasons-list', 'scopes-list', { invalid: reasonsInvalid }]}>
       {#each REASONS as option (option.reason)}
         <li>
           <label>
@@ -176,8 +176,7 @@ ${detail}
     <textarea
       id="{id}-detail"
       bind:value={detail}
-      class="detail"
-      class:invalid={detailInvalid}
+      class={['detail', { invalid: detailInvalid }]}
       aria-required={selectedReasons.includes('other')}
       aria-invalid={detailInvalid}
       rows="5"

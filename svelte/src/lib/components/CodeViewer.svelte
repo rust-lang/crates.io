@@ -133,7 +133,7 @@
 
 <svelte:window onkeydown={handleKeydown} />
 
-<div class="code" class:hidden={content === null} bind:this={container} data-test-code-viewer></div>
+<div class={['code', { hidden: content === null }]} bind:this={container} data-test-code-viewer></div>
 
 <style>
   .hidden {

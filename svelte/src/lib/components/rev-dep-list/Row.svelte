@@ -23,7 +23,7 @@
   const numberFormat = new Intl.NumberFormat();
 </script>
 
-<div {...restProps} class="row" class:focused>
+<div {...restProps} class={['row', { focused }]}>
   <div class="top">
     <div class="left">
       <a

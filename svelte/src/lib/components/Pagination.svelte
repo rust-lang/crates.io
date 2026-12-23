@@ -38,7 +38,7 @@
       <li>
         <a
           href={buildPageUrl(pageNum)}
-          class:active={pageNum === pagination.currentPage}
+          class={{ active: pageNum === pagination.currentPage }}
           title={`Go to page ${pageNum}`}
         >
           {pageNum}

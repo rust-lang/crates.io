@@ -66,8 +66,7 @@
   autocomplete="off"
   spellcheck="false"
   data-test-search-form
-  class="form"
-  class:size-big={size === 'big'}
+  class={['form', { 'size-big': size === 'big' }]}
   onsubmit={search}
 >
   <!-- Large screen input with keyboard shortcut hint -->

@@ -50,7 +50,7 @@
         {#each posts as post (post.url)}
           {let isNew = $derived(isNewPost(post))}
           <li>
-            <a class="post" class:new={isNew} href={post.url} target="_blank" rel="external" data-test-blog-post>
+            <a class={['post', { new: isNew }]} href={post.url} target="_blank" rel="external" data-test-blog-post>
               <span class="title">
                 {#if isNew}
                   <span class="badge new-badge" data-test-new-badge>New<span class="sr-only">:</span></span>
