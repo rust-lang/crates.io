@@ -251,10 +251,7 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
 
         check_path_length(path_str)?;
 
-        if let Some(character) = path_str
-            .chars()
-            .find(|c| UNSUPPORTED_PATH_CHARS.contains(c))
-        {
+        if let Some(character) = path_str.chars().find(|&c| is_unsupported_path_char(c)) {
             let path = path_str.clone();
             let error = TarballError::UnsupportedPathCharacter { path, character };
             policy.enforce_rule(pkg_name, error)?;
@@ -398,6 +395,14 @@ fn is_canonical_dir_path(path: &str) -> bool {
 /// Files must name something below the package root.
 fn is_canonical_file_path(path: &str) -> bool {
     path.contains('/') && has_canonical_names(path)
+}
+
+/// Returns whether new publishes must not use this character in paths.
+///
+/// This includes all control characters. Windows does not allow U+0001 to U+001F
+/// in file names, and terminals can interpret control characters as commands.
+fn is_unsupported_path_char(c: char) -> bool {
+    c.is_control() || UNSUPPORTED_PATH_CHARS.contains(&c)
 }
 
 /// Rejects overly long path components and paths.
