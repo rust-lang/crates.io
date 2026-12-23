@@ -201,7 +201,7 @@
   </div>
 
   {#snippet linksSection(docsRsStatus: DocsRsStatus | null)}
-    {@const documentationLink = computeDocumentationLink(docsRsStatus)}
+    {let documentationLink = $derived(computeDocumentationLink(docsRsStatus))}
     {#if showHomepage || documentationLink || crate.repository}
       <div class="links">
         {#if showHomepage}
@@ -245,7 +245,7 @@
 
   <div>
     {#await playgroundCratesPromise then playgroundCrates}
-      {@const playgroundCrate = playgroundCrates.find(it => it.name === crate.name)}
+      {let playgroundCrate = $derived(playgroundCrates.find(it => it.name === crate.name))}
       {#if playgroundCrate}
         <!-- eslint-disable svelte/no-navigation-without-resolve -->
         <a

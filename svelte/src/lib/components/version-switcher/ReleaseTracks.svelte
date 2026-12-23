@@ -62,7 +62,7 @@
 
 <ul class="tracks">
   {#each visibleTracks as track (track.name)}
-    {@const isExpanded = expanded.has(track.name)}
+    {let isExpanded = $derived(expanded.has(track.name))}
     <li>
       <button
         type="button"

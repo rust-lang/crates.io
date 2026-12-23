@@ -34,11 +34,13 @@
   data-test-owners={showDetailedList ? 'detailed' : 'basic'}
 >
   {#each owners as owner (`${owner.kind}:${owner.id}`)}
-    {@const isTeam = owner.kind === 'team'}
-    {@const mismatched = owner.kind === 'user' && !owner.github_username_matches}
-    {@const href = isTeam
-      ? resolve('/teams/[team_id]', { team_id: owner.login })
-      : resolve('/users/[user_id]', { user_id: owner.login })}
+    {let isTeam = $derived(owner.kind === 'team')}
+    {let mismatched = $derived(owner.kind === 'user' && !owner.github_username_matches)}
+    {let href = $derived(
+      isTeam
+        ? resolve('/teams/[team_id]', { team_id: owner.login })
+        : resolve('/users/[user_id]', { user_id: owner.login }),
+    )}
     <li>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() is used above -->
       <a {href} class="link" data-test-owner-link={owner.login}>
