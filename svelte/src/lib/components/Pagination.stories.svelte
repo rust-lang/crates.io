@@ -1,10 +1,9 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
   import { calculatePagination } from '#lib/utils/pagination.ts';
+  import preview from '../../../.storybook/preview';
   import Pagination from './Pagination.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Pagination',
     component: Pagination,
     tags: ['autodocs'],

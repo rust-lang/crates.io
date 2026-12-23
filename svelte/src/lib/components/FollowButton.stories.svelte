@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import FollowButton from './FollowButton.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'FollowButton',
     component: FollowButton,
     tags: ['autodocs'],

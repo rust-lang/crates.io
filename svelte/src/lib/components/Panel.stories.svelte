@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import Panel from './Panel.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Panel',
     component: Panel,
     tags: ['autodocs'],

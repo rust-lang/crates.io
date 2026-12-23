@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import ReadmePlaceholder from './ReadmePlaceholder.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'ReadmePlaceholder',
     component: ReadmePlaceholder,
     tags: ['autodocs'],

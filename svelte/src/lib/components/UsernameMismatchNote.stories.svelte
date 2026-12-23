@@ -1,10 +1,9 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import Avatar from './Avatar.svelte';
   import UsernameMismatchNote from './UsernameMismatchNote.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'UsernameMismatchNote',
     component: UsernameMismatchNote,
     tags: ['autodocs'],

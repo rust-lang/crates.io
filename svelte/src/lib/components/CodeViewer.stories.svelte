@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import CodeViewer from './CodeViewer.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'CodeViewer',
     component: CodeViewer,
     tags: ['autodocs'],
@@ -40,20 +39,21 @@
 <script>
 </script>
 
-<Story name="Default">
-  {#snippet template(args: { colorScheme: 'light' | 'dark' })}
+<Story name="Default" args={{ content: FILES[0] }} parameters={{ chromatic: { disableSnapshot: true } }}>
+  {#snippet template(args)}
     <div class="viewer">
-      <CodeViewer content={FILES[0]} colorScheme={args.colorScheme} />
-    </div>
-
-    <div class="viewer">
-      <CodeViewer content={FILES[1]} colorScheme={args.colorScheme} />
-    </div>
-
-    <div class="viewer">
-      <CodeViewer content={FILES[2]} colorScheme={args.colorScheme} />
+      <CodeViewer {...args} />
     </div>
   {/snippet}
+</Story>
+
+<!-- This is using a single Story with multiple examples to reduce the amount of snapshots generated for visual regression testing -->
+<Story name="Combined" asChild>
+  {#each FILES as content (content.cacheKey)}
+    <div class="viewer">
+      <CodeViewer {content} colorScheme="light" />
+    </div>
+  {/each}
 </Story>
 
 <style>

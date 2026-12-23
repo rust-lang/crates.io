@@ -1,11 +1,10 @@
-import type { StorybookConfig } from '@storybook/sveltekit';
+import { defineMain } from '@storybook/sveltekit/node';
 
-const config: StorybookConfig = {
+export default defineMain({
   core: {
     disableTelemetry: true,
   },
   framework: '@storybook/sveltekit',
   stories: ['../src/**/*.stories.@(js|ts|svelte)'],
   addons: ['@chromatic-com/storybook', '@storybook/addon-vitest', '@storybook/addon-a11y', '@storybook/addon-docs'],
-};
-export default config;
+});

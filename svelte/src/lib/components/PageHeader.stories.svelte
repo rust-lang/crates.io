@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import PageHeader from './PageHeader.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'PageHeader',
     component: PageHeader,
     tags: ['autodocs'],

@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import NotificationStory from './NotificationStory.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Notifications',
     component: NotificationStory,
   });

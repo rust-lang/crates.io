@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import * as SideMenu from './index';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'SideMenu',
     component: SideMenu.Root,
     tags: ['autodocs'],

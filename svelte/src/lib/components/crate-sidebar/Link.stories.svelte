@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import Link from './Link.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'crate-sidebar/Link',
     component: Link,
     tags: ['autodocs'],

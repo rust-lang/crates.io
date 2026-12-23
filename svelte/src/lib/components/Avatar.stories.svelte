@@ -1,13 +1,12 @@
 <script module lang="ts">
   import type { ComponentProps } from 'svelte';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import Avatar from './Avatar.svelte';
 
   type AvatarOwner = ComponentProps<typeof Avatar>['owner'];
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Avatar',
     component: Avatar,
   });

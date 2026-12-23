@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import ErrorState from './ErrorState.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Frontpage/ErrorState',
     component: ErrorState,
     tags: ['autodocs'],

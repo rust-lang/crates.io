@@ -1,11 +1,11 @@
 <script module lang="ts">
   import { resolve } from '$app/paths';
-  import { defineMeta } from '@storybook/sveltekit';
   import { action } from 'storybook/actions';
 
+  import preview from '../../../../.storybook/preview';
   import Panel from './Panel.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'version-switcher/Panel',
     component: Panel,
     parameters: { controls: { disable: true } },

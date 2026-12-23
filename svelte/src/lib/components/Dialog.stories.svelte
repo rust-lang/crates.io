@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import Dialog from './Dialog.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Dialog',
     component: Dialog,
     tags: ['autodocs'],

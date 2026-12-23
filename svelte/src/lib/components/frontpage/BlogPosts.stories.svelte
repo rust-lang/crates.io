@@ -2,8 +2,7 @@
   import type { BlogPost } from '#lib/utils/blog.ts';
   import type { BlogPostsState } from './BlogPosts.svelte';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import BlogPosts from './BlogPosts.svelte';
 
   const POSTS: BlogPost[] = [
@@ -44,13 +43,12 @@
     Empty: { status: 'loaded', posts: [] },
   } satisfies Record<string, BlogPostsState>;
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Frontpage/BlogPosts',
     component: BlogPosts,
     tags: ['autodocs'],
-    render: template,
     argTypes: {
-      state: { control: 'inline-radio', options: Object.keys(STATES) },
+      state: { control: 'inline-radio', options: Object.keys(STATES), mapping: STATES },
     },
     parameters: {
       controls: { exclude: ['now'] },
@@ -58,11 +56,11 @@
   });
 </script>
 
-{#snippet template({ state }: { state: keyof typeof STATES })}
-  <BlogPosts state={STATES[state]} now={NOW} />
-{/snippet}
-
-<Story name="Default" args={{ state: 'New Post' }} parameters={{ chromatic: { disableSnapshot: true } }} />
+<Story
+  name="Default"
+  args={{ state: STATES['New Post'], now: NOW }}
+  parameters={{ chromatic: { disableSnapshot: true } }}
+/>
 
 <!-- This is using a single Story with multiple examples to reduce the amount of snapshots generated for visual regression testing -->
 <Story name="Combined" asChild>

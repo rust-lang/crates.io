@@ -2,11 +2,10 @@
   import type { components } from '@crates-io/api-client';
   import type { PlaygroundCrate } from '#lib/utils/playground.ts';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import CrateSidebar from './CrateSidebar.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'crate-sidebar/CrateSidebar',
     component: CrateSidebar,
     tags: ['autodocs'],

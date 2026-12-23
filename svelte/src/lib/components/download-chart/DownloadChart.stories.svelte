@@ -1,11 +1,10 @@
 <script module lang="ts">
   import type { DownloadChartData, Version, VersionDownload } from './data';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import DownloadChart from './DownloadChart.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'DownloadChart',
     component: DownloadChart,
     tags: ['autodocs'],

@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import * as Dropdown from './index';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Dropdown',
     component: Dropdown.Root,
     tags: ['autodocs'],

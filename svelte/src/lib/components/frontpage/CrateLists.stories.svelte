@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import CrateLists from './CrateLists.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Frontpage/CrateLists',
     component: CrateLists,
     tags: ['autodocs'],

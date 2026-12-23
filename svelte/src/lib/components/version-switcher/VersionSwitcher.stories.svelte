@@ -1,10 +1,10 @@
 <script module lang="ts">
   import { resolve } from '$app/paths';
-  import { defineMeta } from '@storybook/sveltekit';
 
+  import preview from '../../../../.storybook/preview';
   import VersionSwitcher from './VersionSwitcher.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'version-switcher/VersionSwitcher',
     component: VersionSwitcher,
     parameters: { controls: { disable: true } },

@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import AccountChip from './AccountChip.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'AccountChip',
     component: AccountChip,
     tags: ['autodocs'],

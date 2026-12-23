@@ -1,10 +1,9 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
   import NotificationDecorator from '#lib/storybook/NotificationDecorator.svelte';
+  import preview from '../../../.storybook/preview';
   import PendingOwnerInviteRow from './PendingOwnerInviteRow.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'PendingOwnerInviteRow',
     component: PendingOwnerInviteRow,
   });

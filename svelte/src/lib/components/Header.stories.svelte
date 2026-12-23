@@ -1,12 +1,11 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
   import SessionDecorator from '#lib/storybook/SessionDecorator.svelte';
+  import preview from '../../../.storybook/preview';
   import Header from './Header.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Header',
     component: Header,
     tags: ['autodocs'],
