@@ -382,7 +382,9 @@ mod tests {
             fs::write(p.join(name), "").unwrap();
         }
         fs::create_dir(p.join("data")).unwrap();
-        fs::write(p.join("data").join("crates.csv"), "").unwrap();
+        // Large enough that the compressed data does not fit in one write buffer.
+        let crates_csv = (0..100_000).map(|id| format!("{id}\n")).collect::<String>();
+        fs::write(p.join("data").join("crates.csv"), &crates_csv).unwrap();
         fs::write(p.join("data").join("crate_owners.csv"), "").unwrap();
         fs::write(p.join("data").join("users.csv"), "").unwrap();
 
@@ -413,7 +415,7 @@ mod tests {
         let file = File::open(zip.path()).unwrap();
         let reader = BufReader::new(file);
 
-        let archive = zip::ZipArchive::new(reader).unwrap();
+        let mut archive = zip::ZipArchive::new(reader).unwrap();
         let zip_paths = archive.file_names().collect::<Result<Vec<_>, _>>().unwrap();
         assert_debug_snapshot!(zip_paths, @r#"
         [
@@ -427,6 +429,10 @@ mod tests {
             "data/crate_owners.csv",
         ]
         "#);
+
+        let file = archive.by_name("data/crates.csv").unwrap();
+        // `assert_eq!` would print both large strings on failure.
+        assert!(std::io::read_to_string(file).unwrap() == crates_csv);
     }
 
     #[test]
