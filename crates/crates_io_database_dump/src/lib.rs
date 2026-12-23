@@ -7,11 +7,11 @@ use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tar_codec::{ArchiveBuilder, Builder, EntryMetadata, FilePayload, TarEncoder};
+use tar_codec::TarEncoder;
 use tempfile::NamedTempFile;
 use tokio::io::AsyncWriteExt;
 use tracing::debug;
-use zip::write::SimpleFileOptions;
+use zip_codec::{ArchiveBuilder, Builder, EntryMetadata, FilePayload, ZipEncoder};
 
 mod configuration;
 mod gen_scripts;
@@ -292,23 +292,14 @@ pub async fn create_tarball(
 }
 
 /// Creates a zip file of the export directory.
-pub fn create_zip(export_dir: &Path) -> anyhow::Result<NamedTempFile> {
+pub async fn create_zip(export_dir: &Path) -> anyhow::Result<NamedTempFile> {
     debug!("Creating zip file…");
     let tempfile = NamedTempFile::new()?;
-    let mut zip = zip::ZipWriter::new(tempfile.as_file());
+    let file = tokio::fs::File::from_std(tempfile.reopen()?);
+    let mut zip = ZipEncoder::new(file).builder();
 
-    for path in archive_paths(export_dir)? {
-        debug!("Appending `{path:?}` to zip file…");
-        let source = export_dir.join(&path);
-        if source.is_dir() {
-            zip.add_directory_from_path(&path, SimpleFileOptions::default())?;
-        } else {
-            zip.start_file_from_path(&path, SimpleFileOptions::default())?;
-            std::io::copy(&mut File::open(source)?, &mut zip)?;
-        }
-    }
-
-    zip.finish()?;
+    add_export_dir(&mut zip, export_dir, Path::new("")).await?;
+    zip.finish().await?;
 
     Ok(tempfile)
 }
@@ -330,9 +321,7 @@ where
         if source.is_dir() {
             archive.add_directory(name).await?;
         } else {
-            let file = tokio::fs::File::open(source).await?;
-            let size = file.metadata().await?.len();
-            let payload = FilePayload::new(size, file);
+            let payload = FilePayload::from_path(source).await?;
             let metadata = EntryMetadata::default();
             archive.add_file(name, payload, metadata).await?;
         }
@@ -426,7 +415,7 @@ mod tests {
         ]
         "#);
 
-        let zip = create_zip(p).unwrap();
+        let zip = create_zip(p).await.unwrap();
         let file = File::open(zip.path()).unwrap();
         let reader = BufReader::new(file);
 
