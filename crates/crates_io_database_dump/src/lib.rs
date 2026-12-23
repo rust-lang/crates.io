@@ -7,7 +7,7 @@ use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tar_codec::{ArchiveBuilder, EntryMetadata, FilePayload, TarEncoder};
+use tar_codec::{ArchiveBuilder, Builder, EntryMetadata, FilePayload, TarEncoder};
 use tempfile::NamedTempFile;
 use tokio::io::AsyncWriteExt;
 use tracing::debug;
@@ -283,20 +283,7 @@ pub async fn create_tarball(
     debug!("Appending `{tarball_prefix:?}` directory to tarball…");
     tar.add_directory(tarball_prefix).await?;
 
-    for path in archive_paths(export_dir)? {
-        let name = tarball_prefix.join(&path);
-        debug!("Appending `{name:?}` to tarball…");
-        let source = export_dir.join(path);
-        if source.is_dir() {
-            tar.add_directory(name).await?;
-        } else {
-            let file = tokio::fs::File::open(source).await?;
-            let size = file.metadata().await?.len();
-            let payload = FilePayload::new(size, file);
-            tar.add_file(name, payload, EntryMetadata::default())
-                .await?;
-        }
-    }
+    add_export_dir(&mut tar, export_dir, tarball_prefix).await?;
 
     let mut encoder = tar.finish_into_inner().await?.into_inner();
     encoder.shutdown().await?;
@@ -324,6 +311,34 @@ pub fn create_zip(export_dir: &Path) -> anyhow::Result<NamedTempFile> {
     zip.finish()?;
 
     Ok(tempfile)
+}
+
+/// Adds the contents of the export directory to `archive`, with all entries
+/// nested below `prefix`.
+async fn add_export_dir<B>(
+    archive: &mut Builder<B>,
+    export_dir: &Path,
+    prefix: &Path,
+) -> anyhow::Result<()>
+where
+    B: ArchiveBuilder<Error: std::error::Error + Send + Sync + 'static>,
+{
+    for path in archive_paths(export_dir)? {
+        let name = prefix.join(&path);
+        debug!("Appending `{name:?}` to archive…");
+        let source = export_dir.join(path);
+        if source.is_dir() {
+            archive.add_directory(name).await?;
+        } else {
+            let file = tokio::fs::File::open(source).await?;
+            let size = file.metadata().await?.len();
+            let payload = FilePayload::new(size, file);
+            let metadata = EntryMetadata::default();
+            archive.add_file(name, payload, metadata).await?;
+        }
+    }
+
+    Ok(())
 }
 
 /// Lists the files and directories to archive, relative to `export_dir`, in
