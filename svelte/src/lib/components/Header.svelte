@@ -36,7 +36,7 @@
   }
 </script>
 
-<header class="header" class:hero>
+<header class={['header', { hero }]}>
   <div class="header-inner">
     <a href={resolve('/')} class="index-link">
       <enhanced:img src="#lib/assets/cargo.png?w=38;76;114" role="none" alt="" class="logo" sizes="38px" />

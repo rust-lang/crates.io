@@ -39,7 +39,7 @@
   });
 </script>
 
-<div data-test-dependency={dependency.crate_id} class="row" class:optional={dependency.optional} class:focused>
+<div data-test-dependency={dependency.crate_id} class={['row', { optional: dependency.optional, focused }]}>
   <span class="range-lg" data-test-range>
     {formattedReq}
   </span>

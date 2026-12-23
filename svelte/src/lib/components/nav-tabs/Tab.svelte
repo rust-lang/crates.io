@@ -35,8 +35,7 @@
   <!-- eslint-disable svelte/no-navigation-without-resolve -->
   <a
     {href}
-    class="link"
-    class:active={isActive}
+    class={['link', { active: isActive }]}
     data-test-active={isActive || undefined}
     {@attach isActive && scrollIntoListView}
   >

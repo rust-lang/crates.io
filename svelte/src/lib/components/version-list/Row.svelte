@@ -212,7 +212,7 @@
         </span>
       {/if}
 
-      <time datetime={formatISO(version.created_at)} class="date" class:new={isNew} role="listitem">
+      <time datetime={formatISO(version.created_at)} class={['date', { new: isNew }]} role="listitem">
         <Icon class="i-mdi:calendar-month" />
         {formatDistanceToNow(version.created_at, { addSuffix: true })}
 

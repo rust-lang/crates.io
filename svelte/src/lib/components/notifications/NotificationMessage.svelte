@@ -34,8 +34,7 @@
 </script>
 
 <div
-  class="notification notification--{notification.type}"
-  class:notification--in={!notification.dismiss}
+  class={['notification', `notification--${notification.type}`, { 'notification--in': !notification.dismiss }]}
   data-test-notification-message={notification.type}
   role="alert"
   onmouseenter={handleMouseEnter}

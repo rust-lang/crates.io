@@ -31,9 +31,7 @@
 <a
   {href}
   onclick={onClick}
-  class="row"
-  class:current={isCurrent}
-  class:yanked={version.yanked}
+  class={['row', { current: isCurrent, yanked: version.yanked }]}
   aria-current={isCurrent ? 'page' : undefined}
   aria-label={label}
   data-test-row

@@ -20,8 +20,7 @@
   aria-expanded={dropdown.isExpanded}
   aria-controls={dropdown.contentId}
   bind:this={dropdown.trigger}
-  class={['trigger', className]}
-  class:active={dropdown.isExpanded}
+  class={['trigger', className, { active: dropdown.isExpanded }]}
   {...restProps}
 >
   {@render children()}

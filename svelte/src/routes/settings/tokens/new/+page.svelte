@@ -273,7 +273,7 @@
         </a>
       </div>
 
-      <ul role="list" class="scopes-list" class:invalid={scopesInvalid}>
+      <ul role="list" class={['scopes-list', { invalid: scopesInvalid }]}>
         {#each ENDPOINT_SCOPES as scope (scope)}
           <li>
             <label data-test-scope={scope}>
@@ -313,7 +313,7 @@
 
       <ul role="list" class="crates-list">
         {#each crateScopes as pattern, index (pattern)}
-          <li class="crates-scope" class:invalid={pattern.showAsInvalid} data-test-crate-pattern={index}>
+          <li class={['crates-scope', { invalid: pattern.showAsInvalid }]} data-test-crate-pattern={index}>
             <div>
               <input
                 bind:value={pattern.pattern}

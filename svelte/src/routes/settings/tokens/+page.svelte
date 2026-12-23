@@ -122,7 +122,7 @@
     <Panel class="my-m">
       <ul role="list" class="token-list">
         {#each sortedTokens as token (token.id)}
-          <li class="row" class:expired={isExpired(token)} data-test-api-token={token.id}>
+          <li class={['row', { expired: isExpired(token) }]} data-test-api-token={token.id}>
             <h3 class="name" data-test-name>
               {token.name}
             </h3>

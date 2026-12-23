@@ -39,10 +39,10 @@
   <ul class="list" {@attach trackOverflow}>
     {@render children()}
   </ul>
-  <span class="hint start" class:visible={overflowStart}>
+  <span class={['hint', 'start', { visible: overflowStart }]}>
     <Icon class="i-mdi:chevron-left" />
   </span>
-  <span class="hint end" class:visible={overflowEnd}>
+  <span class={['hint', 'end', { visible: overflowEnd }]}>
     <Icon class="i-mdi:chevron-right" />
   </span>
 </nav>
