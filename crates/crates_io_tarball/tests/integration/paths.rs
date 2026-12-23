@@ -187,7 +187,8 @@ async fn test_unsupported_path_characters() {
     // word joiner, Hangul filler and a tag character
     for character in "\u{ad}\u{200d}\u{2028}\u{202e}\u{2060}\u{3164}\u{e0061}".chars() {
         let path = format!("foo-0.0.1/a{character}b.rs");
-        assert_eq!(process_file(&path, STRICT).await, "ok");
+        let error = format!("path contains unsupported character {character:?}: {path:?}");
+        assert_eq!(process_file(&path, STRICT).await, error);
         assert_eq!(process_file(&path, LEGACY).await, "ok");
     }
 
