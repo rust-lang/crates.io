@@ -5,6 +5,7 @@
 
   import favicon from '#lib/assets/cargo.png?w=48&format=png&quality=80&imagetools';
   import appleTouchIcon from '#lib/assets/cargo.png?w=180&format=png&quality=80&imagetools';
+  import ChristmasHeader from '#lib/christmas/ChristmasHeader.svelte';
   import { ColorSchemeState, setColorScheme } from '#lib/color-scheme.svelte.ts';
   import Footer from '#lib/components/Footer.svelte';
   import Header from '#lib/components/Header.svelte';
@@ -116,7 +117,9 @@
 
 <NotificationContainer position="top-right" />
 
-<Header hero={isIndex} showLogin={!isSignupFormVisible} />
+<ChristmasHeader hero={isIndex}>
+  <Header hero={isIndex} showLogin={!isSignupFormVisible} />
+</ChristmasHeader>
 
 <main class="main">
   <div class="inner-main width-limit">
