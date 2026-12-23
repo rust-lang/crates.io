@@ -191,35 +191,35 @@ async fn test_trailing_dot_or_space() {
     };
 
     let path = "foo-0.0.1/src/lib.rs.";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src/lib.rs.""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/src/lib.rs ";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src/lib.rs ""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/src./lib.rs";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src./lib.rs""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/src /lib.rs";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src /lib.rs""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/.../lib.rs";
-    assert_snapshot!(process_file(path, STRICT).await, @"ok");
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/.../lib.rs""#);
     assert_snapshot!(process_file(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/src.";
-    assert_snapshot!(process_dir(path, STRICT).await, @"ok");
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src.""#);
     assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/src./";
-    assert_snapshot!(process_dir(path, STRICT).await, @"ok");
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src./""#);
     assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
 
     let path = "foo-0.0.1/src /";
-    assert_snapshot!(process_dir(path, STRICT).await, @"ok");
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src /""#);
     assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
 
     for name in [".gitignore", "a.b", "a b", " a", "..a", "a\u{a0}"] {
