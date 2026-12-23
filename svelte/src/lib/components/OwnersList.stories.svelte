@@ -1,13 +1,12 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import OwnersList from './OwnersList.svelte';
 
   type Owner = components['schemas']['Owner'];
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'OwnersList',
     component: OwnersList,
   });

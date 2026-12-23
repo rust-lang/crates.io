@@ -1,14 +1,13 @@
 <script module lang="ts">
   import type { ComponentProps } from 'svelte';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import UserPageHeader from './UserPageHeader.svelte';
 
   type User = ComponentProps<typeof UserPageHeader>['user'];
   type LinkedAccount = ComponentProps<typeof UserPageHeader>['linkedAccounts'][number];
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'UserPageHeader',
     component: UserPageHeader,
     tags: ['autodocs'],

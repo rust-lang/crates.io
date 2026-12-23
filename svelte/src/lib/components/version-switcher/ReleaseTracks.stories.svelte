@@ -1,11 +1,11 @@
 <script module lang="ts">
   import { resolve } from '$app/paths';
-  import { defineMeta } from '@storybook/sveltekit';
   import { action } from 'storybook/actions';
 
+  import preview from '../../../../.storybook/preview';
   import ReleaseTracks from './ReleaseTracks.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'version-switcher/ReleaseTracks',
     component: ReleaseTracks,
     parameters: { controls: { disable: true } },

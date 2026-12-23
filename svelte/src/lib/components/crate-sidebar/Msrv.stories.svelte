@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import Msrv from './Msrv.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'crate-sidebar/Msrv',
     component: Msrv,
     tags: ['autodocs'],

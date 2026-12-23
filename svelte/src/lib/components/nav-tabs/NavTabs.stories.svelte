@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import * as NavTabs from './index';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'NavTabs',
     component: NavTabs.Root,
     tags: ['autodocs'],

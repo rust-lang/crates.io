@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import LoadingSpinner from './LoadingSpinner.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'LoadingSpinner',
     component: LoadingSpinner,
     tags: ['autodocs'],

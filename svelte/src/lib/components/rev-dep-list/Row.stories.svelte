@@ -1,15 +1,14 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import Row from './Row.svelte';
 
   type Dependency = components['schemas']['Dependency'] & {
     dependentCrateName: string;
   };
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'rev-dep-list/Row',
     component: Row,
   });

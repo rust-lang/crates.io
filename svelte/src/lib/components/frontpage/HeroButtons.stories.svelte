@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import HeroButtons from './HeroButtons.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Frontpage/HeroButtons',
     component: HeroButtons,
     tags: ['autodocs'],

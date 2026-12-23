@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import ResultsCount from './ResultsCount.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'ResultsCount',
     component: ResultsCount,
     tags: ['autodocs'],

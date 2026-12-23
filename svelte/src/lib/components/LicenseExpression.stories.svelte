@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import LicenseExpression from './LicenseExpression.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'LicenseExpression',
     component: LicenseExpression,
     tags: ['autodocs'],

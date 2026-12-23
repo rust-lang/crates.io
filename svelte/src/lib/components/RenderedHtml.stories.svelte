@@ -1,10 +1,9 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
   import { loadMermaid } from '#lib/attachments/mermaid.ts';
+  import preview from '../../../.storybook/preview';
   import RenderedHtml from './RenderedHtml.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'RenderedHtml',
     component: RenderedHtml,
     tags: ['autodocs'],

@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import CodeViewer from './CodeViewer.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'CodeViewer',
     component: CodeViewer,
     tags: ['autodocs'],

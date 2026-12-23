@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import CopyButton from './CopyButton.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'CopyButton',
     component: CopyButton,
     tags: ['autodocs'],

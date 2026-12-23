@@ -1,11 +1,10 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import CrateList from './CrateList.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'CrateList',
     component: CrateList,
     tags: ['autodocs'],

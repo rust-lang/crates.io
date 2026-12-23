@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import KeywordPill from './KeywordPill.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'KeywordPill',
     component: KeywordPill,
     tags: ['autodocs'],

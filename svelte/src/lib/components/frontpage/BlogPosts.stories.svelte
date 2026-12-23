@@ -2,8 +2,7 @@
   import type { BlogPost } from '#lib/utils/blog.ts';
   import type { BlogPostsState } from './BlogPosts.svelte';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import BlogPosts from './BlogPosts.svelte';
 
   const POSTS: BlogPost[] = [
@@ -44,7 +43,7 @@
     Empty: { status: 'loaded', posts: [] },
   } satisfies Record<string, BlogPostsState>;
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Frontpage/BlogPosts',
     component: BlogPosts,
     tags: ['autodocs'],

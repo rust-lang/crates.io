@@ -1,11 +1,10 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import CrateDownloadsList from './CrateDownloadsList.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'CrateDownloadsList',
     component: CrateDownloadsList,
   });

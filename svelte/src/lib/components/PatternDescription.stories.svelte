@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import PatternDescription from './PatternDescription.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'PatternDescription',
     component: PatternDescription,
     tags: ['autodocs'],

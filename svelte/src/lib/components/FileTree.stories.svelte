@@ -1,7 +1,7 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
   import { fn } from 'storybook/test';
 
+  import preview from '../../../.storybook/preview';
   import FileTree from './FileTree.svelte';
 
   const PATHS = [
@@ -19,7 +19,7 @@
     'tests/integration.rs',
   ];
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'FileTree',
     component: FileTree,
     tags: ['autodocs'],

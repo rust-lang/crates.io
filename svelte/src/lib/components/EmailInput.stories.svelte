@@ -1,12 +1,11 @@
 <script module lang="ts">
   import type { components } from '@crates-io/api-client';
 
-  import { defineMeta } from '@storybook/sveltekit';
-
   import NotificationDecorator from '#lib/storybook/NotificationDecorator.svelte';
+  import preview from '../../../.storybook/preview';
   import EmailInput from './EmailInput.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'EmailInput',
     component: EmailInput,
     tags: [],

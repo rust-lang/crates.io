@@ -1,9 +1,8 @@
 <script module>
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../../.storybook/preview';
   import CrateReportForm from './CrateReportForm.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'support/CrateReportForm',
     component: CrateReportForm,
     tags: ['autodocs'],

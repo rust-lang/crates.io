@@ -1,9 +1,8 @@
 <script module lang="ts">
-  import { defineMeta } from '@storybook/sveltekit';
-
+  import preview from '../../../.storybook/preview';
   import UnmaintainedBanner from './UnmaintainedBanner.svelte';
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'UnmaintainedBanner',
     component: UnmaintainedBanner,
     tags: ['autodocs'],

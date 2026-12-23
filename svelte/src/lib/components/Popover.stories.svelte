@@ -1,14 +1,15 @@
 <script module lang="ts">
   import type { Placement, Side } from '@floating-ui/dom';
 
-  import { defineMeta } from '@storybook/sveltekit';
+  import { createRawSnippet } from 'svelte';
 
+  import preview from '../../../.storybook/preview';
   import Popover from './Popover.svelte';
 
   const SIDES: Side[] = ['top', 'right', 'bottom', 'left'];
   const PLACEMENTS = SIDES.flatMap((side): Placement[] => [side, `${side}-start`, `${side}-end`]);
 
-  const { Story } = defineMeta({
+  const { Story } = preview.meta({
     title: 'Popover',
     component: Popover,
     tags: ['autodocs'],
@@ -19,6 +20,10 @@
       children: { table: { disable: true } },
     },
     args: {
+      // The template sets `open`, `anchor` and `children` itself. These values only satisfy the required props.
+      open: false,
+      anchor: undefined,
+      children: createRawSnippet(() => ({ render: () => '<p>Content</p>' })),
       placement: 'bottom-start',
       minWidthFromAnchor: false,
     },
