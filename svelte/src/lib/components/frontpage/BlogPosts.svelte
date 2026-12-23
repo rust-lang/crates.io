@@ -48,7 +48,7 @@
     {:else}
       <ul>
         {#each posts as post (post.url)}
-          {@const isNew = isNewPost(post)}
+          {let isNew = $derived(isNewPost(post))}
           <li>
             <a class="post" class:new={isNew} href={post.url} target="_blank" rel="external" data-test-blog-post>
               <span class="title">

@@ -177,7 +177,7 @@
   <div class="metadata" role="list" aria-label="Version metadata">
     <div class="metadata-row" role="presentation">
       {#if publishedBy}
-        {@const mismatched = !publishedBy.github_username_matches}
+        {let mismatched = $derived(!publishedBy.github_username_matches)}
         <span class="publisher" role="listitem">
           by
           <a href={resolve('/users/[user_id]', { user_id: publishedBy.login })}>

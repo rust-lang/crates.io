@@ -225,7 +225,7 @@
 
 <Panel data-test-owners>
   {#each teamOwners as team (team.id)}
-    {@const href = ownerHref(team)}
+    {let href = $derived(ownerHref(team))}
     <div class="row" data-test-owner-team={team.login}>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- resolve() is used above -->
       <a {href}>
@@ -247,8 +247,8 @@
     </div>
   {/each}
   {#each userOwners as user (user.id)}
-    {@const href = ownerHref(user)}
-    {@const mismatched = !user.github_username_matches}
+    {let href = $derived(ownerHref(user))}
+    {let mismatched = $derived(!user.github_username_matches)}
     <div class="row" data-test-owner-user={user.login}>
       <!-- eslint-disable-next-line svelte/no-navigation-without-resolve -->
       <a {href}>
