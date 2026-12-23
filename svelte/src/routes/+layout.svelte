@@ -5,6 +5,7 @@
 
   import favicon from '#lib/assets/cargo.png?w=48&format=png&quality=80&imagetools';
   import appleTouchIcon from '#lib/assets/cargo.png?w=180&format=png&quality=80&imagetools';
+  import ChristmasFooter from '#lib/christmas/ChristmasFooter.svelte';
   import ChristmasHeader from '#lib/christmas/ChristmasHeader.svelte';
   import { ColorSchemeState, setColorScheme } from '#lib/color-scheme.svelte.ts';
   import Footer from '#lib/components/Footer.svelte';
@@ -127,6 +128,7 @@
   </div>
 </main>
 
+<ChristmasFooter />
 <Footer />
 
 <style>
