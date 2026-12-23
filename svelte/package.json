@@ -68,7 +68,7 @@
     "msw": "3.0.12",
     "playwright": "1.66.1",
     "storybook": "11.0.7",
-    "svelte": "5.61.1",
+    "svelte": "5.62.0",
     "svelte-check": "4.8.1",
     "typescript": "6.0.3",
     "vite": "8.4.4",
