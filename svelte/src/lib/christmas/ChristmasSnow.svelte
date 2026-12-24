@@ -1,6 +1,6 @@
 <!--
   @component
-  Lets it snow on the whole page.
+  Lets it snow on the whole page, and puts snow on the edges of its elements.
 
   Must come after the page header, content and footer, because `Snowfall.svelte` selects them as preceding siblings.
 -->
@@ -11,5 +11,6 @@
 {#if theme.active && theme.art}
   <svelte:boundary onerror={theme.onRenderError}>
     <theme.art.Snowfall />
+    <theme.art.SnowyEdges />
   </svelte:boundary>
 {/if}
