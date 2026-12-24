@@ -56,6 +56,6 @@
 
   /* Without this, the positioned header would cover the progress bar. */
   :global(.progress-bar:has(~ .christmas-header)) {
-    z-index: 1;
+    z-index: 2;
   }
 </style>

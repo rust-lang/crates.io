@@ -22,7 +22,7 @@
     position: absolute;
     inset: 100% 0 auto;
     /* Lifts the snow over the main area. */
-    z-index: 1;
+    z-index: 2;
     pointer-events: none;
   }
 

@@ -10,6 +10,7 @@ test.describe('Acceptance | Christmas theme', { tag: '@acceptance' }, () => {
       await expect(page.locator('[data-test-christmas-header]')).toBeVisible();
       await expect(page.locator('[data-test-christmas-hills]')).toBeVisible();
       await expect(page.locator('[data-test-christmas-footer]')).toBeVisible();
+      await expect(page.locator('[data-test-christmas-snow]')).toBeVisible();
       await a11y.audit();
     });
 
@@ -19,6 +20,7 @@ test.describe('Acceptance | Christmas theme', { tag: '@acceptance' }, () => {
       await expect(page.locator('[data-test-christmas-header]')).toBeVisible();
       await expect(page.locator('[data-test-christmas-hills]')).toHaveCount(0);
       await expect(page.locator('[data-test-christmas-footer]')).toBeVisible();
+      await expect(page.locator('[data-test-christmas-snow]')).toBeVisible();
     });
   });
 
@@ -31,6 +33,7 @@ test.describe('Acceptance | Christmas theme', { tag: '@acceptance' }, () => {
       await expect(page.locator('[data-test-install-cargo-link]')).toBeVisible();
       await expect(page.locator('[data-test-christmas-header]')).toHaveCount(0);
       await expect(page.locator('[data-test-christmas-footer]')).toHaveCount(0);
+      await expect(page.locator('[data-test-christmas-snow]')).toHaveCount(0);
     });
   });
 });
