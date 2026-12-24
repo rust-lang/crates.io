@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "magic-string": "1.5.2",
-    "svelte": "5.62.0",
+    "svelte": "5.63.0",
     "zimmerframe": "1.1.5"
   },
   "devDependencies": {
