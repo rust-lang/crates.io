@@ -20,7 +20,7 @@ tempfile = "=3.27.0"
 tokio = { workspace = true, features = ["fs", "io-util"] }
 toml = "=1.2.3"
 tracing = "=0.1.45"
-zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
+zip-codec = "=0.0.21"
 
 [dev-dependencies]
 crates_io_env_vars = { path = "../crates_io_env_vars" }
@@ -31,3 +31,4 @@ flate2 = "=1.1.11"
 insta = { version = "=1.49.0", features = ["glob"] }
 tar = { version = "=0.4.47", default-features = false }
 tokio = { workspace = true, features = ["macros", "rt"] }
+zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }

@@ -60,7 +60,10 @@ impl BackgroundJob for DumpDb {
         let tarball = create_tarball(directory.path(), &tarball_prefix).await?;
 
         info!(path = ?directory.path(), "Creating zip file…");
-        let zip = spawn_blocking(move || create_zip(directory.path())).await??;
+        let zip = create_zip(directory.path()).await?;
+
+        // Free the disk space of the export before the uploads.
+        drop(directory);
 
         info!("Uploading tarball…");
         let tar_key = StorageKey::DbDumpTar;

@@ -7,11 +7,11 @@ use std::fs;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use tar_codec::{ArchiveBuilder, EntryMetadata, FilePayload, TarEncoder};
+use tar_codec::TarEncoder;
 use tempfile::NamedTempFile;
 use tokio::io::AsyncWriteExt;
 use tracing::debug;
-use zip::write::SimpleFileOptions;
+use zip_codec::{ArchiveBuilder, Builder, EntryMetadata, FilePayload, ZipEncoder};
 
 mod configuration;
 mod gen_scripts;
@@ -283,20 +283,7 @@ pub async fn create_tarball(
     debug!("Appending `{tarball_prefix:?}` directory to tarball…");
     tar.add_directory(tarball_prefix).await?;
 
-    for path in archive_paths(export_dir)? {
-        let name = tarball_prefix.join(&path);
-        debug!("Appending `{name:?}` to tarball…");
-        let source = export_dir.join(path);
-        if source.is_dir() {
-            tar.add_directory(name).await?;
-        } else {
-            let file = tokio::fs::File::open(source).await?;
-            let size = file.metadata().await?.len();
-            let payload = FilePayload::new(size, file);
-            tar.add_file(name, payload, EntryMetadata::default())
-                .await?;
-        }
-    }
+    add_export_dir(&mut tar, export_dir, tarball_prefix).await?;
 
     let mut encoder = tar.finish_into_inner().await?.into_inner();
     encoder.shutdown().await?;
@@ -305,25 +292,42 @@ pub async fn create_tarball(
 }
 
 /// Creates a zip file of the export directory.
-pub fn create_zip(export_dir: &Path) -> anyhow::Result<NamedTempFile> {
+pub async fn create_zip(export_dir: &Path) -> anyhow::Result<NamedTempFile> {
     debug!("Creating zip file…");
     let tempfile = NamedTempFile::new()?;
-    let mut zip = zip::ZipWriter::new(tempfile.as_file());
+    let file = tokio::fs::File::from_std(tempfile.reopen()?);
+    let mut zip = ZipEncoder::new(file).builder();
 
+    add_export_dir(&mut zip, export_dir, Path::new("")).await?;
+    zip.finish().await?;
+
+    Ok(tempfile)
+}
+
+/// Adds the contents of the export directory to `archive`, with all entries
+/// nested below `prefix`.
+async fn add_export_dir<B>(
+    archive: &mut Builder<B>,
+    export_dir: &Path,
+    prefix: &Path,
+) -> anyhow::Result<()>
+where
+    B: ArchiveBuilder<Error: std::error::Error + Send + Sync + 'static>,
+{
     for path in archive_paths(export_dir)? {
-        debug!("Appending `{path:?}` to zip file…");
-        let source = export_dir.join(&path);
+        let name = prefix.join(&path);
+        debug!("Appending `{name:?}` to archive…");
+        let source = export_dir.join(path);
         if source.is_dir() {
-            zip.add_directory_from_path(&path, SimpleFileOptions::default())?;
+            archive.add_directory(name).await?;
         } else {
-            zip.start_file_from_path(&path, SimpleFileOptions::default())?;
-            std::io::copy(&mut File::open(source)?, &mut zip)?;
+            let payload = FilePayload::from_path(source).await?;
+            let metadata = EntryMetadata::default();
+            archive.add_file(name, payload, metadata).await?;
         }
     }
 
-    zip.finish()?;
-
-    Ok(tempfile)
+    Ok(())
 }
 
 /// Lists the files and directories to archive, relative to `export_dir`, in
@@ -382,7 +386,9 @@ mod tests {
             fs::write(p.join(name), "").unwrap();
         }
         fs::create_dir(p.join("data")).unwrap();
-        fs::write(p.join("data").join("crates.csv"), "").unwrap();
+        // Large enough that the compressed data does not fit in one write buffer.
+        let crates_csv = (0..100_000).map(|id| format!("{id}\n")).collect::<String>();
+        fs::write(p.join("data").join("crates.csv"), &crates_csv).unwrap();
         fs::write(p.join("data").join("crate_owners.csv"), "").unwrap();
         fs::write(p.join("data").join("users.csv"), "").unwrap();
 
@@ -409,11 +415,11 @@ mod tests {
         ]
         "#);
 
-        let zip = create_zip(p).unwrap();
+        let zip = create_zip(p).await.unwrap();
         let file = File::open(zip.path()).unwrap();
         let reader = BufReader::new(file);
 
-        let archive = zip::ZipArchive::new(reader).unwrap();
+        let mut archive = zip::ZipArchive::new(reader).unwrap();
         let zip_paths = archive.file_names().collect::<Result<Vec<_>, _>>().unwrap();
         assert_debug_snapshot!(zip_paths, @r#"
         [
@@ -427,6 +433,10 @@ mod tests {
             "data/crate_owners.csv",
         ]
         "#);
+
+        let file = archive.by_name("data/crates.csv").unwrap();
+        // `assert_eq!` would print both large strings on failure.
+        assert!(std::io::read_to_string(file).unwrap() == crates_csv);
     }
 
     #[test]

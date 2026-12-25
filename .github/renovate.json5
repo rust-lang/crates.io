@@ -71,8 +71,10 @@
       groupName: 'diesel packages',
     },
     {
-      // `tar-codec` exposes `tar-framing` types, so their versions have to match.
-      matchDepNames: ['tar-codec', 'tar-framing'],
+      // `tar-codec` exposes `tar-framing` types, and `crates_io_database_dump` uses
+      // `tar-codec` and `zip-codec` through the same `archive-trait` types, so their
+      // versions have to match.
+      matchDepNames: ['tar-codec', 'tar-framing', 'zip-codec'],
       groupName: 'astral-codec packages',
     },
     {
