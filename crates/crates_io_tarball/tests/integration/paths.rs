@@ -171,6 +171,69 @@ async fn test_unsupported_path_characters() {
 }
 
 #[tokio::test]
+async fn test_trailing_dot_or_space() {
+    let process_file = async |path: &str, policy| {
+        let tarball = TarballBuilder::new()
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .add_file_with_raw_path(path, b"")
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, policy).await)
+    };
+
+    let process_dir = async |path: &str, policy| {
+        let tarball = TarballBuilder::new()
+            .add_dir_with_raw_path(path)
+            .add_file("foo-0.0.1/Cargo.toml", MANIFEST)
+            .build();
+
+        describe_result(process_tarball("foo-0.0.1", &*tarball, policy).await)
+    };
+
+    let path = "foo-0.0.1/src/lib.rs.";
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src/lib.rs.""#);
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src/lib.rs ";
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src/lib.rs ""#);
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src./lib.rs";
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src./lib.rs""#);
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src /lib.rs";
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src /lib.rs""#);
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/.../lib.rs";
+    assert_snapshot!(process_file(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/.../lib.rs""#);
+    assert_snapshot!(process_file(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src.";
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src.""#);
+    assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src./";
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src./""#);
+    assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
+
+    let path = "foo-0.0.1/src /";
+    assert_snapshot!(process_dir(path, STRICT).await, @r#"path component ends with a dot or space: "foo-0.0.1/src /""#);
+    assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
+
+    for name in [".gitignore", "a.b", "a b", " a", "..a", "a\u{a0}"] {
+        let file = format!("foo-0.0.1/{name}");
+        assert_eq!(process_file(&file, STRICT).await, "ok", "{file:?}");
+        assert_eq!(process_file(&file, LEGACY).await, "ok", "{file:?}");
+
+        let dir = format!("foo-0.0.1/{name}/");
+        assert_eq!(process_dir(&dir, STRICT).await, "ok", "{dir:?}");
+        assert_eq!(process_dir(&dir, LEGACY).await, "ok", "{dir:?}");
+    }
+}
+
+#[tokio::test]
 async fn test_path_length_limits() {
     let with_manifest = || TarballBuilder::new().add_file("foo-0.0.1/Cargo.toml", MANIFEST);
     let file = |path: &str| with_manifest().add_file(path, b"").build();
