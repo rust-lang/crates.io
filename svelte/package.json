@@ -33,14 +33,14 @@
     "@fontsource/fira-sans": "5.3.1",
     "@pierre/diffs": "1.7.3",
     "@pierre/trees": "1.5.0",
-    "@shikijs/themes": "4.6.1",
+    "@shikijs/themes": "4.8.2",
     "chart.js": "4.6.3",
     "date-fns": "4.4.0",
     "mermaid": "13.0.0",
     "micromark": "4.0.3",
     "micromark-extension-gfm": "3.0.0",
     "pretty-bytes": "7.2.0",
-    "shiki": "4.6.1",
+    "shiki": "4.8.2",
     "verkit": "0.5.0"
   },
   "devDependencies": {
