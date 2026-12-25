@@ -4,6 +4,7 @@ mod auth;
 mod basics;
 mod build_metadata;
 mod categories;
+mod concurrent_changes;
 mod deleted_crates;
 mod dependencies;
 mod edition;

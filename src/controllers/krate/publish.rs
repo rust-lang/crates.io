@@ -162,25 +162,12 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
 
     let mut conn = ctx.db_write().await?;
 
-    let deleted_crate: Option<(String, Timestamp)> = deleted_crates::table
-        .filter(canon_crate_name(deleted_crates::name).eq(canon_crate_name(&metadata.name)))
-        .filter(deleted_crates::available_at.gt(Timestamp::now()))
-        .select((deleted_crates::name, deleted_crates::available_at))
-        .first(&mut conn)
-        .await
-        .optional()?;
+    ensure_name_available(&metadata.name, &conn).await?;
 
-    if let Some(deleted_crate) = deleted_crate {
-        return Err(bad_request(format!(
-            "A crate with the name `{}` was recently deleted. Reuse of this name will be available after {}.",
-            deleted_crate.0,
-            deleted_crate.1.strftime("%FT%TZ")
-        )));
-    }
-
-    // this query should only be used for the endpoint scope calculation
-    // since a race condition there would only cause `publish-new` instead of
-    // `publish-update` to be used.
+    // The authorization and the limits below depend on whether the crate exists,
+    // but other requests can create or delete it during the upload. The
+    // transaction must therefore either update this exact crate or, if there is
+    // none, create a new one.
     let existing_crate: Option<Crate> = Crate::by_name(&metadata.name)
         .first::<Crate>(&mut conn)
         .await
@@ -497,7 +484,6 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         let keywords = keywords.iter().map(|s| s.as_str()).collect::<Vec<_>>();
         let categories = categories.iter().map(|s| s.as_str()).collect::<Vec<_>>();
 
-        // Persist the new crate, if it doesn't already exist
         let persist = NewCrate {
             name: &name,
             description: description.as_deref(),
@@ -513,24 +499,35 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             return Err(bad_request("cannot upload a crate with a reserved name"));
         }
 
-        let krate = if let Some(user) = auth.user() {
-            // To avoid race conditions, we try to insert
-            // first so we know whether to add an owner
-            let krate = match persist.create(conn, user.id).await.optional()? {
-                Some(krate) => krate,
-                None => persist.update(conn).await?,
-            };
+        let krate = if let Some(existing_crate) = &existing_crate {
+            let krate = persist.update(existing_crate.id, conn).await.optional()?;
+            krate.ok_or_else(|| {
+                let message = format!("crate `{name}` was deleted by another request during the upload");
+                custom(StatusCode::CONFLICT, message)
+            })?
+        } else if let Some(user) = auth.user() {
+            let krate = persist.create(conn, user.id).await.optional()?;
+            let krate = krate.ok_or_else(|| {
+                let message = format!("crate `{name}` was created by another request during the upload, please try again");
+                custom(StatusCode::CONFLICT, message)
+            })?;
 
+            // The insert waits for concurrent deletions of the crate and then
+            // reserves the name until this transaction ends. Checking after the
+            // insert therefore can't miss a deletion, unlike checking before it.
+            ensure_name_available(&name, conn).await?;
+
+            krate
+        } else {
+            return Err(internal("Trusted Publishing does not support creating new crates"));
+        };
+
+        if let Some(user) = auth.user() {
             let owners = krate.owners(conn).await?;
             if Rights::get(user, &*ctx.github, &owners, &ctx.config.token_encryption).await? < Rights::Publish {
                 return Err(custom(StatusCode::FORBIDDEN, MISSING_RIGHTS_ERROR_MESSAGE));
             }
-
-            krate
-        } else {
-            // Trusted Publishing does not support creating new crates
-            persist.update(conn).await?
-        };
+        }
 
         if krate.name != *name {
             return Err(bad_request(format_args!(
@@ -853,6 +850,27 @@ fn map_body_read_error(error: std::io::Error, incomplete_length: impl ToString) 
     } else {
         bad_request("failed to read request body")
     }
+}
+
+/// Returns an error if a crate with this name was deleted recently and the name
+/// can't be reused yet.
+async fn ensure_name_available(name: &str, mut conn: &AsyncPgConnection) -> AppResult<()> {
+    let deleted_crate: Option<(String, Timestamp)> = deleted_crates::table
+        .filter(canon_crate_name(deleted_crates::name).eq(canon_crate_name(name)))
+        .filter(deleted_crates::available_at.gt(Timestamp::now()))
+        .select((deleted_crates::name, deleted_crates::available_at))
+        .first(&mut conn)
+        .await
+        .optional()?;
+
+    if let Some((name, available_at)) = deleted_crate {
+        let available_at = available_at.strftime("%FT%TZ");
+        return Err(bad_request(format!(
+            "A crate with the name `{name}` was recently deleted. Reuse of this name will be available after {available_at}."
+        )));
+    }
+
+    Ok(())
 }
 
 #[instrument(skip_all)]

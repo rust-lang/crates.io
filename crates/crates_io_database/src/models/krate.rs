@@ -88,11 +88,14 @@ pub struct NewCrate<'a> {
 }
 
 impl NewCrate<'_> {
-    pub async fn update(&self, mut conn: &AsyncPgConnection) -> QueryResult<Crate> {
+    /// Updates the metadata of the crate with the given ID.
+    ///
+    /// The name and the limits of the crate stay unchanged. Returns
+    /// [`diesel::NotFound`] if the crate does not exist.
+    pub async fn update(&self, crate_id: i32, mut conn: &AsyncPgConnection) -> QueryResult<Crate> {
         use diesel::update;
 
-        update(crates::table)
-            .filter(canon_crate_name(crates::name).eq(canon_crate_name(self.name)))
+        update(crates::table.find(crate_id))
             .set((
                 crates::description.eq(self.description),
                 crates::homepage.eq(self.homepage),
