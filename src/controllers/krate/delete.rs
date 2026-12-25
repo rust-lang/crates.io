@@ -146,7 +146,7 @@ pub async fn delete_crate(
         };
 
         let sparse_index_job = jobs::SyncToSparseIndex::new(&krate.name);
-        let delete_from_storage_job = jobs::DeleteCrateFromStorage::new(path.name);
+        let delete_from_storage_job = jobs::DeleteCrateFromStorage::new(krate.name.clone());
 
         tokio::try_join!(
             sync_git_index,
