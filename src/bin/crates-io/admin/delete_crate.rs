@@ -1,5 +1,5 @@
 use super::dialoguer;
-use anyhow::Context;
+use anyhow::{Context, ensure};
 use colored::Colorize;
 use crates_io::controllers::krate::delete::max_downloads;
 use crates_io::db;
@@ -58,8 +58,12 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
 ///
 /// Asks for confirmation first, unless [`Opts::yes`] is set.
 ///
-/// Returns an error if a crate or user lookup or the confirmation prompt
-/// fails. A failed deletion or job insertion is only logged as a warning.
+/// If a deletion fails, the command skips the background jobs for that crate,
+/// because they would remove the files of a crate that still exists. It then
+/// continues with the other crates.
+///
+/// Returns an error if a crate or user lookup, the confirmation prompt or any
+/// of the deletions fails. A failed job insertion is only logged as a warning.
 async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Result<()> {
     let mut crate_names = opts.crate_names;
     crate_names.sort();
@@ -93,6 +97,8 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
     let now = Timestamp::now();
     let available_at = now + SignedDuration::from_hours(opts.availability_delay);
 
+    let mut failed_names = Vec::new();
+
     for name in &crate_names {
         if let Some(crate_info) = existing_crates.iter().find(|info| info.name == *name) {
             let id = crate_info.id;
@@ -112,6 +118,8 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
 
             if let Err(error) = result {
                 warn!(%id, "{name}: Failed to delete crate from the database: {error}");
+                failed_names.push(name.as_str());
+                continue;
             };
         } else {
             info!("{name}: Skipped missing crate");
@@ -130,6 +138,12 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
             warn!("{name}: Failed to enqueue background job: {error}");
         }
     }
+
+    let failed_names = failed_names.join(", ");
+    ensure!(
+        failed_names.is_empty(),
+        "Failed to delete crates from the database: {failed_names}"
+    );
 
     Ok(())
 }
@@ -232,7 +246,7 @@ fn rev_deps_subquery() -> _ {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use claims::assert_ok;
+    use claims::{assert_err, assert_ok};
     use crates_io_test_db::TestDatabase;
     use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
     use crates_io_worker::schema::background_jobs;
@@ -333,16 +347,14 @@ mod tests {
             lock_bar.execute(other_conn).await?;
             delete_crates(&mut conn, opts).await
         });
-        assert_ok!(result.await);
+        let error = assert_err!(result.await);
+        assert_snapshot!(error, @"Failed to delete crates from the database: bar");
 
         assert_eq!(crate_names(&mut conn).await, ["bar"]);
         assert_eq!(deleted_crate_names(&mut conn).await, ["foo"]);
         assert_snapshot!(enqueued_jobs(&mut conn).await, @r#"
-        delete_crate_from_storage {"name":"bar"}
         delete_crate_from_storage {"name":"foo"}
-        sync_to_git_index {"krate":"bar"}
         sync_to_git_index {"krate":"foo"}
-        sync_to_sparse_index {"krate":"bar"}
         sync_to_sparse_index {"krate":"foo"}
         "#);
     }
