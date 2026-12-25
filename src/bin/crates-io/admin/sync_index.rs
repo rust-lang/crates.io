@@ -153,7 +153,7 @@ async fn resolve_crate_names(conn: &mut AsyncPgConnection, opts: &Opts) -> Resul
 /// Normalizes a crate name the same way the database's `canon_crate_name()`
 /// function does, allowing user-provided names to be matched against the
 /// stored names regardless of case or `-`/`_` differences.
-fn canon(name: &str) -> String {
+pub(super) fn canon(name: &str) -> String {
     name.to_lowercase().replace('-', "_")
 }
 
