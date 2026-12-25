@@ -228,3 +228,145 @@ fn rev_deps_subquery() -> _ {
         .single_value()
         .assume_not_null()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use claims::assert_ok;
+    use crates_io_test_db::TestDatabase;
+    use crates_io_test_utils::builders::{CrateBuilder, UserBuilder};
+    use crates_io_worker::schema::background_jobs;
+    use insta::assert_snapshot;
+    use serde_json::Value;
+
+    /// Creates the crates and the `admin` user, who owns them and runs the command.
+    async fn create_crates(conn: &mut AsyncPgConnection, names: &[&str]) {
+        let user_id = assert_ok!(UserBuilder::new("admin").insert(conn).await);
+        for name in names {
+            CrateBuilder::new(name, user_id).expect_build(conn).await;
+        }
+    }
+
+    fn opts_for_names(names: &[&str]) -> Opts {
+        Opts {
+            crate_names: names.iter().map(ToString::to_string).collect(),
+            yes: true,
+            deleted_by: "admin".into(),
+            message: None,
+            availability_delay: 24,
+        }
+    }
+
+    async fn crate_names(conn: &mut AsyncPgConnection) -> Vec<String> {
+        let query = crates::table.select(crates::name).order(crates::name);
+        assert_ok!(query.load(conn).await)
+    }
+
+    async fn deleted_crate_names(conn: &mut AsyncPgConnection) -> Vec<String> {
+        let query = deleted_crates::table.select(deleted_crates::name);
+        assert_ok!(query.order(deleted_crates::name).load(conn).await)
+    }
+
+    /// Returns one line with the type and data for each enqueued job.
+    async fn enqueued_jobs(conn: &mut AsyncPgConnection) -> String {
+        let columns = (background_jobs::job_type, background_jobs::data);
+        let query = background_jobs::table.select(columns).order(columns);
+        let jobs: Vec<(String, Value)> = assert_ok!(query.load(conn).await);
+
+        let lines = jobs.iter().map(|(ty, data)| format!("{ty} {data}"));
+        lines.collect::<Vec<_>>().join("\n")
+    }
+
+    #[tokio::test]
+    async fn deletes_only_requested_crates() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        create_crates(&mut conn, &["bar", "foo"]).await;
+
+        assert_ok!(delete_crates(&mut conn, opts_for_names(&["foo"])).await);
+
+        assert_eq!(crate_names(&mut conn).await, ["bar"]);
+        assert_eq!(deleted_crate_names(&mut conn).await, ["foo"]);
+        assert_snapshot!(enqueued_jobs(&mut conn).await, @r#"
+        delete_crate_from_storage {"name":"foo"}
+        sync_to_git_index {"krate":"foo"}
+        sync_to_sparse_index {"krate":"foo"}
+        "#);
+    }
+
+    /// The jobs clean up index entries and files that are left over from
+    /// crates that no longer exist in the database.
+    #[tokio::test]
+    async fn enqueues_jobs_for_missing_crates() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        create_crates(&mut conn, &["bar"]).await;
+
+        assert_ok!(delete_crates(&mut conn, opts_for_names(&["foo"])).await);
+
+        assert_eq!(crate_names(&mut conn).await, ["bar"]);
+        assert!(deleted_crate_names(&mut conn).await.is_empty());
+        assert_snapshot!(enqueued_jobs(&mut conn).await, @r#"
+        delete_crate_from_storage {"name":"foo"}
+        sync_to_git_index {"krate":"foo"}
+        sync_to_sparse_index {"krate":"foo"}
+        "#);
+    }
+
+    /// Another transaction holds a lock on `bar`, so its deletion runs into the
+    /// lock timeout and the crate still exists after the command.
+    #[tokio::test]
+    async fn failed_database_deletion() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        create_crates(&mut conn, &["bar", "foo"]).await;
+
+        let set_timeout = diesel::sql_query("SET lock_timeout = '100ms'");
+        assert_ok!(set_timeout.execute(&mut conn).await);
+
+        let bar = crates::table.filter(crates::name.eq("bar"));
+        let lock_bar = bar.select(crates::id).for_update();
+        let opts = opts_for_names(&["bar", "foo"]);
+
+        let mut other_conn = test_db.async_connect().await;
+        let result = other_conn.transaction(async |other_conn| {
+            lock_bar.execute(other_conn).await?;
+            delete_crates(&mut conn, opts).await
+        });
+        assert_ok!(result.await);
+
+        assert_eq!(crate_names(&mut conn).await, ["bar"]);
+        assert_eq!(deleted_crate_names(&mut conn).await, ["foo"]);
+        assert_snapshot!(enqueued_jobs(&mut conn).await, @r#"
+        delete_crate_from_storage {"name":"bar"}
+        delete_crate_from_storage {"name":"foo"}
+        sync_to_git_index {"krate":"bar"}
+        sync_to_git_index {"krate":"foo"}
+        sync_to_sparse_index {"krate":"bar"}
+        sync_to_sparse_index {"krate":"foo"}
+        "#);
+    }
+
+    /// Index paths are lowercase, so the index sync jobs for `foobaz` affect
+    /// the index entry of `FooBaz`.
+    #[tokio::test]
+    async fn different_name_spelling() {
+        let test_db = TestDatabase::new();
+        let mut conn = test_db.async_connect().await;
+        create_crates(&mut conn, &["Foo-Bar", "FooBaz"]).await;
+
+        let opts = opts_for_names(&["foo_bar", "foobaz"]);
+        assert_ok!(delete_crates(&mut conn, opts).await);
+
+        assert_eq!(crate_names(&mut conn).await, ["Foo-Bar", "FooBaz"]);
+        assert!(deleted_crate_names(&mut conn).await.is_empty());
+        assert_snapshot!(enqueued_jobs(&mut conn).await, @r#"
+        delete_crate_from_storage {"name":"foo_bar"}
+        delete_crate_from_storage {"name":"foobaz"}
+        sync_to_git_index {"krate":"foo_bar"}
+        sync_to_git_index {"krate":"foobaz"}
+        sync_to_sparse_index {"krate":"foo_bar"}
+        sync_to_sparse_index {"krate":"foobaz"}
+        "#);
+    }
+}
