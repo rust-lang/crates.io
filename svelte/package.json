@@ -57,7 +57,7 @@
     "@sveltejs/adapter-static": "4.0.2",
     "@sveltejs/enhanced-img": "1.0.2",
     "@sveltejs/kit": "3.6.0",
-    "@sveltejs/vite-plugin-svelte": "7.3.3",
+    "@sveltejs/vite-plugin-svelte": "7.4.0",
     "@types/node": "26.6.12",
     "@unocss/preset-icons": "66.14.0",
     "@unocss/transformer-directives": "66.14.0",
