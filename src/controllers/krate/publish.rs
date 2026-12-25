@@ -162,21 +162,7 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
 
     let mut conn = ctx.db_write().await?;
 
-    let deleted_crate: Option<(String, Timestamp)> = deleted_crates::table
-        .filter(canon_crate_name(deleted_crates::name).eq(canon_crate_name(&metadata.name)))
-        .filter(deleted_crates::available_at.gt(Timestamp::now()))
-        .select((deleted_crates::name, deleted_crates::available_at))
-        .first(&mut conn)
-        .await
-        .optional()?;
-
-    if let Some(deleted_crate) = deleted_crate {
-        return Err(bad_request(format!(
-            "A crate with the name `{}` was recently deleted. Reuse of this name will be available after {}.",
-            deleted_crate.0,
-            deleted_crate.1.strftime("%FT%TZ")
-        )));
-    }
+    ensure_name_available(&metadata.name, &conn).await?;
 
     // this query should only be used for the endpoint scope calculation
     // since a race condition there would only cause `publish-new` instead of
@@ -853,6 +839,27 @@ fn map_body_read_error(error: std::io::Error, incomplete_length: impl ToString) 
     } else {
         bad_request("failed to read request body")
     }
+}
+
+/// Returns an error if a crate with this name was deleted recently and the name
+/// can't be reused yet.
+async fn ensure_name_available(name: &str, mut conn: &AsyncPgConnection) -> AppResult<()> {
+    let deleted_crate: Option<(String, Timestamp)> = deleted_crates::table
+        .filter(canon_crate_name(deleted_crates::name).eq(canon_crate_name(name)))
+        .filter(deleted_crates::available_at.gt(Timestamp::now()))
+        .select((deleted_crates::name, deleted_crates::available_at))
+        .first(&mut conn)
+        .await
+        .optional()?;
+
+    if let Some((name, available_at)) = deleted_crate {
+        let available_at = available_at.strftime("%FT%TZ");
+        return Err(bad_request(format!(
+            "A crate with the name `{name}` was recently deleted. Reuse of this name will be available after {available_at}."
+        )));
+    }
+
+    Ok(())
 }
 
 #[instrument(skip_all)]
