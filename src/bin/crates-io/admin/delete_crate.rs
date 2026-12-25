@@ -1,4 +1,5 @@
 use super::dialoguer;
+use super::sync_index::canon;
 use anyhow::{Context, ensure};
 use colored::Colorize;
 use crates_io::controllers::krate::delete::max_downloads;
@@ -6,6 +7,7 @@ use crates_io::db;
 use crates_io::models::{NewDeletedCrate, users_by_username};
 use crates_io::schema::{crate_downloads, crates, deleted_crates, users};
 use crates_io::worker::jobs;
+use crates_io_database::fns::canon_crate_name;
 use crates_io_database::schema::dependencies;
 use crates_io_worker::BackgroundJob;
 use diesel::dsl::{count_star, sql};
@@ -58,6 +60,11 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
 ///
 /// Asks for confirmation first, unless [`Opts::yes`] is set.
 ///
+/// If a name only matches an existing crate with a different spelling, the
+/// command skips the name, because the background jobs could remove the index
+/// entry of that crate. For names without any matching crate, it still enqueues
+/// the jobs to clean up leftover index entries and files.
+///
 /// If a deletion fails, the command skips the background jobs for that crate,
 /// because they would remove the files of a crate that still exists. It then
 /// continues with the other crates.
@@ -68,11 +75,19 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
     let mut crate_names = opts.crate_names;
     crate_names.sort();
 
+    let canon_names = crate_names.iter().map(|name| canon(name));
     let existing_crates = CrateInfo::query()
-        .filter(crates::name.eq_any(&crate_names))
+        .filter(canon_crate_name(crates::name).eq_any(canon_names))
         .load(conn)
         .await
         .context("Failed to look up crate name from the database")?;
+
+    let find_crate = |name: &str| {
+        let canon_name = canon(name);
+        existing_crates
+            .iter()
+            .find(|info| canon(&info.name) == canon_name)
+    };
 
     let deleted_by_id: i32 = users_by_username(&opts.deleted_by)
         .select(users::id)
@@ -83,8 +98,9 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
     println!("Deleting the following crates:");
     println!();
     for name in &crate_names {
-        match existing_crates.iter().find(|info| info.name == *name) {
-            Some(info) => println!(" - {} ({info})", name.bold()),
+        match find_crate(name) {
+            Some(info) if info.name == *name => println!(" - {} ({info})", name.bold()),
+            Some(info) => println!(" - {name} (⚠️ skipped, the crate is named `{}`)", info.name),
             None => println!(" - {name} (⚠️ crate not found)"),
         }
     }
@@ -100,7 +116,8 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
     let mut failed_names = Vec::new();
 
     for name in &crate_names {
-        if let Some(crate_info) = existing_crates.iter().find(|info| info.name == *name) {
+        let existing_crate = find_crate(name);
+        if let Some(crate_info) = existing_crate.filter(|info| info.name == *name) {
             let id = crate_info.id;
 
             let deleted_crate = NewDeletedCrate::builder(name)
@@ -121,6 +138,9 @@ async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Resu
                 failed_names.push(name.as_str());
                 continue;
             };
+        } else if let Some(crate_info) = existing_crate {
+            warn!("{name}: Skipped, the crate is named `{}`", crate_info.name);
+            continue;
         } else {
             info!("{name}: Skipped missing crate");
         };
@@ -359,7 +379,7 @@ mod tests {
         "#);
     }
 
-    /// Index paths are lowercase, so the index sync jobs for `foobaz` affect
+    /// Index paths are lowercase, so index sync jobs for `foobaz` would remove
     /// the index entry of `FooBaz`.
     #[tokio::test]
     async fn different_name_spelling() {
@@ -372,13 +392,6 @@ mod tests {
 
         assert_eq!(crate_names(&mut conn).await, ["Foo-Bar", "FooBaz"]);
         assert!(deleted_crate_names(&mut conn).await.is_empty());
-        assert_snapshot!(enqueued_jobs(&mut conn).await, @r#"
-        delete_crate_from_storage {"name":"foo_bar"}
-        delete_crate_from_storage {"name":"foobaz"}
-        sync_to_git_index {"krate":"foo_bar"}
-        sync_to_git_index {"krate":"foobaz"}
-        sync_to_sparse_index {"krate":"foo_bar"}
-        sync_to_sparse_index {"krate":"foobaz"}
-        "#);
+        assert_snapshot!(enqueued_jobs(&mut conn).await, @"");
     }
 }
