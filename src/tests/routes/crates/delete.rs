@@ -156,6 +156,46 @@ async fn test_happy_path_really_old_crate() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Crate lookups ignore case and treat `-` and `_` as equal, so the name in the
+/// URL can differ from the name that the crate was published with.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_different_name_spelling() -> anyhow::Result<()> {
+    let (app, anon, user) = TestApp::full().with_git_index().with_user().await;
+    let upstream = app.upstream_index();
+
+    publish_crate(&user, "Foo-Bar").await;
+
+    assert_crate_exists(&anon, "Foo-Bar", true).await;
+    assert!(upstream.crate_exists("Foo-Bar")?);
+    assert_snapshot!(app.stored_files().await.join("\n"), @"
+    crates/Foo-Bar/Foo-Bar-1.0.0.crate
+    crates/Foo-Bar/Foo-Bar-1.0.0.zip
+    crates/Foo-Bar/Foo-Bar-1.0.0.zip.json
+    index/fo/o-/foo-bar
+    rss/crates.xml
+    rss/crates/Foo-Bar.xml
+    rss/updates.xml
+    ");
+
+    let response = delete_crate(&user, "foo_bar").await;
+    assert_snapshot!(response.status(), @"204 No Content");
+    assert!(response.body().is_empty());
+
+    // Assert that the crate no longer exists
+    assert_crate_exists(&anon, "Foo-Bar", false).await;
+    assert!(!upstream.crate_exists("Foo-Bar")?);
+    assert_snapshot!(app.stored_files().await.join("\n"), @"
+    crates/Foo-Bar/Foo-Bar-1.0.0.crate
+    crates/Foo-Bar/Foo-Bar-1.0.0.zip
+    crates/Foo-Bar/Foo-Bar-1.0.0.zip.json
+    rss/crates.xml
+    rss/crates/Foo-Bar.xml
+    rss/updates.xml
+    ");
+
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_no_auth() -> anyhow::Result<()> {
     let (_app, anon, user) = TestApp::full().with_user().await;
