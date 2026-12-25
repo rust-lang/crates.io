@@ -54,7 +54,7 @@
     "@storybook/addon-docs": "11.0.7",
     "@storybook/addon-vitest": "11.0.7",
     "@storybook/sveltekit": "11.0.7",
-    "@sveltejs/adapter-static": "4.0.1",
+    "@sveltejs/adapter-static": "4.0.2",
     "@sveltejs/enhanced-img": "1.0.2",
     "@sveltejs/kit": "3.6.0",
     "@sveltejs/vite-plugin-svelte": "7.3.3",
