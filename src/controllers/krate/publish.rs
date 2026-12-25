@@ -507,10 +507,17 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             })?
         } else if let Some(user) = auth.user() {
             let krate = persist.create(conn, user.id).await.optional()?;
-            krate.ok_or_else(|| {
+            let krate = krate.ok_or_else(|| {
                 let message = format!("crate `{name}` was created by another request during the upload, please try again");
                 custom(StatusCode::CONFLICT, message)
-            })?
+            })?;
+
+            // The insert waits for concurrent deletions of the crate and then
+            // reserves the name until this transaction ends. Checking after the
+            // insert therefore can't miss a deletion, unlike checking before it.
+            ensure_name_available(&name, conn).await?;
+
+            krate
         } else {
             return Err(internal("Trusted Publishing does not support creating new crates"));
         };

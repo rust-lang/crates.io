@@ -109,8 +109,9 @@ async fn test_crate_created_and_deleted_during_upload() -> anyhow::Result<()> {
         delete_crate(&owner).await;
     })
     .await;
-    assert_snapshot!(response.status(), @"200 OK");
-    assert_eq!(crate_owners(&app).await?, ["other"]);
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_that!(response.text(), contains_substring("was recently deleted"));
+    assert_that!(crate_owners(&app).await?, is_empty());
 
     Ok(())
 }
