@@ -27,12 +27,11 @@ mod vcs_info;
 
 const DEFAULT_BUF_SIZE: usize = 128 * 1024;
 
-/// Characters that new publishes must not use in paths.
+/// Visible characters that new publishes must not use in paths.
 ///
 /// Windows treats `\` as a path separator and `:` as part of a drive prefix or
-/// an alternate data stream name. U+FEFF is invisible, and at the start of a
-/// file name it can be mistaken for a byte order mark.
-const UNSUPPORTED_PATH_CHARS: [char; 3] = ['\\', ':', '\u{feff}'];
+/// an alternate data stream name. It does not allow `<>"|?*` in file names.
+const UNSUPPORTED_PATH_CHARS: [char; 8] = ['\\', ':', '<', '>', '"', '|', '?', '*'];
 
 /// Maximum length in bytes of a single path component. This matches
 /// `NAME_MAX` on Linux and macOS, and such names also fit the 255 UTF-16 code
@@ -251,10 +250,7 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
 
         check_path_length(path_str)?;
 
-        if let Some(character) = path_str
-            .chars()
-            .find(|c| UNSUPPORTED_PATH_CHARS.contains(c))
-        {
+        if let Some(character) = path_str.chars().find(|&c| is_unsupported_path_char(c)) {
             let path = path_str.clone();
             let error = TarballError::UnsupportedPathCharacter { path, character };
             policy.enforce_rule(pkg_name, error)?;
@@ -398,6 +394,43 @@ fn is_canonical_dir_path(path: &str) -> bool {
 /// Files must name something below the package root.
 fn is_canonical_file_path(path: &str) -> bool {
     path.contains('/') && has_canonical_names(path)
+}
+
+/// Returns whether new publishes must not use this character in paths.
+///
+/// This includes all control characters. Windows does not allow U+0001 to U+001F
+/// in file names, and terminals can interpret control characters as commands.
+fn is_unsupported_path_char(c: char) -> bool {
+    c.is_control() || is_invisible(c) || UNSUPPORTED_PATH_CHARS.contains(&c)
+}
+
+/// Returns whether a character is invisible or changes the text direction, so
+/// that two different paths can look the same.
+///
+/// These are the characters with the Unicode property
+/// `Default_Ignorable_Code_Point` and the line and paragraph separators U+2028
+/// and U+2029. Variation selectors are not included, because emoji in file names
+/// use them.
+fn is_invisible(c: char) -> bool {
+    matches!(c,
+        '\u{ad}'
+        | '\u{34f}'
+        | '\u{61c}'
+        | '\u{115f}'..='\u{1160}'
+        | '\u{17b4}'..='\u{17b5}'
+        | '\u{180e}'
+        | '\u{200b}'..='\u{200f}'
+        | '\u{2028}'..='\u{202e}'
+        | '\u{2060}'..='\u{206f}'
+        | '\u{3164}'
+        | '\u{feff}'
+        | '\u{ffa0}'
+        | '\u{fff0}'..='\u{fff8}'
+        | '\u{1bca0}'..='\u{1bca3}'
+        | '\u{1d173}'..='\u{1d17a}'
+        | '\u{e0000}'..='\u{e00ff}'
+        | '\u{e01f0}'..='\u{e0fff}'
+    )
 }
 
 /// Rejects overly long path components and paths.

@@ -168,6 +168,37 @@ async fn test_unsupported_path_characters() {
     let path = "foo-0.0.1/a:b/";
     assert_snapshot!(process_dir(path, STRICT).await, @r#"path contains unsupported character ':': "foo-0.0.1/a:b/""#);
     assert_snapshot!(process_dir(path, LEGACY).await, @"ok");
+
+    for character in "<>\"|?*".chars() {
+        let path = format!("foo-0.0.1/a{character}b/lib.rs");
+        let error = format!("path contains unsupported character {character:?}: {path:?}");
+        assert_eq!(process_file(&path, STRICT).await, error);
+        assert_eq!(process_file(&path, LEGACY).await, "ok");
+    }
+
+    for character in "\u{1}\n\u{1b}\u{1f}\u{7f}\u{80}\u{9f}".chars() {
+        let path = format!("foo-0.0.1/a{character}b.rs");
+        let error = format!("path contains unsupported character {character:?}: {path:?}");
+        assert_eq!(process_file(&path, STRICT).await, error);
+        assert_eq!(process_file(&path, LEGACY).await, "ok");
+    }
+
+    // Soft hyphen, zero-width joiner, line separator, right-to-left override,
+    // word joiner, Hangul filler and a tag character
+    for character in "\u{ad}\u{200d}\u{2028}\u{202e}\u{2060}\u{3164}\u{e0061}".chars() {
+        let path = format!("foo-0.0.1/a{character}b.rs");
+        let error = format!("path contains unsupported character {character:?}: {path:?}");
+        assert_eq!(process_file(&path, STRICT).await, error);
+        assert_eq!(process_file(&path, LEGACY).await, "ok");
+    }
+
+    // Emoji names use variation selectors, and macOS puts a narrow no-break
+    // space in screenshot names.
+    for name in ["\u{2764}\u{fe0f}.png", "Screenshot 9.41\u{202f}AM.png"] {
+        let path = format!("foo-0.0.1/{name}");
+        assert_eq!(process_file(&path, STRICT).await, "ok");
+        assert_eq!(process_file(&path, LEGACY).await, "ok");
+    }
 }
 
 #[tokio::test]
