@@ -50,18 +50,29 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
         .await
         .context("Failed to establish database connection")?;
 
+    delete_crates(&mut conn, opts).await
+}
+
+/// Deletes the crates selected by `opts` from the database and enqueues the
+/// background jobs that remove them from the indexes and the storage.
+///
+/// Asks for confirmation first, unless [`Opts::yes`] is set.
+///
+/// Returns an error if a crate or user lookup or the confirmation prompt
+/// fails. A failed deletion or job insertion is only logged as a warning.
+async fn delete_crates(conn: &mut AsyncPgConnection, opts: Opts) -> anyhow::Result<()> {
     let mut crate_names = opts.crate_names;
     crate_names.sort();
 
     let existing_crates = CrateInfo::query()
         .filter(crates::name.eq_any(&crate_names))
-        .load(&mut conn)
+        .load(conn)
         .await
         .context("Failed to look up crate name from the database")?;
 
     let deleted_by_id: i32 = users_by_username(&opts.deleted_by)
         .select(users::id)
-        .first(&mut conn)
+        .first(conn)
         .await
         .context("Failed to look up `--deleted-by` user from the database")?;
 
@@ -112,9 +123,9 @@ pub async fn run(opts: Opts) -> anyhow::Result<()> {
         let delete_from_storage_job = jobs::DeleteCrateFromStorage::new(name.into());
 
         if let Err(error) = tokio::try_join!(
-            git_index_job.enqueue(&conn),
-            sparse_index_job.enqueue(&conn),
-            delete_from_storage_job.enqueue(&conn),
+            git_index_job.enqueue(conn),
+            sparse_index_job.enqueue(conn),
+            delete_from_storage_job.enqueue(conn),
         ) {
             warn!("{name}: Failed to enqueue background job: {error}");
         }
