@@ -89,8 +89,9 @@ async fn test_crate_deleted_during_upload() -> anyhow::Result<()> {
 
     let during_upload = delete_crate(&owner);
     let response = publish_with_paused_upload(&other_user, "2.0.0", during_upload).await;
-    assert_snapshot!(response.status(), @"200 OK");
-    assert_eq!(crate_owners(&app).await?, ["other"]);
+    assert_snapshot!(response.status(), @"409 Conflict");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"crate `bar` was deleted by another request during the upload"}]}"#);
+    assert_that!(crate_owners(&app).await?, is_empty());
 
     Ok(())
 }
@@ -139,8 +140,8 @@ async fn test_crate_deleted_during_trustpub_upload() -> anyhow::Result<()> {
 
     let during_upload = delete_crate(&owner);
     let response = publish_with_paused_upload(&trustpub_client, "2.0.0", during_upload).await;
-    assert_snapshot!(response.status(), @"404 Not Found");
-    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"Not Found"}]}"#);
+    assert_snapshot!(response.status(), @"409 Conflict");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"crate `bar` was deleted by another request during the upload"}]}"#);
     assert_that!(crate_owners(&app).await?, is_empty());
 
     Ok(())
@@ -156,7 +157,8 @@ async fn test_crate_created_during_upload() {
         user.publish_crate(pb).await.good();
     })
     .await;
-    assert_snapshot!(response.status(), @"200 OK");
+    assert_snapshot!(response.status(), @"409 Conflict");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"crate `bar` was created by another request during the upload, please try again"}]}"#);
 }
 
 /// A token that can only create new crates publishes the first two versions of a
@@ -172,5 +174,6 @@ async fn test_crate_created_during_upload_with_publish_new_token() {
         token.publish_crate(pb).await.good();
     })
     .await;
-    assert_snapshot!(response.status(), @"200 OK");
+    assert_snapshot!(response.status(), @"409 Conflict");
+    assert_snapshot!(response.text(), @r#"{"errors":[{"detail":"crate `bar` was created by another request during the upload, please try again"}]}"#);
 }

@@ -164,9 +164,10 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
 
     ensure_name_available(&metadata.name, &conn).await?;
 
-    // this query should only be used for the endpoint scope calculation
-    // since a race condition there would only cause `publish-new` instead of
-    // `publish-update` to be used.
+    // The authorization and the limits below depend on whether the crate exists,
+    // but other requests can create or delete it during the upload. The
+    // transaction must therefore either update this exact crate or, if there is
+    // none, create a new one.
     let existing_crate: Option<Crate> = Crate::by_name(&metadata.name)
         .first::<Crate>(&mut conn)
         .await
@@ -483,7 +484,6 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
         let keywords = keywords.iter().map(|s| s.as_str()).collect::<Vec<_>>();
         let categories = categories.iter().map(|s| s.as_str()).collect::<Vec<_>>();
 
-        // Persist the new crate, if it doesn't already exist
         let persist = NewCrate {
             name: &name,
             description: description.as_deref(),
@@ -499,24 +499,28 @@ pub async fn publish(ctx: ServerContext, req: Parts, body: Body) -> AppResult<Js
             return Err(bad_request("cannot upload a crate with a reserved name"));
         }
 
-        let krate = if let Some(user) = auth.user() {
-            // To avoid race conditions, we try to insert
-            // first so we know whether to add an owner
-            let krate = match persist.create(conn, user.id).await.optional()? {
-                Some(krate) => krate,
-                None => persist.update(conn).await?,
-            };
+        let krate = if let Some(existing_crate) = &existing_crate {
+            let krate = persist.update(existing_crate.id, conn).await.optional()?;
+            krate.ok_or_else(|| {
+                let message = format!("crate `{name}` was deleted by another request during the upload");
+                custom(StatusCode::CONFLICT, message)
+            })?
+        } else if let Some(user) = auth.user() {
+            let krate = persist.create(conn, user.id).await.optional()?;
+            krate.ok_or_else(|| {
+                let message = format!("crate `{name}` was created by another request during the upload, please try again");
+                custom(StatusCode::CONFLICT, message)
+            })?
+        } else {
+            return Err(internal("Trusted Publishing does not support creating new crates"));
+        };
 
+        if let Some(user) = auth.user() {
             let owners = krate.owners(conn).await?;
             if Rights::get(user, &*ctx.github, &owners, &ctx.config.token_encryption).await? < Rights::Publish {
                 return Err(custom(StatusCode::FORBIDDEN, MISSING_RIGHTS_ERROR_MESSAGE));
             }
-
-            krate
-        } else {
-            // Trusted Publishing does not support creating new crates
-            persist.update(conn).await?
-        };
+        }
 
         if krate.name != *name {
             return Err(bad_request(format_args!(
