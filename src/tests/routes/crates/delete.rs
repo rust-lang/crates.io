@@ -185,11 +185,7 @@ async fn test_different_name_spelling() -> anyhow::Result<()> {
     assert_crate_exists(&anon, "Foo-Bar", false).await;
     assert!(!upstream.crate_exists("Foo-Bar")?);
     assert_snapshot!(app.stored_files().await.join("\n"), @"
-    crates/Foo-Bar/Foo-Bar-1.0.0.crate
-    crates/Foo-Bar/Foo-Bar-1.0.0.zip
-    crates/Foo-Bar/Foo-Bar-1.0.0.zip.json
     rss/crates.xml
-    rss/crates/Foo-Bar.xml
     rss/updates.xml
     ");
 
