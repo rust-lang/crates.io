@@ -9,7 +9,7 @@ workspace = true
 
 [dependencies]
 axum = { version = "=0.8.9", features = ["macros"] }
-axum-extra = { version = "=0.12.6", features = ["cookie-signed"] }
+axum-extra = { version = "=0.12.7", features = ["cookie-signed"] }
 base64 = "=0.23.1"
 cookie = { version = "=0.18.4", features = ["secure"] }
 parking_lot = "=0.13.0"
