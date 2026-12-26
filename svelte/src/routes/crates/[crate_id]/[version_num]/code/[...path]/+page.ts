@@ -1,6 +1,6 @@
-import { resolve } from '$app/paths';
 import { redirect } from '@sveltejs/kit';
 
+import { codeHref } from '#lib/utils/source-href.ts';
 import { redirectTarget } from './redirect-target';
 
 export async function load({ params, parent }) {
@@ -12,14 +12,7 @@ export async function load({ params, parent }) {
   if (manifest) {
     let target = redirectTarget(manifest.files, params.path);
     if (target) {
-      redirect(
-        307,
-        resolve('/crates/[crate_id]/[version_num]/code/[...path]', {
-          crate_id: crate.id,
-          version_num: version.num,
-          path: target.path,
-        }),
-      );
+      redirect(307, codeHref(crate.id, version.num, target.path));
     }
   }
 

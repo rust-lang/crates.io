@@ -2,6 +2,8 @@ import type { ResolvedPathname, RouteId } from '$app/types';
 
 import { resolve } from '$app/paths';
 
+import { codeHref } from '#lib/utils/source-href.ts';
+
 /**
  * Builds the version switcher's link to `version_num`. It keeps the current
  * subpage, including the file path in the code browser, and links to the
@@ -18,8 +20,7 @@ export function versionHref(
       return resolve('/crates/[crate_id]/[version_num]/dependencies', { crate_id, version_num });
     }
     case '/crates/[crate_id]/[version_num]/code/[...path]': {
-      let path = params.path ?? '';
-      return resolve('/crates/[crate_id]/[version_num]/code/[...path]', { crate_id, version_num, path });
+      return codeHref(crate_id, version_num, params.path ?? '');
     }
     default: {
       return resolve('/crates/[crate_id]/[version_num]', { crate_id, version_num });
