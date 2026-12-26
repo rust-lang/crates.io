@@ -11,7 +11,7 @@ workspace = true
 
 [dependencies]
 serde = { version = "=1.0.230", features = ["derive"] }
-thiserror = "=2.0.21"
+thiserror = "=2.0.23"
 toml = { version = "=1.2.3", default-features = false, features = [
   "parse",
   "serde",

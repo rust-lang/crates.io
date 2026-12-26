@@ -160,7 +160,7 @@ sha2 = "=0.11.3"
 spdx = "=0.13.8"
 tar-codec = { version = "=0.0.22", default-features = false }
 tempfile = "=3.27.0"
-thiserror = "=2.0.21"
+thiserror = "=2.0.23"
 tikv-jemallocator = { version = "=0.8.0", features = ['unprefixed_malloc_on_supported_platforms', 'profiling'] }
 tokio = { workspace = true }
 tokio-postgres = "=0.7.19"
