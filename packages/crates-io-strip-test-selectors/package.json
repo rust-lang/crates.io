@@ -18,7 +18,7 @@
     "typecheck": "tsc"
   },
   "dependencies": {
-    "magic-string": "1.5.2",
+    "magic-string": "1.5.3",
     "svelte": "5.63.0",
     "zimmerframe": "1.1.5"
   },
