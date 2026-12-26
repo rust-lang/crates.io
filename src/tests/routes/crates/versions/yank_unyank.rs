@@ -290,7 +290,7 @@ mod auth {
         let client = client
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from(CRATE_NAME).unwrap()]),
+                Some(vec![CRATE_NAME.parse::<CrateScope>().unwrap()]),
                 None,
                 None,
             )
@@ -314,7 +314,7 @@ mod auth {
         let client = client
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from(wildcard).unwrap()]),
+                Some(vec![wildcard.parse::<CrateScope>().unwrap()]),
                 None,
                 None,
             )
@@ -337,7 +337,7 @@ mod auth {
         let client = client
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from("foo").unwrap()]),
+                Some(vec!["foo".parse::<CrateScope>().unwrap()]),
                 None,
                 None,
             )
@@ -360,7 +360,7 @@ mod auth {
         let client = client
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from("foo*").unwrap()]),
+                Some(vec!["foo*".parse::<CrateScope>().unwrap()]),
                 None,
                 None,
             )

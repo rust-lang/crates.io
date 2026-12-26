@@ -237,7 +237,7 @@ async fn test_team_owner() -> anyhow::Result<()> {
 async fn test_token_auth_with_trusted_publishing_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("foo").unwrap()]),
+            Some(vec!["foo".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;
@@ -265,7 +265,7 @@ async fn test_token_auth_with_trusted_publishing_scope() -> anyhow::Result<()> {
 async fn test_token_auth_without_trusted_publishing_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("foo").unwrap()]),
+            Some(vec!["foo".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::PublishUpdate]),
         )
         .await;
@@ -293,7 +293,7 @@ async fn test_token_auth_without_trusted_publishing_scope() -> anyhow::Result<()
 async fn test_token_auth_with_wrong_crate_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("other-crate").unwrap()]),
+            Some(vec!["other-crate".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;
@@ -321,7 +321,7 @@ async fn test_token_auth_with_wrong_crate_scope() -> anyhow::Result<()> {
 async fn test_token_auth_with_wildcard_crate_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("*").unwrap()]),
+            Some(vec!["*".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;

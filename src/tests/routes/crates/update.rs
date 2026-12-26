@@ -304,7 +304,7 @@ mod auth {
         let token = user
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from(CRATE_NAME).unwrap()]),
+                Some(vec![CRATE_NAME.parse::<CrateScope>().unwrap()]),
                 None,
                 None,
             )
@@ -325,7 +325,7 @@ mod auth {
         let token = user
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from("bar").unwrap()]),
+                Some(vec!["bar".parse::<CrateScope>().unwrap()]),
                 Some(vec![EndpointScope::TrustedPublishing]),
                 None,
             )
@@ -346,7 +346,7 @@ mod auth {
         let token = user
             .db_new_scoped_token(
                 "test-token",
-                Some(vec![CrateScope::try_from(CRATE_NAME).unwrap()]),
+                Some(vec![CRATE_NAME.parse::<CrateScope>().unwrap()]),
                 Some(vec![EndpointScope::TrustedPublishing]),
                 None,
             )

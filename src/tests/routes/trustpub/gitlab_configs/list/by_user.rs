@@ -135,7 +135,7 @@ async fn test_token_auth_without_trusted_publishing_scope() -> anyhow::Result<()
 async fn test_token_with_crate_scope_filters_results() -> anyhow::Result<()> {
     let (app, _, cookie_client, token_client) = TestApp::full()
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("foo").unwrap()]),
+            Some(vec!["foo".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;

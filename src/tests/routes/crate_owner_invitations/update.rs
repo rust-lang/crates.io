@@ -155,7 +155,7 @@ async fn invalid_state() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn token_with_scope() -> anyhow::Result<()> {
     let Fixture { invitee, .. } = invite().await?;
-    let foo = Some(vec![CrateScope::try_from("foo*").unwrap()]);
+    let foo = Some(vec!["foo*".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::CrateOwnerInvitations]);
     let token = invitee.db_new_scoped_token("ci", foo, scopes, None).await;
 
@@ -189,7 +189,7 @@ async fn token_without_scope() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn token_with_other_crate_scope() -> anyhow::Result<()> {
     let Fixture { invitee, url, .. } = invite().await?;
-    let bar = Some(vec![CrateScope::try_from("bar").unwrap()]);
+    let bar = Some(vec!["bar".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::CrateOwnerInvitations]);
     let token = invitee.db_new_scoped_token("ci", bar, scopes, None).await;
 
@@ -337,7 +337,7 @@ async fn owner_invalid_state() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn revoke_with_token() -> anyhow::Result<()> {
     let Fixture { owner, url, .. } = invite().await?;
-    let foo = Some(vec![CrateScope::try_from("foo*").unwrap()]);
+    let foo = Some(vec!["foo*".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::ChangeOwners]);
     let token = owner.db_new_scoped_token("ci", foo, scopes, None).await;
 
@@ -363,7 +363,7 @@ async fn revoke_with_token_without_scope() -> anyhow::Result<()> {
 #[tokio::test(flavor = "multi_thread")]
 async fn revoke_with_token_with_other_crate_scope() -> anyhow::Result<()> {
     let Fixture { owner, url, .. } = invite().await?;
-    let bar = Some(vec![CrateScope::try_from("bar").unwrap()]);
+    let bar = Some(vec!["bar".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::ChangeOwners]);
     let token = owner.db_new_scoped_token("ci", bar, scopes, None).await;
 

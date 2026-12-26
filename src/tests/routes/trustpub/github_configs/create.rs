@@ -256,7 +256,7 @@ async fn test_token_auth_with_trusted_publishing_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_github(simple_github_mock())
         .with_scoped_token(
-            Some(vec![CrateScope::try_from(CRATE_NAME).unwrap()]),
+            Some(vec![CRATE_NAME.parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;
@@ -289,7 +289,7 @@ async fn test_token_auth_without_trusted_publishing_scope() -> anyhow::Result<()
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_github(simple_github_mock())
         .with_scoped_token(
-            Some(vec![CrateScope::try_from(CRATE_NAME).unwrap()]),
+            Some(vec![CRATE_NAME.parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::PublishUpdate]),
         )
         .await;
@@ -322,7 +322,7 @@ async fn test_token_auth_with_wrong_crate_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_github(simple_github_mock())
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("other-crate").unwrap()]),
+            Some(vec!["other-crate".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;
@@ -355,7 +355,7 @@ async fn test_token_auth_with_alternate_spelling_crate_scope() -> anyhow::Result
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_github(simple_github_mock())
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("foo_*").unwrap()]),
+            Some(vec!["foo_*".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;
@@ -388,7 +388,7 @@ async fn test_token_auth_with_wildcard_crate_scope() -> anyhow::Result<()> {
     let (app, _client, cookie_client, token_client) = TestApp::full()
         .with_github(simple_github_mock())
         .with_scoped_token(
-            Some(vec![CrateScope::try_from("*").unwrap()]),
+            Some(vec!["*".parse::<CrateScope>().unwrap()]),
             Some(vec![EndpointScope::TrustedPublishing]),
         )
         .await;

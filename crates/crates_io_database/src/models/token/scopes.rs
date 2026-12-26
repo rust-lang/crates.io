@@ -4,6 +4,7 @@ use diesel::pg::Pg;
 use diesel::serialize::{self, IsNull, Output, ToSql};
 use diesel::sql_types::Text;
 use std::io::Write;
+use std::str::FromStr;
 
 #[derive(
     Clone, Copy, Debug, PartialEq, Eq, diesel::AsExpression, serde::Serialize, utoipa::ToSchema,
@@ -75,10 +76,10 @@ pub struct CrateScope {
     pattern: String,
 }
 
-impl TryFrom<&str> for CrateScope {
-    type Error = String;
+impl FromStr for CrateScope {
+    type Err = String;
 
-    fn try_from(pattern: &str) -> Result<Self, Self::Error> {
+    fn from_str(pattern: &str) -> Result<Self, Self::Err> {
         match CrateScope::is_valid_pattern(pattern) {
             true => Ok(CrateScope {
                 pattern: pattern.to_string(),
@@ -164,7 +165,7 @@ mod tests {
     #[googletest::test]
     fn crate_scope_serialization() {
         fn assert(scope: &str, expected: &str) {
-            let scope = assert_ok!(CrateScope::try_from(scope));
+            let scope = assert_ok!(CrateScope::from_str(scope));
             expect_that!(serde_json::to_string(&scope), ok(eq(expected)));
         }
 
@@ -179,28 +180,28 @@ mod tests {
 
     #[googletest::test]
     fn crate_scope_validation() {
-        expect_that!(CrateScope::try_from("foo"), ok(anything()));
+        expect_that!(CrateScope::from_str("foo"), ok(anything()));
 
         // wildcards
-        expect_that!(CrateScope::try_from("foo*"), ok(anything()));
-        expect_that!(CrateScope::try_from("f*"), ok(anything()));
-        expect_that!(CrateScope::try_from("*"), ok(anything()));
-        expect_that!(CrateScope::try_from("te*st"), err(anything()));
+        expect_that!(CrateScope::from_str("foo*"), ok(anything()));
+        expect_that!(CrateScope::from_str("f*"), ok(anything()));
+        expect_that!(CrateScope::from_str("*"), ok(anything()));
+        expect_that!(CrateScope::from_str("te*st"), err(anything()));
 
         // hyphens and underscores
-        expect_that!(CrateScope::try_from("foo-bar"), ok(anything()));
-        expect_that!(CrateScope::try_from("foo_bar"), ok(anything()));
+        expect_that!(CrateScope::from_str("foo-bar"), ok(anything()));
+        expect_that!(CrateScope::from_str("foo_bar"), ok(anything()));
 
         // empty string
-        expect_that!(CrateScope::try_from(""), err(anything()));
+        expect_that!(CrateScope::from_str(""), err(anything()));
 
         // invalid characters
-        expect_that!(CrateScope::try_from("test#"), err(anything()));
+        expect_that!(CrateScope::from_str("test#"), err(anything()));
     }
 
     #[googletest::test]
     fn crate_scope_matching() {
-        let scope = |pattern: &str| CrateScope::try_from(pattern).unwrap();
+        let scope = |pattern: &str| CrateScope::from_str(pattern).unwrap();
 
         expect_that!(scope("foo").matches("foo"), eq(true));
         expect_that!(scope("foo").matches("bar"), eq(false));
