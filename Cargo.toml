@@ -175,7 +175,7 @@ typomania = { version = "=0.2.0", default-features = false }
 url = "=2.5.9"
 utoipa = { version = "=6.0.0", features = ["jiff_0_2"] }
 utoipa-axum = "=0.3.0"
-uuid = { version = "=1.29.3", features = ["v4"] }
+uuid = { version = "=1.30.0", features = ["v4"] }
 
 [dev-dependencies]
 bytes = "=1.12.2"
