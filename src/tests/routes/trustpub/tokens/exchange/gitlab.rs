@@ -538,7 +538,8 @@ async fn test_environment_with_different_case() -> anyhow::Result<()> {
 
     let body = claims.as_exchange_body()?;
     let response = client.post::<()>(URL, body).await;
-    assert_snapshot!(response.status(), @"200 OK");
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.json(), @r#"{"errors":[{"detail":"The Trusted Publishing config for repository `rust-lang/foo-rs` does not match the environment `Prod` in the JWT. Expected environments: `prod`"}]}"#);
 
     Ok(())
 }
