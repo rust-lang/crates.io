@@ -134,16 +134,17 @@ async fn test_happy_path_with_ignored_environment() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Checks that the namespace and project are accepted in a case-insensitive
+/// manner.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_case_insensitive() -> anyhow::Result<()> {
-    let client = prepare_with_config(|c| c.environment = Some("Prod")).await?;
+    let client = prepare().await?;
 
     let claims = FullGitLabClaims::builder()
         .namespace_id(NAMESPACE_ID)
         .namespace("RUST-lanG")
         .project("foo-RS")
         .workflow_filepath(WORKFLOW_FILEPATH)
-        .environment("PROD")
         .build();
 
     let body = claims.as_exchange_body()?;
@@ -522,6 +523,23 @@ async fn test_wrong_environment() -> anyhow::Result<()> {
     let response = client.post::<()>(URL, body).await;
     assert_snapshot!(response.status(), @"400 Bad Request");
     assert_snapshot!(response.json(), @r#"{"errors":[{"detail":"The Trusted Publishing config for repository `rust-lang/foo-rs` does not match the environment `not-prod` in the JWT. Expected environments: `prod`"}]}"#);
+
+    Ok(())
+}
+
+/// Checks an exchange where the JWT environment differs from the configured
+/// environment only in letter case.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_environment_with_different_case() -> anyhow::Result<()> {
+    let client = prepare_with_config(|c| c.environment = Some("prod")).await?;
+
+    let mut claims = default_claims();
+    claims.environment = Some("Prod".into());
+
+    let body = claims.as_exchange_body()?;
+    let response = client.post::<()>(URL, body).await;
+    assert_snapshot!(response.status(), @"400 Bad Request");
+    assert_snapshot!(response.json(), @r#"{"errors":[{"detail":"The Trusted Publishing config for repository `rust-lang/foo-rs` does not match the environment `Prod` in the JWT. Expected environments: `prod`"}]}"#);
 
     Ok(())
 }

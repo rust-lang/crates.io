@@ -362,10 +362,10 @@ async fn handle_gitlab_token_inner(
                 (None, _) => false,
                 // Remove configs requiring environment when JWT has none
                 (Some(_), None) => true,
-                // Remove non-matching environments (case-insensitive)
-                (Some(config_env), Some(signed_env)) => {
-                    config_env.to_lowercase() != signed_env.to_lowercase()
-                }
+                // Remove non-matching environments. Names that differ only in
+                // case are separate environments on GitLab, each with its own
+                // protection rules.
+                (Some(config_env), Some(signed_env)) => config_env != signed_env,
             }
         })
         .filter_map(|config| config.environment.map(|env| format!("`{env}`")))
