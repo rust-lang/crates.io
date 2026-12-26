@@ -22,6 +22,12 @@ describe('versionHref()', () => {
     expect(href).toBe('/crates/foo/1.2.3/code/src/lib.rs');
   });
 
+  it('encodes special characters in the file path', () => {
+    let params = { path: 'src/a#b.rs' };
+    let href = versionHref('/crates/[crate_id]/[version_num]/code/[...path]', params, 'foo', '1.2.3');
+    expect(href).toBe('/crates/foo/1.2.3/code/src/a%23b.rs');
+  });
+
   it('links to the root of the code browser', () => {
     let href = versionHref('/crates/[crate_id]/[version_num]/code/[...path]', { path: '' }, 'foo', '1.2.3');
     expect(href).toBe('/crates/foo/1.2.3/code');
