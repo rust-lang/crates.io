@@ -49,7 +49,7 @@ async fn user_agent_is_not_required_for_download() {
 async fn blocked_traffic_doesnt_panic_if_checked_header_is_not_present() {
     let (app, anon, user) = TestApp::init()
         .with_config(|config| {
-            config.block.traffic = vec![("Never-Given".into(), vec!["1".try_into().unwrap()])];
+            config.block.traffic = vec![("Never-Given".into(), vec!["1".parse().unwrap()])];
         })
         .with_user()
         .await;
@@ -74,14 +74,14 @@ async fn block_traffic_via_arbitrary_header_and_value() {
                 "User-Agent".into(),
                 vec![
                     // This is an exact string match because it doesn't start with `/`
-                    "1/".try_into().unwrap(),
+                    "1/".parse().unwrap(),
                     // This is also an exact string match, not interpreted as regex without slashes
-                    "2+".try_into().unwrap(),
+                    "2+".parse().unwrap(),
                     // Last two are regexes
                     "/fancy-crate, run by fancy-author v[\\d]+\\.[\\d]+\\.[\\d]+/"
-                        .try_into()
+                        .parse()
                         .unwrap(),
-                    "/^anchored$/".try_into().unwrap(),
+                    "/^anchored$/".parse().unwrap(),
                 ],
             )];
         })

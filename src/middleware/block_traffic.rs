@@ -9,6 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum_extra::headers::HeaderMapExt;
 use http::{HeaderMap, StatusCode};
 use regex::Regex;
+use std::str::FromStr;
 
 pub async fn middleware(
     Extension(real_ip): Extension<RealIp>,
@@ -54,8 +55,8 @@ impl BlockCriteria {
     }
 }
 
-impl TryFrom<&str> for BlockCriteria {
-    type Error = regex::Error;
+impl FromStr for BlockCriteria {
+    type Err = regex::Error;
 
     /// Parses a string into a [`BlockCriteria`].
     ///
@@ -64,7 +65,7 @@ impl TryFrom<&str> for BlockCriteria {
     /// - Otherwise, interpret the value as an exact equality match.
     ///
     /// Returns `Err` if the value is interpreted as a regex but does not parse as one.
-    fn try_from(s: &str) -> Result<Self, Self::Error> {
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
         let is_regex = s.starts_with('/') && s.ends_with('/') && s.len() > 2;
         if is_regex {
             // Slicing is safe here because we checked the starting and ending characters and the
@@ -160,14 +161,14 @@ mod tests {
     use insta::assert_compact_debug_snapshot;
 
     #[test]
-    fn try_from_str() {
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("/"), @r#"Ok(String("/"))"#);
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("//"), @r#"Ok(String("//"))"#);
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("/hello i am not regex"), @r#"Ok(String("/hello i am not regex"))"#);
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("hello me neither//"), @r#"Ok(String("hello me neither//"))"#);
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("+"), @r#"Ok(String("+"))"#);
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("/yes this is regex/"), @r#"Ok(Regex(Regex("yes this is regex")))"#);
-        assert_compact_debug_snapshot!(BlockCriteria::try_from("/)/"), @"
+    fn from_str() {
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("/"), @r#"Ok(String("/"))"#);
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("//"), @r#"Ok(String("//"))"#);
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("/hello i am not regex"), @r#"Ok(String("/hello i am not regex"))"#);
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("hello me neither//"), @r#"Ok(String("hello me neither//"))"#);
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("+"), @r#"Ok(String("+"))"#);
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("/yes this is regex/"), @r#"Ok(Regex(Regex("yes this is regex")))"#);
+        assert_compact_debug_snapshot!(BlockCriteria::from_str("/)/"), @"
         Err(Syntax(
         ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         regex parse error:
