@@ -20,7 +20,7 @@ tempfile = "=3.27.0"
 tokio = { workspace = true, features = ["fs", "io-util"] }
 toml = "=1.2.3"
 tracing = "=0.1.45"
-zip = { version = "=9.10.0", default-features = false, features = ["deflate"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
 crates_io_env_vars = { path = "../crates_io_env_vars" }
