@@ -19,7 +19,7 @@ semver = { version = "=1.0.28", features = ["serde"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 tempfile = "=3.27.0"
-thiserror = "=2.0.21"
+thiserror = "=2.0.23"
 tokio = { workspace = true, features = ["fs", "macros", "process", "rt-multi-thread"]}
 tracing = "=0.1.45"
 tracing-subscriber = { version = "=0.3.24", features = ["env-filter"] }
