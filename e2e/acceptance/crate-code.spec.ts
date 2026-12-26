@@ -201,18 +201,14 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expectSelectedLines([2, 3, 4]);
 
     // Mouse down on line 1 selects it.
-    let line1 = await page.locator('[data-column-number="1"]').first().boundingBox();
-    expect(line1).not.toBeNull();
-    await page.mouse.move(line1!.x + line1!.width / 2, line1!.y + line1!.height / 2);
+    await page.locator('[data-column-number="1"]').first().hover();
     await page.mouse.down();
     await expectSelectedLines([1]);
     await expect(page).toHaveURL('/crates/serde/1.0.0/code/src/lib.rs#L2-L4');
     await expect.poll(() => page.evaluate(() => globalThis.history.length)).toBe(2);
 
     // Moving the mouse to line 5 selects the 1-5 range.
-    let line5 = await page.locator('[data-column-number="5"]').first().boundingBox();
-    expect(line5).not.toBeNull();
-    await page.mouse.move(line5!.x + line5!.width / 2, line5!.y + line5!.height / 2);
+    await page.locator('[data-column-number="5"]').first().hover();
     await expectSelectedLines([1, 2, 3, 4, 5]);
     await expect(page).toHaveURL('/crates/serde/1.0.0/code/src/lib.rs#L2-L4');
     await expect.poll(() => page.evaluate(() => globalThis.history.length)).toBe(2);
