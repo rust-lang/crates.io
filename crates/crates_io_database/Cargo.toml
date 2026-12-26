@@ -31,6 +31,6 @@ utoipa = { version = "=6.0.0", features = ["jiff_0_2"] }
 [dev-dependencies]
 claims = "=0.8.0"
 crates_io_test_db = { path = "../crates_io_test_db" }
-googletest = "=0.14.4"
+googletest = "=0.15.0"
 insta = { version = "=1.49.0", features = ["filters", "json"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
