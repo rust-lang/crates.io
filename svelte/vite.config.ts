@@ -134,6 +134,22 @@ export default defineConfig({
     conditions: ['pierre-trees-minimal', ...defaultClientConditions],
   },
 
+  worker: {
+    // The default format inlines all dynamic imports into the worker file.
+    format: 'es',
+    rolldownOptions: {
+      transform: {
+        define: {
+          // `@pierre/diffs` loads languages and themes on the main thread and sends
+          // them to its worker. This internal flag removes the unused loaders from the
+          // worker build. Without it, the build emits a file for each language and theme
+          // that is never requested.
+          __DIFFS_WORKER__: 'true',
+        },
+      },
+    },
+  },
+
   server: {
     ...(process.env.DEV_DOCKER && { host: true }),
     proxy,
