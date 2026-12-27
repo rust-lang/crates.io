@@ -45,6 +45,15 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect(page.locator('[data-test-code-viewer]')).toContainText('// serde deserializer');
   });
 
+  test('works for non-canonical names', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde_json' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+
+    await page.goto('/crates/serde-json/1.0.0/code/src/lib.rs');
+    await expect(page.locator('[data-test-code-viewer]')).toContainText('// serde crate root');
+    await expect(page).toHaveURL('/crates/serde-json/1.0.0/code/src/lib.rs');
+  });
+
   test('redirects a directory to its first file', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'serde' });
     await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
