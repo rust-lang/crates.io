@@ -265,6 +265,21 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect(page.locator('[data-test-archive-unavailable]')).toBeVisible();
   });
 
+  test('shows a "Try Again" button when the manifest fails to load', async ({ page, msw }) => {
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
+
+    let manifestUrl = 'https://static.crates.io/crates/serde/serde-1.0.0.zip.json';
+    msw.worker.use(http.get(manifestUrl, () => new HttpResponse(null, { status: 503 })));
+
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await expect(page.locator('[data-test-title]')).toHaveText('serde: Failed to load source files');
+
+    await msw.worker.resetHandlers();
+    await page.locator('[data-test-try-again]').click();
+    await expect(page.locator('[data-test-code-viewer]')).toContainText('// serde crate root');
+  });
+
   test('shows an error for an unknown file path', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'serde' });
     await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
