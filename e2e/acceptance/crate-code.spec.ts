@@ -23,6 +23,9 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     let highlightedToken = page.locator('[data-test-code-viewer] span').filter({ hasText: /^\s*answer\s*$/ });
     await expect(highlightedToken).toBeVisible();
 
+    // If the worker fails, the viewer stops it and highlights on the main thread instead
+    expect(page.workers()).toHaveLength(1);
+
     await percy.snapshot();
     await expect(page).toMatchAriaSnapshot({ name: 'aria.yml' });
   });
