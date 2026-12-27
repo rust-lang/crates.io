@@ -1,8 +1,9 @@
 import { tick } from 'svelte';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-svelte';
 import { page, userEvent } from 'vitest/browser';
 
+import TooltipRemovalTestWrapper from './TooltipRemovalTestWrapper.svelte';
 import TooltipTestWrapper from './TooltipTestWrapper.svelte';
 
 describe('Tooltip', () => {
@@ -105,6 +106,34 @@ describe('Tooltip', () => {
       await tick();
 
       await expect.element(page.getByCSS('.tooltip')).toBeVisible();
+    });
+  });
+
+  describe('removing a focused anchor', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }));
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      { state: 'pending', elapsed: 199, tooltips: 0 },
+      { state: 'visible', elapsed: 200, tooltips: 1 },
+    ])('cleans up a $state tooltip without an uncaught error', async ({ elapsed, tooltips }) => {
+      // The browser reports errors from event listeners on `window`, so
+      // `rerender()` does not reject when the `blur` listener throws.
+      let onError = vi.fn();
+      globalThis.addEventListener('error', onError);
+      onTestFinished(() => globalThis.removeEventListener('error', onError));
+
+      let { rerender } = await render(TooltipRemovalTestWrapper, { open: true, delay: 200 });
+
+      document.querySelector('button')!.focus();
+      await vi.advanceTimersByTimeAsync(elapsed);
+      expect(document.querySelectorAll('.tooltip')).toHaveLength(tooltips);
+
+      await rerender({ open: false });
+
+      expect(onError).not.toHaveBeenCalled();
+      expect(document.querySelector('button, .tooltip')).toBeNull();
+      expect(vi.getTimerCount()).toBe(0);
     });
   });
 
