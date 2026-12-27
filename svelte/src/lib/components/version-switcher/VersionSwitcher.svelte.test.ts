@@ -100,6 +100,27 @@ describe('version-switcher/VersionSwitcher', () => {
     await expect.element(errorMessage).toBeInTheDocument();
   });
 
+  test('loads the remaining versions when the panel is opened again after an error', async ({ worker }) => {
+    worker.use(...handlers);
+    await page.viewport(1280, 800);
+    let { store } = await renderSwitcher(Array.from({ length: 30 }, (_, i) => `1.1.${i}`));
+
+    // Hovering only loads the first page. The panel loads the remaining versions when it is opened.
+    await userEvent.hover(trigger);
+    await expect.poll(() => store.versions).toHaveLength(25);
+
+    worker.use(http.get('/api/v1/crates/:name/versions', () => HttpResponse.json({}, { status: 500 }), { once: true }));
+    await userEvent.click(trigger);
+    await expect.element(errorMessage).toBeInTheDocument();
+    expect(rows.all()).toHaveLength(25);
+
+    await userEvent.keyboard('{Escape}');
+    await expect.element(errorMessage).not.toBeInTheDocument();
+    await userEvent.click(trigger);
+    await expect.poll(() => rows.all()).toHaveLength(30);
+    await expect.element(errorMessage).not.toBeInTheDocument();
+  });
+
   test('loads the versions of another crate while the panel is open', async ({ worker }) => {
     worker.use(...handlers);
     await page.viewport(1280, 800);
