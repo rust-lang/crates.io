@@ -2,7 +2,6 @@
   import type { ManifestFile } from '#lib/utils/zip-archive.ts';
 
   import { goto } from '$app/navigation';
-  import { resolve } from '$app/paths';
   import { page } from '$app/state';
   import prettyBytes from 'pretty-bytes';
 
@@ -10,6 +9,7 @@
   import CodeViewer from '#lib/components/CodeViewer.svelte';
   import CrateHeader from '#lib/components/CrateHeader.svelte';
   import FileTree from '#lib/components/FileTree.svelte';
+  import { codeHref } from '#lib/utils/source-href.ts';
   import { loadFile } from '#lib/utils/zip-archive.ts';
 
   type FileState =
@@ -85,23 +85,13 @@
   function navigateTo(path: string) {
     if (!filesByPath.has(path)) return;
 
-    let href = resolve('/crates/[crate_id]/[version_num]/code/[...path]', {
-      crate_id: crate.id,
-      version_num: version.num,
-      path,
-    });
-
-    void goto(href, { reset: false });
+    void goto(codeHref(crate.id, version.num, path), { reset: false });
   }
 
   function updateLineHash(hash: string) {
     if (page.url.hash === hash) return;
 
-    let href = resolve('/crates/[crate_id]/[version_num]/code/[...path]', {
-      crate_id: crate.id,
-      version_num: version.num,
-      path: selectedPath ?? '',
-    });
+    let href = codeHref(crate.id, version.num, selectedPath ?? '');
     let lineHref = (hash ? `${href}${hash}` : href) as typeof href;
 
     void goto(lineHref, { reset: false, replace: true });

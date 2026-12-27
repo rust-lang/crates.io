@@ -90,6 +90,27 @@ test.describe('Acceptance | crate code viewer', { tag: '@acceptance' }, () => {
     await expect.poll(() => viewer.evaluate(el => el.scrollTop)).toBe(0);
   });
 
+  test('supports special characters in file names', async ({ page, msw }) => {
+    let sourceFiles = { ...SOURCE_FILES, 'src/a#b.rs': '// number sign', 'i18n/日本.rs': '// non-latin' };
+    let crate = await msw.db.crate.create({ name: 'serde' });
+    await msw.db.version.create({ crate, num: '1.0.0', source_files: sourceFiles });
+
+    let viewer = page.locator('[data-test-code-viewer]');
+
+    // Open a file from the tree and select a line.
+    await page.goto('/crates/serde/1.0.0/code/src/lib.rs');
+    await page.getByRole('treeitem', { name: 'a#b.rs' }).click();
+    await expect(page).toHaveURL('/crates/serde/1.0.0/code/src/a%23b.rs');
+    await expect(viewer).toContainText('// number sign');
+    await page.locator('[data-column-number="1"]').first().click();
+    await expect(page).toHaveURL('/crates/serde/1.0.0/code/src/a%23b.rs#L1');
+
+    // Follow the redirects to the default version and to the first file of the directory.
+    await page.goto('/crates/serde/code/i18n/');
+    await expect(page).toHaveURL('/crates/serde/1.0.0/code/i18n/%E6%97%A5%E6%9C%AC.rs');
+    await expect(viewer).toContainText('// non-latin');
+  });
+
   test('shows the file of the new version after switching versions', async ({ page, msw }) => {
     let crate = await msw.db.crate.create({ name: 'serde' });
     await msw.db.version.create({ crate, num: '1.0.0', source_files: SOURCE_FILES });
