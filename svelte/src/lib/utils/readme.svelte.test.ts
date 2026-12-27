@@ -49,7 +49,10 @@ describe('loadReadme', () => {
   test('throws when the site metadata cannot be loaded', async ({ worker }) => {
     worker.use(http.get('/api/v1/site_metadata', () => HttpResponse.json({}, { status: 500 })));
 
-    await expect(loadReadme(fetch, 'rand', '1.0.0')).rejects.toThrow('Failed to load site metadata');
+    await expect(loadReadme(fetch, 'rand', '1.0.0')).rejects.toMatchObject({
+      status: 500,
+      body: { message: 'Failed to load site metadata', tryAgain: true },
+    });
   });
 
   test('throws when the request fails unexpectedly', async ({ worker }) => {
