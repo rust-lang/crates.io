@@ -179,8 +179,8 @@ describe('version-switcher/Panel', () => {
 
     await expect.element(errorMessage).toHaveTextContent('Failed to load versions. Try again');
     await expect.element(loading).not.toBeInTheDocument();
-    expect(onLoadAll).not.toHaveBeenCalled();
 
+    onLoadAll.mockClear();
     await page.getByRole('button', { name: 'Try again' }).click();
     expect(onLoadAll).toHaveBeenCalledOnce();
     expect(onLoadMore).not.toHaveBeenCalled();
@@ -189,6 +189,7 @@ describe('version-switcher/Panel', () => {
   it('retries the first page after an error', async () => {
     let { onLoadMore, onLoadAll } = await renderPanel({ error: true });
 
+    onLoadMore.mockClear();
     await page.getByRole('button', { name: 'Try again' }).click();
     expect(onLoadMore).toHaveBeenCalledOnce();
     expect(onLoadAll).not.toHaveBeenCalled();
@@ -377,6 +378,7 @@ describe('version-switcher/Panel', () => {
 
     await search.fill('1.0');
     onLoadAll.mockClear();
+    onLoadThrough.mockClear();
     await page.getByRole('button', { name: 'Try again' }).click();
     expect(onLoadAll).toHaveBeenCalledOnce();
     expect(onLoadThrough).not.toHaveBeenCalled();

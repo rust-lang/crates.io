@@ -80,7 +80,7 @@
     let name = releaseTrackName(currentVersion);
     untrack(() => {
       expandedTracks.add(name);
-      if (!isComplete && !error) load();
+      if (!isComplete) load();
     });
   });
 
