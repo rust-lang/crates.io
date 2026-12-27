@@ -182,7 +182,8 @@
       <h3 data-test-crate-stats-label>Stats Overview</h3>
     {/if}
 
-    {#if crate.recent_downloads != null}
+    <!-- `recent_downloads` and `num_versions` cover the whole crate, so they are not shown for a single version. -->
+    {#if !requestedVersion && crate.recent_downloads != null}
       <div class="stat" data-test-recent-downloads>
         <span class="num">
           <span class="stat-icon"><Icon class="i-mdi:download" /></span>
@@ -200,13 +201,15 @@
       <span class="text--small">Downloads all time</span>
     </div>
 
-    <div class="stat">
-      <span class="num">
-        <span class="stat-icon"><Icon class="i-mdi:cube-outline" /></span>
-        <span class="num__align">{crate.num_versions}</span>
-      </span>
-      <span class="text--small">Versions published</span>
-    </div>
+    {#if !requestedVersion}
+      <div class="stat" data-test-versions-published>
+        <span class="num">
+          <span class="stat-icon"><Icon class="i-mdi:cube-outline" /></span>
+          <span class="num__align">{crate.num_versions}</span>
+        </span>
+        <span class="text--small">Versions published</span>
+      </div>
+    {/if}
   </div>
 
   <div class="graph">
