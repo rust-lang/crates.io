@@ -2,6 +2,7 @@
   import type { components } from '@crates-io/api-client';
 
   import SessionDecorator from '#lib/storybook/SessionDecorator.svelte';
+  import VersionStoreDecorator from '#lib/storybook/VersionStoreDecorator.svelte';
   import preview from '../../../.storybook/preview';
   import CrateHeader from './CrateHeader.svelte';
 
@@ -9,6 +10,7 @@
     title: 'CrateHeader',
     component: CrateHeader,
     tags: ['autodocs'],
+    decorators: [() => ({ Component: VersionStoreDecorator, props: { crateName: 'serde' } })],
   });
 
   type AuthenticatedUser = components['schemas']['AuthenticatedUser'];

@@ -9,6 +9,7 @@
   import LoadingSpinner from '#lib/components/LoadingSpinner.svelte';
   import * as SortDropdown from '#lib/components/sort-dropdown/index.ts';
   import Row from '#lib/components/version-list/Row.svelte';
+  import { getSharedVersionStore } from '#lib/components/version-switcher/shared-version-store.svelte.ts';
   import { getSession } from '#lib/utils/session.svelte.ts';
 
   type Version = components['schemas']['Version'];
@@ -17,6 +18,7 @@
   let { data } = $props();
 
   let session = getSession();
+  let versionStore = getSharedVersionStore();
 
   let owners = $state<Owner[]>([]);
 
@@ -50,6 +52,11 @@
 
   function isHighestOfReleaseTrack(version: Version): boolean {
     return releaseTrackHighest.has(version.num);
+  }
+
+  async function onVersionChanged() {
+    versionStore.reset();
+    await invalidate('versions:data');
   }
 
   async function loadMore() {
@@ -107,7 +114,7 @@
         {version}
         isHighestOfReleaseTrack={isHighestOfReleaseTrack(version)}
         {isOwner}
-        onVersionChanged={() => invalidate('versions:data')}
+        {onVersionChanged}
         data-test-version={version.num}
       />
     </li>

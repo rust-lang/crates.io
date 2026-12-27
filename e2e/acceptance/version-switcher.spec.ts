@@ -2,7 +2,7 @@ import { expect, test } from '@/e2e/helper';
 import { http, HttpResponse } from 'msw';
 
 test.describe('Acceptance | version switcher', { tag: '@acceptance' }, () => {
-  test('loads the versions again on each tab of a crate', async ({ page, msw }) => {
+  test('loads the versions once for all tabs of a crate', async ({ page, msw }) => {
     let foo = await msw.db.crate.create({ name: 'foo' });
     await msw.db.version.create({ crate: foo, num: '1.0.0' });
     let version = await msw.db.version.create({ crate: foo, num: '1.1.0' });
@@ -28,7 +28,7 @@ test.describe('Acceptance | version switcher', { tag: '@acceptance' }, () => {
     await expect(page).toHaveURL('/crates/foo/1.1.0/dependencies');
     await switcher.click();
     await expect(nums).toHaveText(['1.1.0', '1.0.0']);
-    expect(fooRequests).toHaveLength(2);
+    expect(fooRequests).toHaveLength(1);
 
     // The link to a dependency opens another crate without leaving the crate layout.
     await page.keyboard.press('Escape');
