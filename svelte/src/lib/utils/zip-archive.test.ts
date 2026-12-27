@@ -5,7 +5,7 @@ import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
-import { archiveUrl, loadFile, loadManifest, manifestUrl } from './zip-archive';
+import { loadFile, loadManifest, manifestUrl } from './zip-archive';
 
 const BASE = 'https://static.crates.io';
 const CRATE = 'serde';
@@ -63,22 +63,15 @@ async function loadServedFile(path: string) {
   return loadFile(fetch, BASE, CRATE, VERSION, entry);
 }
 
-describe('archiveUrl()', () => {
-  it('builds the archive URL from the CDN base', () => {
-    let url = archiveUrl('https://static.crates.io', 'serde', '1.0.228');
-    expect(url).toBe('https://static.crates.io/crates/serde/serde-1.0.228.zip');
-  });
-
-  it('produces a same-origin relative URL for an empty base', () => {
-    let url = archiveUrl('', 'serde', '1.0.228');
-    expect(url).toBe('/crates/serde/serde-1.0.228.zip');
-  });
-});
-
 describe('manifestUrl()', () => {
   it('appends `.json` to the archive URL', () => {
     let url = manifestUrl('https://static.crates.io', 'serde', '1.0.228');
     expect(url).toBe('https://static.crates.io/crates/serde/serde-1.0.228.zip.json');
+  });
+
+  it('encodes build metadata in the version', () => {
+    let url = manifestUrl('', 'libgit2-sys', '0.16.2+1.7.2');
+    expect(url).toBe('/crates/libgit2-sys/libgit2-sys-0.16.2%2B1.7.2.zip.json');
   });
 });
 

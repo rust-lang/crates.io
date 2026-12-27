@@ -10,6 +10,8 @@
  * and decode a single file without downloading the whole archive.
  */
 
+import { crateFileUrl } from './cdn';
+
 /** The parsed contents of a `.zip.json` manifest. */
 export interface Manifest {
   files: ManifestFile[];
@@ -33,14 +35,9 @@ export interface ManifestFile {
 
 export type LoadedFile = { kind: 'text'; text: string } | { kind: 'binary' };
 
-/** Returns the URL of the `.zip` archive for a crate version. */
-export function archiveUrl(base: string, crateName: string, versionNum: string): string {
-  return `${base}/crates/${crateName}/${crateName}-${versionNum}.zip`;
-}
-
 /** Returns the URL of the `.zip.json` manifest for a crate version. */
 export function manifestUrl(base: string, crateName: string, versionNum: string): string {
-  return `${archiveUrl(base, crateName, versionNum)}.json`;
+  return crateFileUrl(base, crateName, versionNum, 'zip.json');
 }
 
 /**
@@ -97,7 +94,7 @@ export async function loadFile(
   let start = file.data_offset;
   let end = file.data_offset + file.compressed_size - 1;
 
-  let response = await fetch(archiveUrl(base, crateName, versionNum), {
+  let response = await fetch(crateFileUrl(base, crateName, versionNum, 'zip'), {
     headers: { Range: `bytes=${start}-${end}` },
     signal,
   });
