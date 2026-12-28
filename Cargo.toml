@@ -73,7 +73,7 @@ tokio = { version = "=1.55.0", features = ["net", "signal", "io-std", "io-util",
 
 [dependencies]
 anyhow = "=1.0.105"
-async-compression = { version = "=0.4.54", default-features = false, features = ["gzip", "tokio"] }
+async-compression = { version = "=0.4.55", default-features = false, features = ["gzip", "tokio"] }
 async-trait = "=0.1.92"
 aws-credential-types = { version = "=1.4.0", features = ["hardcoded-credentials"] }
 # The default `rustls` feature pulls in the legacy hyper 0.14 + rustls 0.21
