@@ -383,9 +383,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-cloudfront"
-version = "1.152.0"
+version = "1.153.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b754c9dc187999430865ba8455593564d9565f9a31d16a302ce0956faaf305ac"
+checksum = "fa1905b29159497342cb14f9aff2208d156a38a9397b857c7476e1146e2ff38f"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -407,9 +407,9 @@ dependencies = [
 
 [[package]]
 name = "aws-sdk-sqs"
-version = "1.126.0"
+version = "1.127.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59ca57592368c30afbe020baf4c577f9a65a757f30da8d099144af09e877cadc"
+checksum = "0ced610da2510274788e63c3ca8abe553d4c8020282118180a9913c43c8ad0ac"
 dependencies = [
  "arc-swap",
  "aws-credential-types",
@@ -462,9 +462,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-http"
-version = "0.64.3"
+version = "0.64.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19af609dd5edf8b056cd0bb001c706c8b3b1458055328b334ec13d7f46f6aaa8"
+checksum = "eb4d561afc9a2adcbf92fdfe5c823f0acc9aa5f7e0c70deeb4dd1fa65588cfc9"
 dependencies = [
  "aws-smithy-runtime-api",
  "aws-smithy-types",
@@ -482,9 +482,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-http-client"
-version = "1.6.1"
+version = "1.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3a7b46c5fa96f88f139d254e2a9f9c5c335761964b62a5c05fc6b004fc333632"
+checksum = "087059617393da9bbf78c561b5b4e5af94d2707d24cff99e9874e5e3fd59e3ca"
 dependencies = [
  "aws-smithy-async",
  "aws-smithy-runtime-api",
@@ -506,9 +506,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-json"
-version = "0.65.2"
+version = "0.65.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "caaaa5586fea705e8a3991d099a1af2c460bae77421f56c8c3416361de8de983"
+checksum = "2f6eea8f14984a6ce307ad23ccf5264bbdb9f0d372bb2280fbc95b77efae0c72"
 dependencies = [
  "aws-smithy-runtime-api",
  "aws-smithy-schema",
@@ -517,9 +517,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-observability"
-version = "0.3.1"
+version = "0.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a416257d7b1b0f32a517a470a8c1dd354d8c4aa697ccab81a11a1e6cfb7418e3"
+checksum = "554e7b7e1181c8d8042ffde98dd316ca6a49a53abdd5c3e6b14ae528fecfa90f"
 dependencies = [
  "aws-smithy-runtime-api",
  "aws-smithy-types",
@@ -528,9 +528,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-runtime"
-version = "1.17.1"
+version = "1.17.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9a0aa448e497e9ca19e484e9625861669e3ab69b783d74e6899948f8cecf3936"
+checksum = "b33b3f1538b755fbba5df590e4c5ac1e06b8217cb50bc7d8e887a0ff3464c864"
 dependencies = [
  "aws-smithy-async",
  "aws-smithy-http",
@@ -551,9 +551,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-runtime-api"
-version = "1.23.0"
+version = "1.23.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "621798e52e307bd2496e53042ef6958fa58889dccb4486288159b1d0fa85e8e8"
+checksum = "224f2e3029773af6118a427bb8a560a7ffce7f8aa6cf20f839f79b899a193bcb"
 dependencies = [
  "aws-smithy-async",
  "aws-smithy-runtime-api-macros",
@@ -579,9 +579,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-schema"
-version = "1.3.1"
+version = "1.4.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "fa04e2ad7d65d4237a6d9e72f8339d0c175b9ddb26231947baf732ce4b4c1cb2"
+checksum = "eeacc8b7928a6348cfc65e3897cc9e292722a8527292dc48370f5d64982a3bde"
 dependencies = [
  "aws-smithy-runtime-api",
  "aws-smithy-types",
@@ -590,9 +590,9 @@ dependencies = [
 
 [[package]]
 name = "aws-smithy-types"
-version = "1.10.0"
+version = "1.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f4f15a68c087d4e2337db70fe46101cf578ed2e61944cbd76d51d90ef5ede759"
+checksum = "e52212b541faf7ffe306b121fa33c34e4f5043cb61ce9e185d0af5a7c7bf3505"
 dependencies = [
  "base64-simd",
  "bytes",
