@@ -38,8 +38,12 @@
 
   let anchorElement = $state<HTMLElement | null>(null);
   let visible = $state(false);
-  let showTimeout = $state<ReturnType<typeof setTimeout> | null>(null);
-  let hideTimeout = $state<ReturnType<typeof setTimeout> | null>(null);
+
+  // Not `$state`, because `hide()` writes them when Svelte removes a focused
+  // anchor. Chromium then fires `blur` during Svelte's update, where `$state`
+  // writes throw an error.
+  let showTimeout: ReturnType<typeof setTimeout> | null = null;
+  let hideTimeout: ReturnType<typeof setTimeout> | null = null;
 
   function show() {
     // Sub-pixel rounding can leave `scrollWidth` 1px above `clientWidth`
@@ -92,6 +96,9 @@
       for (let [event, listener] of events) {
         anchorElement?.removeEventListener(event, listener);
       }
+
+      if (showTimeout) clearTimeout(showTimeout);
+      if (hideTimeout) clearTimeout(hideTimeout);
     };
   };
 
