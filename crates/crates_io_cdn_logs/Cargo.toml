@@ -9,7 +9,7 @@ workspace = true
 
 [dependencies]
 anyhow = "=1.0.105"
-async-compression = { version = "=0.4.54", features = ["gzip", "tokio", "zstd"] }
+async-compression = { version = "=0.4.55", features = ["gzip", "tokio", "zstd"] }
 derive_more = { version = "=2.1.1", features = ["deref"] }
 foldhash = "=0.2.0"
 jiff = { version = "=1.1.1", default-features = false, features = ["std"] }
