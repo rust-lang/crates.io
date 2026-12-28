@@ -1,5 +1,6 @@
 import { createClient } from '@crates-io/api-client';
 
+import { loadApi } from './api';
 import { loadSiteMetadata } from './site-metadata';
 
 const FALLBACK_CDN_BASE = 'https://static.crates.io';
@@ -14,15 +15,12 @@ export function cdnBase(metadata: { cdn_base?: string }): string {
 /**
  * Loads the site metadata and resolves the base URL that crate files are served from.
  *
- * @throws Error If the site metadata cannot be loaded.
+ * @throws HttpError If the site metadata cannot be loaded.
  */
 export async function loadCdnBase(fetch: typeof globalThis.fetch): Promise<string> {
-  let { data } = await loadSiteMetadata(createClient({ fetch }));
-  if (!data) {
-    throw new Error('Failed to load site metadata');
-  }
-
-  return cdnBase(data);
+  let request = loadSiteMetadata(createClient({ fetch }));
+  let metadata = await loadApi(request, { message: 'Failed to load site metadata' });
+  return cdnBase(metadata);
 }
 
 /** Returns the URL of the `.crate` or `.zip` file for a crate version. */

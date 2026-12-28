@@ -10,6 +10,10 @@
  * and decode a single file without downloading the whole archive.
  */
 
+import { error } from '@sveltejs/kit';
+
+import { isRetryableStatus } from './api';
+
 /** The parsed contents of a `.zip.json` manifest. */
 export interface Manifest {
   files: ManifestFile[];
@@ -47,7 +51,8 @@ export function manifestUrl(base: string, crateName: string, versionNum: string)
  * Loads and parses the `.zip.json` manifest for a crate version.
  *
  * @returns The parsed manifest, or `null` if no archive exists yet (404/403).
- * @throws Error If the request fails with any other non-success status.
+ * @throws HttpError If the request fails with any other non-success status, or
+ *   with `504` for network errors and invalid JSON.
  */
 export async function loadManifest(
   fetch: typeof globalThis.fetch,
@@ -55,18 +60,25 @@ export async function loadManifest(
   crate: string,
   version: string,
 ): Promise<Manifest | null> {
-  let response = await fetch(manifestUrl(base, crate, version));
+  let status;
+  try {
+    let response = await fetch(manifestUrl(base, crate, version));
+    if (response.ok) {
+      return (await response.json()) as Manifest;
+    }
+
+    status = response.status;
+  } catch {
+    // Network errors and invalid JSON are treated as `504 Gateway Timeout`
+    status = 504;
+  }
 
   // The S3-backed CDN reports a not-yet-built archive as `404` or `403`.
-  if (response.status === 404 || response.status === 403) {
+  if (status === 404 || status === 403) {
     return null;
   }
 
-  if (!response.ok) {
-    throw new Error(`Failed to load archive manifest (${response.status} ${response.statusText})`);
-  }
-
-  return (await response.json()) as Manifest;
+  error(status, `${crate}: Failed to load source files`, { tryAgain: isRetryableStatus(status) });
 }
 
 /**

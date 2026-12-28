@@ -4,8 +4,8 @@ import { loadCdnBase } from './cdn';
  * Loads the README HTML for a crate version.
  *
  * @returns The README HTML string, or `null` if no README exists.
- * @throws Error If site metadata cannot be loaded, or the README request fails
- *   with a non-404/403 status.
+ * @throws HttpError If the site metadata cannot be loaded.
+ * @throws Error If the README request fails with a non-404/403 status.
  */
 export async function loadReadme(
   fetch: typeof globalThis.fetch,

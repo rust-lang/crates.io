@@ -123,11 +123,28 @@ describe('loadManifest()', () => {
     expect(await loadManifest(fetch, BASE, CRATE, VERSION)).toBeNull();
   });
 
-  it('throws on any other error status', async () => {
-    server.use(http.get(MANIFEST, () => new HttpResponse(null, { status: 500 })));
-    await expect(loadManifest(fetch, BASE, CRATE, VERSION)).rejects.toThrowErrorMatchingInlineSnapshot(
-      `[Error: Failed to load archive manifest (500 Internal Server Error)]`,
-    );
+  it('throws a retryable error for a server error', async () => {
+    server.use(http.get(MANIFEST, () => new HttpResponse(null, { status: 503 })));
+    await expect(loadManifest(fetch, BASE, CRATE, VERSION)).rejects.toMatchObject({
+      status: 503,
+      body: { message: 'serde: Failed to load source files', tryAgain: true },
+    });
+  });
+
+  it('throws a retryable error for a network error', async () => {
+    server.use(http.get(MANIFEST, () => HttpResponse.error()));
+    await expect(loadManifest(fetch, BASE, CRATE, VERSION)).rejects.toMatchObject({
+      status: 504,
+      body: { message: 'serde: Failed to load source files', tryAgain: true },
+    });
+  });
+
+  it('throws a retryable error for invalid JSON', async () => {
+    server.use(http.get(MANIFEST, () => new HttpResponse('{"files": [')));
+    await expect(loadManifest(fetch, BASE, CRATE, VERSION)).rejects.toMatchObject({
+      status: 504,
+      body: { message: 'serde: Failed to load source files', tryAgain: true },
+    });
   });
 });
 
