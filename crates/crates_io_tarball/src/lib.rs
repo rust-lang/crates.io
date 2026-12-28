@@ -137,6 +137,8 @@ pub enum TarballError {
     InvalidPath(String),
     #[error("path contains unsupported character {character:?}: {path:?}")]
     UnsupportedPathCharacter { path: String, character: char },
+    #[error("path component ends with a dot or space: {0:?}")]
+    TrailingDotOrSpace(String),
     #[error(
         "path component exceeds the maximum length of {max} bytes: {0}",
         max = MAX_PATH_COMPONENT_LEN
@@ -257,6 +259,11 @@ pub async fn process_tarball<R: tokio::io::AsyncRead + Unpin>(
         {
             let path = path_str.clone();
             let error = TarballError::UnsupportedPathCharacter { path, character };
+            policy.enforce_rule(pkg_name, error)?;
+        }
+
+        if has_trailing_dot_or_space(path_str) {
+            let error = TarballError::TrailingDotOrSpace(path_str.clone());
             policy.enforce_rule(pkg_name, error)?;
         }
 
@@ -398,6 +405,15 @@ fn is_canonical_dir_path(path: &str) -> bool {
 /// Files must name something below the package root.
 fn is_canonical_file_path(path: &str) -> bool {
     path.contains('/') && has_canonical_names(path)
+}
+
+/// Returns whether any component of `path` ends with a dot or a space.
+///
+/// On Windows, Cargo unpacks `src/lib.rs.` to `src/lib.rs`, where it can
+/// overwrite another file from the crate. Cargo also fails there when it unpacks
+/// a file from a directory whose name ends with a space.
+fn has_trailing_dot_or_space(path: &str) -> bool {
+    path.split('/').any(|name| name.ends_with(['.', ' ']))
 }
 
 /// Rejects overly long path components and paths.
