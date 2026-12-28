@@ -86,7 +86,7 @@ jobs:
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.11.15
+          version: 2026.12.20
           install_args: cargo:cargo-deny
 
       - run: cargo deny check
@@ -104,7 +104,7 @@ jobs:
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.11.15
+          version: 2026.12.20
           install_args: cargo:diesel-guard
 
       - run: diesel-guard check migrations/
@@ -139,7 +139,7 @@ jobs:
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.11.15
+          version: 2026.12.20
           install_args: cargo-insta
 
       - run: sudo systemctl start postgresql.service
@@ -249,7 +249,7 @@ jobs:
 
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
-          version: 2026.11.15
+          version: 2026.12.20
           install_args: zizmor
 
       - run: zizmor --format=sarif . > results.sarif
