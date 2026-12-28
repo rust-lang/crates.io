@@ -483,8 +483,8 @@ importers:
         specifier: 5.1.2
         version: 5.1.2(@vitest/browser@5.1.2)(vitest@5.1.2)
       chromatic:
-        specifier: 19.0.1
-        version: 19.0.1
+        specifier: 19.0.3
+        version: 19.0.3
       msw:
         specifier: 3.0.13
         version: 3.0.13(@types/node@26.6.12)(supports-color@10.2.2)(typescript@6.0.3)(vite@8.4.6(@types/node@26.6.12)(esbuild@0.28.2)(jiti@2.7.0)(yaml@2.9.1))
@@ -2596,8 +2596,8 @@ packages:
       '@chromatic-com/vitest':
         optional: true
 
-  chromatic@19.0.1:
-    resolution: {integrity: sha512-zCvY9is+OyD/J/2DCp4sdno2NJUHOywYFN9vK3poJiQl9pF1sOdy8oOyibIYZVUCKynf1BlruG/JPt6UqSpPWw==}
+  chromatic@19.0.3:
+    resolution: {integrity: sha512-PgMMOw6+FG4QVIF6XJ4Wz02SVOJa+su+e0nGlu7Ue0CFuE2GZHchqN1IsKjcpaOgReozVj/kcfN9RV7GlNopdQ==}
     engines: {node: '>=22.0.0'}
     hasBin: true
     peerDependencies:
@@ -6563,7 +6563,7 @@ snapshots:
     dependencies:
       semver: 7.8.6
 
-  chromatic@19.0.1:
+  chromatic@19.0.3:
     dependencies:
       semver: 7.8.6
 
