@@ -543,7 +543,7 @@ async fn owner_change_via_change_owner_token() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn owner_change_via_change_owner_token_with_matching_crate_scope() {
-    let crate_scopes = Some(vec![CrateScope::try_from("foo_crate").unwrap()]);
+    let crate_scopes = Some(vec!["foo_crate".parse::<CrateScope>().unwrap()]);
     let endpoint_scopes = Some(vec![EndpointScope::ChangeOwners]);
     let (app, _, _, token) = TestApp::full()
         .with_scoped_token(crate_scopes, endpoint_scopes)
@@ -564,7 +564,7 @@ async fn owner_change_via_change_owner_token_with_matching_crate_scope() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn owner_change_via_change_owner_token_with_wrong_crate_scope() {
-    let crate_scopes = Some(vec![CrateScope::try_from("bar").unwrap()]);
+    let crate_scopes = Some(vec!["bar".parse::<CrateScope>().unwrap()]);
     let endpoint_scopes = Some(vec![EndpointScope::ChangeOwners]);
     let (app, _, _, token) = TestApp::full()
         .with_scoped_token(crate_scopes, endpoint_scopes)
@@ -585,7 +585,7 @@ async fn owner_change_via_change_owner_token_with_wrong_crate_scope() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn owner_change_via_change_owner_token_with_alternate_spelling_crate_scope() {
-    let crate_scopes = Some(vec![CrateScope::try_from("foo_*").unwrap()]);
+    let crate_scopes = Some(vec!["foo_*".parse::<CrateScope>().unwrap()]);
     let endpoint_scopes = Some(vec![EndpointScope::ChangeOwners]);
     let (app, _, _, token) = TestApp::full()
         .with_scoped_token(crate_scopes, endpoint_scopes)

@@ -41,8 +41,8 @@ async fn list_tokens() {
         .name("baz")
         .user_id(id)
         .crate_scopes(vec![
-            CrateScope::try_from("serde").unwrap(),
-            CrateScope::try_from("serde-*").unwrap(),
+            "serde".parse::<CrateScope>().unwrap(),
+            "serde-*".parse::<CrateScope>().unwrap(),
         ])
         .endpoint_scopes(vec![EndpointScope::PublishUpdate])
         .build();
@@ -82,8 +82,8 @@ async fn list_recently_expired_tokens() {
         .name("ancient")
         .user_id(id)
         .crate_scopes(vec![
-            CrateScope::try_from("serde").unwrap(),
-            CrateScope::try_from("serde-*").unwrap(),
+            "serde".parse::<CrateScope>().unwrap(),
+            "serde-*".parse::<CrateScope>().unwrap(),
         ])
         .endpoint_scopes(vec![EndpointScope::PublishUpdate])
         .expired_at(Timestamp::now() - SignedDuration::from_hours(24 * 31))

@@ -79,7 +79,7 @@ fn parse_traffic_patterns(patterns: &str) -> impl Iterator<Item = (&str, &str)> 
 fn parse_traffic_pattern_values(header: &str, value_list: &str) -> Vec<BlockCriteria> {
     value_list
         .split(',')
-        .filter_map(|value| match value.try_into() {
+        .filter_map(|value| match value.parse() {
             Ok(criteria) => Some(criteria),
             Err(error) => {
                 warn!(

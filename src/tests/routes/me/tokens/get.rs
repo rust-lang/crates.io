@@ -38,8 +38,8 @@ async fn show_token_with_scopes() {
         .name("baz")
         .user_id(id)
         .crate_scopes(vec![
-            CrateScope::try_from("serde").unwrap(),
-            CrateScope::try_from("serde-*").unwrap(),
+            "serde".parse::<CrateScope>().unwrap(),
+            "serde-*".parse::<CrateScope>().unwrap(),
         ])
         .endpoint_scopes(vec![EndpointScope::PublishUpdate])
         .expired_at(Timestamp::now() - SignedDuration::from_hours(24 * 31))

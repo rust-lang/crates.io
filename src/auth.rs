@@ -638,7 +638,7 @@ mod tests {
     use super::*;
 
     fn cs(scope: &str) -> CrateScope {
-        CrateScope::try_from(scope).unwrap()
+        scope.parse().unwrap()
     }
 
     #[test]

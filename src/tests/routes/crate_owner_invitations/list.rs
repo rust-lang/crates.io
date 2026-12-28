@@ -200,7 +200,7 @@ async fn token_with_crate_patterns() -> anyhow::Result<()> {
         owner_token.add_named_owner(name, "invitee").await.good();
     }
 
-    let foo = Some(vec![CrateScope::try_from("foo*").unwrap()]);
+    let foo = Some(vec!["foo*".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::CrateOwnerInvitations]);
     let token = invitee.db_new_scoped_token("ci", foo, scopes, None).await;
 
@@ -224,7 +224,7 @@ async fn token_with_crate_patterns_paginated() -> anyhow::Result<()> {
         owner_token.add_named_owner(name, "invitee").await.good();
     }
 
-    let foo = Some(vec![CrateScope::try_from("foo*").unwrap()]);
+    let foo = Some(vec!["foo*".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::CrateOwnerInvitations]);
     let token = invitee.db_new_scoped_token("ci", foo, scopes, None).await;
 
@@ -254,7 +254,7 @@ async fn legacy_token() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn crate_token_with_scope() -> anyhow::Result<()> {
-    let foo = Some(vec![CrateScope::try_from("foo").unwrap()]);
+    let foo = Some(vec!["foo".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::ChangeOwners]);
     let (app, _, owner, token) = TestApp::full().with_scoped_token(foo, scopes).await;
     let mut conn = app.db_conn().await;
@@ -274,7 +274,7 @@ async fn crate_token_with_scope() -> anyhow::Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn crate_token_with_other_crate_scope() -> anyhow::Result<()> {
-    let bar = Some(vec![CrateScope::try_from("bar").unwrap()]);
+    let bar = Some(vec!["bar".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::ChangeOwners]);
     let (app, _, owner, token) = TestApp::full().with_scoped_token(bar, scopes).await;
     let mut conn = app.db_conn().await;
@@ -291,7 +291,7 @@ async fn crate_token_with_other_crate_scope() -> anyhow::Result<()> {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn crate_token_with_alternate_spelling_crate_scope() -> anyhow::Result<()> {
-    let foo = Some(vec![CrateScope::try_from("foo_*").unwrap()]);
+    let foo = Some(vec!["foo_*".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::ChangeOwners]);
     let (app, _, owner, token) = TestApp::full().with_scoped_token(foo, scopes).await;
     let mut conn = app.db_conn().await;

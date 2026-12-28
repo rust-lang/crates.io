@@ -160,8 +160,8 @@ async fn create_token_with_scopes() {
     assert_eq!(
         tokens[0].crate_scopes,
         Some(vec![
-            CrateScope::try_from("tokio").unwrap(),
-            CrateScope::try_from("tokio-*").unwrap()
+            "tokio".parse::<CrateScope>().unwrap(),
+            "tokio-*".parse::<CrateScope>().unwrap()
         ])
     );
     assert_eq!(
@@ -336,8 +336,8 @@ async fn create_token_with_trusted_publishing_scope() {
     assert_eq!(
         tokens[0].crate_scopes,
         Some(vec![
-            CrateScope::try_from("my-crate").unwrap(),
-            CrateScope::try_from("my-*").unwrap()
+            "my-crate".parse::<CrateScope>().unwrap(),
+            "my-*".parse::<CrateScope>().unwrap()
         ])
     );
     assert_eq!(

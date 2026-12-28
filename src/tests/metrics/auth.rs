@@ -115,7 +115,7 @@ async fn scoped_tokens() -> anyhow::Result<()> {
 
     let yank = Some(vec![EndpointScope::Yank]);
     let publish = Some(vec![EndpointScope::PublishUpdate]);
-    let other_crate = Some(vec![CrateScope::try_from("bar").unwrap()]);
+    let other_crate = Some(vec!["bar".parse::<CrateScope>().unwrap()]);
 
     let url = "/api/v1/crates/foo/1.0.0/yank";
 

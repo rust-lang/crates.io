@@ -56,7 +56,7 @@ async fn revoke_current_token_with_endpoint_scope() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn revoke_current_token_with_endpoint_and_crate_scopes() {
-    let foo = Some(vec![CrateScope::try_from("foo*").unwrap()]);
+    let foo = Some(vec!["foo*".parse::<CrateScope>().unwrap()]);
     let scopes = Some(vec![EndpointScope::PublishUpdate]);
     let (app, _, _, token) = TestApp::init().with_scoped_token(foo, scopes).await;
     let mut conn = app.db_conn().await;
