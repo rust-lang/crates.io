@@ -2,6 +2,7 @@
   import type { ColorScheme } from '#lib/color-scheme.svelte.ts';
   import type { HTMLAttributes } from 'svelte/elements';
 
+  import { christmasTheme } from '#lib/christmas/theme.svelte.ts';
   import { getColorScheme } from '#lib/color-scheme.svelte.ts';
   import Icon from '#lib/components/Icon.svelte';
   import * as Dropdown from './dropdown';
@@ -28,7 +29,7 @@
   );
 </script>
 
-<div class={['color-scheme-menu', className]} {...restProps}>
+<div class={['color-scheme-menu', className]} data-test-color-scheme-menu {...restProps}>
   <Dropdown.Root>
     <Dropdown.Trigger hideArrow class="trigger">
       <Icon class={currentIconClass} />
@@ -48,6 +49,19 @@
           </button>
         </Dropdown.Item>
       {/each}
+      {#if christmasTheme.inSeason}
+        <Dropdown.Item>
+          <button
+            class="menu-button christmas-button button-reset"
+            type="button"
+            data-test-christmas-toggle
+            onclick={() => christmasTheme.toggle()}
+          >
+            <Icon class="i-mdi:snowflake" />
+            {christmasTheme.active ? 'Disable' : 'Enable'} Christmas theme
+          </button>
+        </Dropdown.Item>
+      {/if}
     </Dropdown.Menu>
   </Dropdown.Root>
 </div>
@@ -71,6 +85,11 @@
     gap: var(--space-2xs);
     cursor: pointer;
     text-transform: capitalize;
+  }
+
+  .christmas-button {
+    border-top: 1px solid var(--gray-border);
+    text-transform: none;
   }
 
   .selected {
