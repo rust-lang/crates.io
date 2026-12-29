@@ -1,10 +1,17 @@
+import * as storage from '#lib/utils/local-storage.ts';
 import { isChristmasSeason } from './season.ts';
+
+const STORAGE_KEY = 'christmas-theme';
 
 /**
  * Decides whether the Christmas theme is shown, and loads its art only if it is. The season is checked once per page
- * load, so open tabs keep their look when it starts or ends.
+ * load, so open tabs keep their look when it starts or ends. During the season, the theme is on until the visitor
+ * disables it.
  */
 export class ChristmasTheme {
+  /** Whether the visitor can turn the theme on and off. */
+  readonly inSeason = isChristmasSeason();
+
   /** Whether the pages reserve space for the decorations and show them. */
   active = $state(false);
 
@@ -12,8 +19,18 @@ export class ChristmasTheme {
   art = $state.raw<typeof import('./art.ts')>();
 
   constructor() {
-    if (!isChristmasSeason()) return;
+    if (this.inSeason && storage.getItem(STORAGE_KEY) !== 'off') this.#activate();
+  }
 
+  /** Turns the theme on or off, and remembers the choice for the next page load. */
+  toggle() {
+    if (this.active) this.active = false;
+    else this.#activate();
+
+    storage.setItem(STORAGE_KEY, this.active ? 'on' : 'off');
+  }
+
+  #activate() {
     this.active = true;
 
     // The site has no SSR, but SvelteKit still creates a server build and links the styles of all its imports in

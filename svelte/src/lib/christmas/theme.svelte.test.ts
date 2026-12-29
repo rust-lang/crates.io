@@ -8,6 +8,7 @@ vi.mock('./art.ts', () => {
 
 describe('ChristmasTheme', () => {
   afterEach(() => {
+    localStorage.clear();
     vi.useRealTimers();
   });
 
@@ -19,5 +20,21 @@ describe('ChristmasTheme', () => {
 
     await expect.poll(() => theme.active).toBe(false);
     expect(theme.art).toBeUndefined();
+
+    // The failure is not a choice of the visitor, so the next page load tries again.
+    expect(new ChristmasTheme().active).toBe(true);
+  });
+
+  test('remembers that it was disabled', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-24T12:00:00'), toFake: ['Date'] });
+
+    let theme = new ChristmasTheme();
+    theme.toggle();
+    expect(theme.active).toBe(false);
+    expect(new ChristmasTheme().active).toBe(false);
+
+    theme.toggle();
+    expect(theme.active).toBe(true);
+    expect(new ChristmasTheme().active).toBe(true);
   });
 });
