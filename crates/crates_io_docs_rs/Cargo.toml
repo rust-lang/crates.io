@@ -12,7 +12,7 @@ mock = ["dep:mockall"]
 
 [dependencies]
 anyhow = "=1.0.105"
-async-trait = "=0.1.92"
+async-trait = "=0.1.95"
 crates_io_env_vars = { path = "../crates_io_env_vars" }
 crates_io_version = { path = "../crates_io_version" }
 http = "=1.6.0"
