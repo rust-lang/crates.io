@@ -1,6 +1,16 @@
 use crate::builders::CrateBuilder;
 use crate::util::{MockAnonymousUser, MockRequestExt, RequestHelper, TestApp};
+use crates_io::config::SharedConfig;
 use http::{Method, StatusCode, header};
+use insta::assert_snapshot;
+use std::time::{Duration, Instant};
+
+/// Enables the frontend pages and their database lookup. The long timeout keeps
+/// the tests reliable on slow machines.
+fn enable_crate_page_lookup(config: &mut SharedConfig) {
+    config.frontend.serve_html = true;
+    config.frontend.crate_page_lookup_timeout = Some(Duration::from_secs(10));
+}
 
 async fn app_with_frontend() -> MockAnonymousUser {
     let (_, anon) = TestApp::init()
@@ -43,7 +53,7 @@ async fn post_requests_to_pages_are_rejected() {
 #[tokio::test(flavor = "multi_thread")]
 async fn crate_page_status_codes() -> anyhow::Result<()> {
     let (app, anon, user) = TestApp::init()
-        .with_config(|config| config.frontend.serve_html = true)
+        .with_config(enable_crate_page_lookup)
         .with_user()
         .await;
     let mut conn = app.db_conn().await;
@@ -74,16 +84,16 @@ async fn crate_page_status_codes() -> anyhow::Result<()> {
         ("/crates/foo-bar/1.1.0+build.1", StatusCode::OK),
         ("/crates/foo-bar/1.1.0%2Bbuild.1", StatusCode::OK),
         // Missing versions
-        ("/crates/foo-bar/2.0.0", StatusCode::OK),
-        ("/crates/foo-bar/2.0.0/dependencies", StatusCode::OK),
+        ("/crates/foo-bar/2.0.0", StatusCode::NOT_FOUND),
+        ("/crates/foo-bar/2.0.0/dependencies", StatusCode::NOT_FOUND),
         // Missing crates
-        ("/crates/missing", StatusCode::OK),
-        ("/crates/missing/versions", StatusCode::OK),
-        ("/crates/missing/1.0.0", StatusCode::OK),
+        ("/crates/missing", StatusCode::NOT_FOUND),
+        ("/crates/missing/versions", StatusCode::NOT_FOUND),
+        ("/crates/missing/1.0.0", StatusCode::NOT_FOUND),
         // Invalid crate names
-        ("/crates/123", StatusCode::OK),
-        ("/crates/foo%00", StatusCode::OK),
-        ("/crates/foo%FF", StatusCode::OK),
+        ("/crates/123", StatusCode::NOT_FOUND),
+        ("/crates/foo%00", StatusCode::NOT_FOUND),
+        ("/crates/foo%FF", StatusCode::NOT_FOUND),
     ];
 
     for (path, expected) in CASES.iter().copied() {
@@ -91,6 +101,92 @@ async fn crate_page_status_codes() -> anyhow::Result<()> {
         assert_eq!(response.status(), expected, "{path}");
         assert!(response.text().contains("<!doctype html>"), "{path}");
     }
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crate_page_without_lookup() {
+    let (_, anon) = TestApp::init()
+        .with_config(|config| {
+            config.frontend.serve_html = true;
+            config.frontend.crate_page_lookup_timeout = None;
+        })
+        .empty()
+        .await;
+
+    let response = anon.get::<()>("/crates/missing").await;
+    assert_eq!(response.status(), StatusCode::OK);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crate_page_with_unhealthy_database() -> anyhow::Result<()> {
+    let (app, anon) = TestApp::init()
+        .with_config(enable_crate_page_lookup)
+        .with_chaos_proxy()
+        .empty()
+        .await;
+
+    let response = anon.get::<()>("/crates/missing").await;
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+
+    app.primary_db_chaosproxy().break_networking()?;
+
+    let response = anon.get::<()>("/crates/missing").await;
+    assert_eq!(response.status(), StatusCode::OK);
+
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crate_page_with_exhausted_connection_pool() -> anyhow::Result<()> {
+    const POOL_TIMEOUT: Duration = Duration::from_secs(20);
+
+    let (app, anon) = TestApp::init()
+        .with_config(|config| {
+            config.db.primary.pool_size = 1;
+            config.db.primary.connection_timeout = POOL_TIMEOUT;
+            config.frontend.serve_html = true;
+            config.frontend.crate_page_lookup_timeout = Some(Duration::from_millis(50));
+        })
+        .empty()
+        .await;
+
+    let _conn = app.as_inner().primary_database.get().await?;
+
+    let start = Instant::now();
+    let response = anon.get::<()>("/crates/missing").await;
+    assert_eq!(response.status(), StatusCode::OK);
+    assert!(start.elapsed() < POOL_TIMEOUT);
+
+    Ok(())
+}
+
+/// Returns the `og:image` line of the HTML.
+fn og_image(html: &str) -> &str {
+    let line = html.lines().find(|line| line.contains("og:image"));
+    line.expect("Missing `og:image` tag").trim()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn crate_page_og_image() -> anyhow::Result<()> {
+    let (app, anon, user) = TestApp::init()
+        .with_config(enable_crate_page_lookup)
+        .with_user()
+        .await;
+    let mut conn = app.db_conn().await;
+
+    CrateBuilder::new("foo-bar", user.as_model().id)
+        .version("1.0.0")
+        .build(&mut conn)
+        .await?;
+
+    // The image is stored under the published name of the crate.
+    let html = anon.get::<()>("/crates/FOO_bar").await.text();
+    assert_snapshot!(og_image(&html), @r#"<meta property="og:image" content="https://static.crates.io/og-images/foo-bar.png" />"#);
+
+    let html = anon.get::<()>("/crates/missing").await.text();
+    assert_snapshot!(og_image(&html), @r#"<meta property="og:image" content="https://crates.io/assets/og-image.png" />"#);
 
     Ok(())
 }

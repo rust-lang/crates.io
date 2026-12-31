@@ -1542,6 +1542,7 @@ dependencies = [
  "p256",
  "parking_lot 0.13.0",
  "paste",
+ "percent-encoding",
  "postgres-native-tls",
  "quoted_printable",
  "rand 0.10.5",

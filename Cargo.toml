@@ -147,6 +147,7 @@ opentelemetry_sdk = { version = "=0.33.1", default-features = false, features = 
 p256 = "=0.14.0"
 parking_lot = "=0.13.0"
 paste = "=1.0.15"
+percent-encoding = "=2.3.2"
 postgres-native-tls = "=0.5.3"
 rand = "=0.10.5"
 regex = "=1.13.2"
