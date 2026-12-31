@@ -9,7 +9,7 @@ workspace = true
 
 [dependencies]
 anyhow = "=1.0.105"
-async-compression = { version = "=0.4.55", default-features = false, features = ["gzip", "tokio"] }
+async-compression = { version = "=0.4.56", default-features = false, features = ["gzip", "tokio"] }
 crates_io_version = { path = "../crates_io_version" }
 jiff = { version = "=1.1.1", default-features = false, features = ["serde", "std"] }
 minijinja = { version = "=3.1.0", features = ["serde"] }
