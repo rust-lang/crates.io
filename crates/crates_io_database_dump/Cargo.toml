@@ -27,7 +27,7 @@ crates_io_env_vars = { path = "../crates_io_env_vars" }
 crates_io_test_db = { path = "../crates_io_test_db" }
 diesel = "=2.4.1"
 diesel-async = { version = "=0.10.1", features = ["postgres"] }
-flate2 = "=1.1.11"
+flate2 = "=1.2.0"
 insta = { version = "=1.49.0", features = ["glob"] }
 tar = { version = "=0.4.47", default-features = false }
 tokio = { workspace = true, features = ["macros", "rt"] }
