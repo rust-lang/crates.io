@@ -6,9 +6,6 @@
 //!
 //! An earlier middleware layer serves the static files. Requests for missing files below `/_app/`
 //! and `/assets/` end up here and receive a 404 response instead of the HTML.
-//!
-//! For now, there is an additional check to see if the `Accept` header contains "html". This is
-//! likely to be removed in the future.
 
 use std::ops::Not;
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -75,12 +72,7 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
         // Browsers can't use the HTML in place of a script or an image. Below
         // `/_app/immutable/`, they would also cache a successful response for years.
         StatusCode::NOT_FOUND.into_response()
-    } else if request
-        .headers()
-        .get_all(header::ACCEPT)
-        .iter()
-        .any(|val| val.to_str().unwrap_or_default().contains("html"))
-    {
+    } else {
         if !matches!(*request.method(), Method::HEAD | Method::GET) {
             let headers =
                 HeaderMap::from_iter([(header::ALLOW, HeaderValue::from_static("GET,HEAD"))]);
@@ -116,12 +108,6 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
                 StatusCode::INTERNAL_SERVER_ERROR.into_response()
             }
         }
-    } else {
-        // Return a 404 to crawlers that don't send `Accept: text/hml`.
-        // This is to preserve legacy behavior and will likely change.
-        // Most of these crawlers probably won't execute our frontend JS anyway, but
-        // it would be nice to bootstrap the app for crawlers that do execute JS.
-        StatusCode::NOT_FOUND.into_response()
     }
 }
 

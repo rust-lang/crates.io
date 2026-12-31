@@ -36,5 +36,5 @@ async fn post_requests_to_pages_are_rejected() {
     let mut request = anon.request_builder(Method::POST, "/crates/foo");
     request.header(header::ACCEPT, "*/*");
     let response = anon.run::<()>(request).await;
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response.status(), StatusCode::METHOD_NOT_ALLOWED);
 }
