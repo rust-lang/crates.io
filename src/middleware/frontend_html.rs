@@ -9,6 +9,7 @@
 //!
 //! Pages below `/crates/` are looked up in the database. If the crate or version does not exist,
 //! the HTML is served with a 404 status, so that browsers show the error page of the frontend.
+//! Otherwise, the OpenGraph tags describe the crate or version.
 
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -24,6 +25,7 @@ use diesel_async::{AsyncPgConnection, RunQueryDsl};
 use futures_util::FutureExt;
 use futures_util::future::{BoxFuture, Shared};
 use http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use minijinja::AutoEscape;
 use percent_encoding::percent_decode_str;
 use tracing::warn;
 
@@ -45,8 +47,6 @@ type TemplateCache = moka::future::Cache<String, String>;
 /// document at `path`. This should only be done once as it will load said
 /// file from persistent storage.
 async fn init_template_env(path: PathBuf) -> Arc<minijinja::Environment<'static>> {
-    let mut env = minijinja::Environment::empty();
-
     let template = tokio::fs::read_to_string(&path)
         .await
         .unwrap_or_else(|err| {
@@ -54,10 +54,20 @@ async fn init_template_env(path: PathBuf) -> Arc<minijinja::Environment<'static>
             panic!("Error loading {path} template: {err}. Is the Svelte frontend built yet?")
         });
 
+    Arc::new(create_template_env(template))
+}
+
+/// Creates a [`minijinja::Environment`] that contains the given template and
+/// escapes all values that are inserted into it.
+fn create_template_env(template: String) -> minijinja::Environment<'static> {
+    let mut env = minijinja::Environment::empty();
+
+    // The callback only affects templates that are added after this call.
+    env.set_auto_escape_callback(|_| AutoEscape::Html);
     env.add_template_owned(TEMPLATE_NAME, template)
         .expect("Error loading template");
 
-    Arc::new(env)
+    env
 }
 
 /// Initializes the [`moka::future::Cache`] used to cache the rendered HTML.
@@ -180,14 +190,32 @@ impl CratePagePath {
         let row = crates::table
             .left_join(versions::table.on(version_join))
             .filter(Crate::with_name(&self.name))
-            .select((crates::name, versions::num.nullable()))
-            .first::<(String, Option<String>)>(&mut conn)
+            .select((
+                crates::name,
+                crates::description,
+                (versions::num, versions::description).nullable(),
+            ))
+            .first::<(String, Option<String>, Option<(String, Option<String>)>)>(&mut conn)
             .await
             .optional()?;
 
-        Ok(row
-            .filter(|(_, version)| *version == self.version)
-            .map(|(name, _)| CratePage { name }))
+        let Some((name, crate_description, version)) = row else {
+            return Ok(None);
+        };
+
+        Ok(match (&self.version, version) {
+            (None, _) => Some(CratePage {
+                title: name.clone(),
+                description: crate_description,
+                name,
+            }),
+            (Some(_), Some((num, description))) => Some(CratePage {
+                title: format!("{name} {num}"),
+                description,
+                name,
+            }),
+            (Some(_), None) => None,
+        })
     }
 }
 
@@ -206,6 +234,10 @@ struct CratePage {
     /// The name of the crate as it was published, which can differ from the
     /// name in the path.
     name: String,
+    title: String,
+    /// The description of the version on version pages, and the description of
+    /// the crate on all other pages.
+    description: Option<String>,
 }
 
 /// Returns the template environment, which is initialized by the first call.
@@ -231,10 +263,15 @@ async fn render_crate_html(
     ctx: &ServerContext,
     page: &CratePage,
 ) -> Result<String, Arc<minijinja::Error>> {
-    let og_image_url = ctx.storage.location(&StorageKey::for_og_image(&page.name));
+    let tags = OgTags {
+        title: Some(&page.title),
+        description: page.description.as_deref(),
+        image_url: &ctx.storage.location(&StorageKey::for_og_image(&page.name)),
+        video_url: None,
+    };
 
     let env = template_env(ctx).await;
-    Ok(render_html(&env, &og_image_url, None)?)
+    Ok(render_html(&env, &tags)?)
 }
 
 /// Renders the HTML without any content that is specific to the page, or
@@ -252,7 +289,13 @@ async fn render_generic_html(ctx: &ServerContext) -> Result<String, Arc<minijinj
         .entry_by_ref(&og_image_url)
         .or_try_insert_with::<_, minijinja::Error>(async {
             let env = template_env(ctx).await;
-            render_html(&env, &og_image_url, Some(&og_video_url))
+            let tags = OgTags {
+                title: None,
+                description: None,
+                image_url: &og_image_url,
+                video_url: Some(&og_video_url),
+            };
+            render_html(&env, &tags)
         })
         .await?;
 
@@ -270,32 +313,52 @@ fn generic_og_urls(domain_name: &str) -> (String, String) {
     (image_url, video_url)
 }
 
-/// Renders the frontend HTML with the given OpenGraph image and video URLs.
+/// The OpenGraph tags that depend on the page.
+struct OgTags<'a> {
+    /// The template contains a generic title for pages without their own.
+    title: Option<&'a str>,
+    /// The template contains a generic description for pages without their own.
+    description: Option<&'a str>,
+    image_url: &'a str,
+    video_url: Option<&'a str>,
+}
+
+/// Renders the frontend HTML with the given OpenGraph tags.
 fn render_html(
     env: &minijinja::Environment<'_>,
-    og_image_url: &str,
-    og_video_url: Option<&str>,
+    tags: &OgTags<'_>,
 ) -> Result<String, minijinja::Error> {
+    // The URLs only contain configured values and valid crate names. Escaping them
+    // would replace their slashes, which some link preview clients may not decode.
+    let safe_url = |url: &str| minijinja::Value::from_safe_string(url.into());
+
     env.get_template(TEMPLATE_NAME)?
-        .render(minijinja::context! { og_image_url, og_video_url })
+        .render(minijinja::context! {
+            og_title => tags.title,
+            og_description => tags.description,
+            og_image_url => safe_url(tags.image_url),
+            og_video_url => tags.video_url.map(safe_url),
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use claims::{assert_none, assert_some};
 
-    use super::{CratePagePath, TEMPLATE_NAME, generic_og_urls, render_html};
+    use super::{CratePagePath, OgTags, create_template_env, generic_og_urls, render_html};
 
-    const OG_IMAGE_URL: &str = "https://static.crates.io/og-images/foo.png";
-    const OG_VIDEO_URL: &str = "https://crates.io/assets/og-video.mp4";
+    const TAGS: OgTags<'_> = OgTags {
+        title: None,
+        description: None,
+        image_url: "https://static.crates.io/og-images/foo.png",
+        video_url: None,
+    };
 
     /// Renders `svelte/src/app.html` and returns its OpenGraph lines.
-    fn render_og_tags(og_video_url: Option<&str>) -> String {
-        let mut env = minijinja::Environment::empty();
-        env.add_template(TEMPLATE_NAME, include_str!("../../svelte/src/app.html"))
-            .unwrap();
+    fn render_og_tags(tags: &OgTags<'_>) -> String {
+        let env = create_template_env(include_str!("../../svelte/src/app.html").into());
 
-        let html = render_html(&env, OG_IMAGE_URL, og_video_url).unwrap();
+        let html = render_html(&env, tags).unwrap();
         html.lines()
             .filter(|line| line.contains("og:"))
             .map(str::trim)
@@ -305,12 +368,15 @@ mod tests {
 
     #[test]
     fn test_render_html_without_og_video() {
-        insta::assert_snapshot!(render_og_tags(None));
+        insta::assert_snapshot!(render_og_tags(&TAGS));
     }
 
     #[test]
     fn test_render_html_with_og_video() {
-        insta::assert_snapshot!(render_og_tags(Some(OG_VIDEO_URL)));
+        insta::assert_snapshot!(render_og_tags(&OgTags {
+            video_url: Some("https://crates.io/assets/og-video.mp4"),
+            ..TAGS
+        }));
     }
 
     #[test]

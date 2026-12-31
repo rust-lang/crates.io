@@ -1,4 +1,4 @@
-use crate::builders::CrateBuilder;
+use crate::builders::{CrateBuilder, VersionBuilder};
 use crate::util::{MockAnonymousUser, MockRequestExt, RequestHelper, TestApp};
 use crates_io::config::SharedConfig;
 use http::{Method, StatusCode, header};
@@ -162,31 +162,84 @@ async fn crate_page_with_exhausted_connection_pool() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Returns the `og:image` line of the HTML.
-fn og_image(html: &str) -> &str {
-    let line = html.lines().find(|line| line.contains("og:image"));
-    line.expect("Missing `og:image` tag").trim()
+/// Returns the OpenGraph tags of the HTML that depend on the page.
+fn og_tags(html: &str) -> &str {
+    let start = html.find(r#"<meta property="og:title""#).unwrap();
+    let end = html.find("<!-- ").unwrap();
+    html[start..end].trim()
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn crate_page_og_image() -> anyhow::Result<()> {
+async fn crate_page_og_tags() -> anyhow::Result<()> {
     let (app, anon, user) = TestApp::init()
         .with_config(enable_crate_page_lookup)
         .with_user()
         .await;
     let mut conn = app.db_conn().await;
+    let user_id = user.as_model().id;
 
-    CrateBuilder::new("foo-bar", user.as_model().id)
+    CrateBuilder::new("foo-bar", user_id)
+        .description(r#"A "quoted" <script>alert('hi')</script> & more"#)
+        .version(VersionBuilder::new("1.0.0").description("The first version"))
+        .version("2.0.0")
+        .build(&mut conn)
+        .await?;
+
+    CrateBuilder::new("no-description", user_id)
         .version("1.0.0")
         .build(&mut conn)
         .await?;
 
-    // The image is stored under the published name of the crate.
+    // The tags use the published name of the crate.
     let html = anon.get::<()>("/crates/FOO_bar").await.text();
-    assert_snapshot!(og_image(&html), @r#"<meta property="og:image" content="https://static.crates.io/og-images/foo-bar.png" />"#);
+    assert_snapshot!(og_tags(&html), @r#"
+    <meta property="og:title" content="foo-bar" />
+        <meta
+          property="og:description"
+          content="A &quot;quoted&quot; &lt;script&gt;alert(&#x27;hi&#x27;)&lt;&#x2f;script&gt; &amp; more"
+        />
+        <meta property="og:image" content="https://static.crates.io/og-images/foo-bar.png" />
+    "#);
+
+    let html = anon.get::<()>("/crates/foo-bar/versions").await.text();
+    assert_snapshot!(og_tags(&html), @r#"
+    <meta property="og:title" content="foo-bar" />
+        <meta
+          property="og:description"
+          content="A &quot;quoted&quot; &lt;script&gt;alert(&#x27;hi&#x27;)&lt;&#x2f;script&gt; &amp; more"
+        />
+        <meta property="og:image" content="https://static.crates.io/og-images/foo-bar.png" />
+    "#);
+
+    let html = anon.get::<()>("/crates/foo-bar/1.0.0").await.text();
+    assert_snapshot!(og_tags(&html), @r#"
+    <meta property="og:title" content="foo-bar 1.0.0" />
+        <meta
+          property="og:description"
+          content="The first version"
+        />
+        <meta property="og:image" content="https://static.crates.io/og-images/foo-bar.png" />
+    "#);
+
+    let html = anon.get::<()>("/crates/no-description").await.text();
+    assert_snapshot!(og_tags(&html), @r#"
+    <meta property="og:title" content="no-description" />
+        <meta
+          property="og:description"
+          content="crates.io serves as a central registry for sharing crates, which are packages or libraries written in Rust that you can use to enhance your projects"
+        />
+        <meta property="og:image" content="https://static.crates.io/og-images/no-description.png" />
+    "#);
 
     let html = anon.get::<()>("/crates/missing").await.text();
-    assert_snapshot!(og_image(&html), @r#"<meta property="og:image" content="https://crates.io/assets/og-image.png" />"#);
+    assert_snapshot!(og_tags(&html), @r#"
+    <meta property="og:title" content="crates.io: Rust Package Registry" />
+        <meta
+          property="og:description"
+          content="crates.io serves as a central registry for sharing crates, which are packages or libraries written in Rust that you can use to enhance your projects"
+        />
+        <meta property="og:image" content="https://crates.io/assets/og-image.png" />
+    "#);
 
     Ok(())
 }
