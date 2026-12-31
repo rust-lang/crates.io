@@ -4,6 +4,9 @@
 //! as normal. Requests not intended for the backend will be served HTML to boot the SvelteKit
 //! frontend.
 //!
+//! An earlier middleware layer serves the static files. Requests for missing files below `/_app/`
+//! and `/assets/` end up here and receive a 404 response instead of the HTML.
+//!
 //! For now, there is an additional check to see if the `Accept` header contains "html". This is
 //! likely to be removed in the future.
 
@@ -21,6 +24,8 @@ use crate::server::ServerContext;
 use crate::storage::{Storage, StorageKey};
 
 const PATH_PREFIX_CRATES: &str = "/crates/";
+/// Path prefixes that only contain static files, not frontend pages.
+const PATH_PREFIXES_STATIC: [&str; 2] = ["/_app/", "/assets/"];
 const TEMPLATE_NAME: &str = "index";
 const TEMPLATE_PATH: &str = "svelte/build/200.html";
 
@@ -66,6 +71,10 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
     // The "/git/" prefix is only used in development (when within a docker container)
     if path.starts_with("/api/") || path.starts_with("/git/") {
         next.run(request).await
+    } else if PATH_PREFIXES_STATIC.iter().any(|p| path.starts_with(p)) {
+        // Browsers can't use the HTML in place of a script or an image. Below
+        // `/_app/immutable/`, they would also cache a successful response for years.
+        StatusCode::NOT_FOUND.into_response()
     } else if request
         .headers()
         .get_all(header::ACCEPT)
