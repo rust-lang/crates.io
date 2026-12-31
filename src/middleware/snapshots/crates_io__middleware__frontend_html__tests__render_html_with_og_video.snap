@@ -2,6 +2,8 @@
 source: src/middleware/frontend_html.rs
 expression: render_og_tags(Some(OG_VIDEO_URL))
 ---
+<meta property="og:type" content="website" />
+<meta property="og:site_name" content="crates.io" />
 <meta property="og:title" content="crates.io: Rust Package Registry" />
 property="og:description"
 <meta property="og:image" content="https://static.crates.io/og-images/foo.png" />
