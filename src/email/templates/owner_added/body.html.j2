@@ -1,0 +1,15 @@
+{% extends "base.html.j2" %}
+
+{% block content %}
+<p>Hello {{ recipient }}!</p>
+
+{% if kind == "team" -%}
+<p>{% if recipient == added_by %}You{% else %}crates.io user {{ added_by }}{% endif %} added the team <strong>{{ new_owner }}</strong> as an owner of the crate "<strong>{{ crate_name }}</strong>".</p>
+{%- else -%}
+<p>crates.io user <strong>{{ new_owner }}</strong> accepted an invitation from {% if recipient == added_by %}you{% else %}{{ added_by }}{% endif %} and is now an owner of the crate "<strong>{{ crate_name }}</strong>".</p>
+{%- endif %}
+
+<p>If you did not expect this change and you think it was made maliciously, you can remove the owner from the crate: <a href="https://{{ domain }}/crates/{{ crate_name }}/settings">https://{{ domain }}/crates/{{ crate_name }}/settings</a>.</p>
+
+<p>If you are unable to revert the change and need to do so, you can email <a href="mailto:help@crates.io">help@crates.io</a> for assistance.</p>
+{% endblock %}

@@ -537,6 +537,10 @@ async fn test_accept_invitation_by_mail() {
     anon.accept_ownership_invitation_by_token(&invite_token)
         .await;
 
+    // The owner is notified, in addition to the invitation email
+    app.run_pending_background_jobs().await;
+    assert_eq!(app.emails().await.len(), 2);
+
     // New owner's invitation list should now be empty
     let json = invited_user.list_invitations().await;
     assert_eq!(json.crate_owner_invitations.len(), 0);

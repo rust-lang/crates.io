@@ -2,6 +2,7 @@
 
 use crate::controllers::helpers::authorization::Rights;
 use crate::controllers::krate::CratePath;
+use crate::controllers::krate::owner_notifications::{AddedOwner, enqueue_owner_added_emails};
 use crate::models::{
     Crate, CrateOwner, Email, NewCrateOwnerInvitation, NewCrateOwnerInvitationOutcome, NewTeam,
     OauthGithub, Owner, OwnerKind, PublicUser, Team, User, krate::NewOwnerInvite,
@@ -233,10 +234,23 @@ pub async fn add_owners(
 
                     // A team was successfully invited. They are immediately
                     // added, and do not have an invite token.
-                    Ok(NewOwnerInvite::Team(team)) => msgs.push(format!(
-                        "team {} has been added as an owner of crate {}",
-                        team.login, krate.name
-                    )),
+                    Ok(NewOwnerInvite::Team(team)) => {
+                        msgs.push(format!(
+                            "team {} has been added as an owner of crate {}",
+                            team.login, krate.name
+                        ));
+
+                        let added_owner = AddedOwner::Team { login: &team.login };
+                        enqueue_owner_added_emails(
+                            &ctx,
+                            conn,
+                            krate.id,
+                            &krate.name,
+                            &user.username,
+                            added_owner,
+                        )
+                        .await?;
+                    }
 
                     // This user has a pending invite.
                     Err(OwnerAddError::AlreadyInvited(user)) => msgs.push(format!(

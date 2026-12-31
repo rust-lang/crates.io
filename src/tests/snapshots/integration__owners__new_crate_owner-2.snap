@@ -116,6 +116,46 @@ Content-Transfer-Encoding: quoted-printable
 
 To: foo@example.com
 From: crates.io <noreply@crates.io>
+Subject: crates.io: New owner added to "foo_owner"
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="[boundary]"
+
+--[boundary]
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+
+Hello foo!
+
+crates.io user Bar accepted an invitation from you and is now an owner of the crate "foo_owner".
+
+If you did not expect this change and you think it was made maliciously, you can remove the owner from the crate: https://crates.io/crates/foo_owner/settings.
+
+If you are unable to revert the change and need to do so, you can email help@crates.io for assistance.
+
+--
+The crates.io Team
+--[boundary]
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+
+<p>Hello foo!</p>
+
+<p>crates.io user <strong>Bar</strong> accepted an invitation from you and is now an owner of the crate "<strong>foo_owner</strong>".</p>
+
+<p>If you did not expect this change and you think it was made maliciously, you can remove the owner from the crate: <a href="https://crates.io/crates/foo_owner/settings">https://crates.io/crates/foo_owner/settings</a>.</p>
+
+<p>If you are unable to revert the change and need to do so, you can email <a href="mailto:help@crates.io">help@crates.io</a> for assistance.</p>
+
+<p>--<br>The crates.io Team</p>
+--[boundary]--
+
+----------------------------------------
+
+To: foo@example.com
+From: crates.io <noreply@crates.io>
 Subject: crates.io: Successfully published foo_owner@2.0.0
 MIME-Version: 1.0
 Content-Type: multipart/alternative;

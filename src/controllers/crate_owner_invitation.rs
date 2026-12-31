@@ -2,6 +2,7 @@ use crate::auth::AuthCheck;
 use crate::auth::Authentication;
 use crate::controllers::helpers::authorization::Rights;
 use crate::controllers::helpers::pagination::{Page, PaginationOptions, PaginationQueryParams};
+use crate::controllers::krate::owner_notifications::{AddedOwner, enqueue_owner_added_emails};
 use crate::models::crate_owner_invitation::AcceptError;
 use crate::models::token::{CrateScope, EndpointScope};
 use crate::models::{Crate, CrateOwner, CrateOwnerInvitation, OwnerKind, PublicUser};
@@ -22,7 +23,7 @@ use diesel::dsl::exists;
 use diesel::pg::Pg;
 use diesel::prelude::*;
 use diesel::sql_types::Bool;
-use diesel_async::{AsyncPgConnection, RunQueryDsl};
+use diesel_async::{AsyncConnection, AsyncPgConnection, RunQueryDsl};
 use http::StatusCode;
 use http::request::Parts;
 use indexmap::IndexMap;
@@ -434,7 +435,9 @@ pub async fn update_crate_owner_invitation(
 
     if invitation.invited_user_id == auth.user_id() {
         match state {
-            CrateOwnerInvitationState::Accepted => invitation.accept(&mut conn).await?,
+            CrateOwnerInvitationState::Accepted => {
+                accept_invitation(&ctx, &mut conn, invitation).await?
+            }
             CrateOwnerInvitationState::Declined => invitation.decline(&conn).await?,
             _ => return Err(bad_request("`state` must be `accepted` or `declined`")),
         }
@@ -498,7 +501,7 @@ pub async fn handle_crate_owner_invitation(
             .await?;
 
     if crate_invite.accepted {
-        invitation.accept(&mut conn).await?;
+        accept_invitation(&ctx, &mut conn, invitation).await?;
     } else {
         invitation.decline(&conn).await?;
     }
@@ -530,7 +533,7 @@ pub async fn accept_crate_owner_invitation_with_token(
     let invitation = CrateOwnerInvitation::find_by_token(&token, &conn).await?;
 
     let crate_id = invitation.crate_id;
-    invitation.accept(&mut conn).await?;
+    accept_invitation(&ctx, &mut conn, invitation).await?;
 
     let crate_owner_invitation = InvitationResponse {
         crate_id,
@@ -540,6 +543,40 @@ pub async fn accept_crate_owner_invitation_with_token(
     Ok(Json(HandleResponse {
         crate_owner_invitation,
     }))
+}
+
+/// Accepts an invitation and enqueues emails that tell the other owners of the
+/// crate about the new owner.
+async fn accept_invitation(
+    ctx: &ServerContext,
+    conn: &mut AsyncPgConnection,
+    invitation: CrateOwnerInvitation,
+) -> AppResult<()> {
+    let crate_id = invitation.crate_id;
+    let invitee_id = invitation.invited_user_id;
+    let inviter_id = invitation.invited_by_user_id;
+
+    conn.transaction(async |conn| {
+        invitation.accept(conn).await?;
+
+        let username = |id: i32| users::table.find(id).select(users::username);
+        let invitee: String = username(invitee_id).first(conn).await?;
+        let inviter: String = username(inviter_id).first(conn).await?;
+        let crate_name: String = crates::table
+            .find(crate_id)
+            .select(crates::name)
+            .first(conn)
+            .await?;
+
+        let added_owner = AddedOwner::User {
+            id: invitee_id,
+            username: &invitee,
+        };
+        enqueue_owner_added_emails(ctx, conn, crate_id, &crate_name, &inviter, added_owner).await?;
+
+        Ok(())
+    })
+    .await
 }
 
 impl From<AcceptError> for BoxedAppError {

@@ -209,6 +209,35 @@ async fn add_team_mixed_case() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Adding a team notifies the user owners, including the one who added it.
+#[tokio::test(flavor = "multi_thread")]
+async fn add_team_notifies_owners() -> anyhow::Result<()> {
+    let (app, _) = TestApp::full().empty().await;
+    let mut conn = app.db_conn().await;
+    let user = app.db_new_user("user-all-teams").await;
+    let other = app.db_new_user("other").await;
+
+    let krate = CrateBuilder::new("foo", user.as_model().id)
+        .build(&mut conn)
+        .await?;
+    CrateOwner::builder()
+        .crate_id(krate.id)
+        .user_id(other.as_model().id)
+        .created_by(user.as_model().id)
+        .build()
+        .insert(&conn)
+        .await?;
+
+    user.add_named_owner("foo", "github:test-org:core")
+        .await
+        .good();
+
+    assert_eq!(app.emails().await.len(), 2);
+    assert_snapshot!(app.emails_snapshot().await);
+
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn add_team_as_org_owner() -> anyhow::Result<()> {
     let (app, anon) = TestApp::full().empty().await;

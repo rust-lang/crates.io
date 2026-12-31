@@ -65,6 +65,39 @@ async fn accept() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Accepting an invitation notifies the owners with a verified email address,
+/// but not the new owner.
+#[tokio::test(flavor = "multi_thread")]
+async fn accept_notifies_other_owners() -> anyhow::Result<()> {
+    let fixture = invite().await?;
+    let conn = fixture.app.db_conn().await;
+    let owner_id = fixture.owner.as_model().id;
+
+    let other = fixture.app.db_new_user("other").await;
+    let unverified = UserBuilder::new("unverified").with_email_verified(false);
+    let unverified = fixture.app.db_new_user_from_builder(unverified).await;
+    for user in [&other, &unverified] {
+        CrateOwner::builder()
+            .crate_id(fixture.crate_id)
+            .user_id(user.as_model().id)
+            .created_by(owner_id)
+            .build()
+            .insert(&conn)
+            .await?;
+    }
+
+    let emails = fixture.app.emails().await.len();
+
+    let response = fixture.invitee.patch::<()>(&fixture.url, ACCEPTED).await;
+    assert_snapshot!(response.status(), @"200 OK");
+
+    fixture.app.run_pending_background_jobs().await;
+    assert_eq!(fixture.app.emails().await.len(), emails + 2);
+    assert_snapshot!(fixture.app.emails_snapshot().await);
+
+    Ok(())
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn decline() -> anyhow::Result<()> {
     let Fixture { invitee, url, .. } = invite().await?;
