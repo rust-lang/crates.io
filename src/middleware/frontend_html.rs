@@ -8,7 +8,8 @@
 //! and `/assets/` end up here and receive a 404 response instead of the HTML.
 
 use std::ops::Not;
-use std::sync::{Arc, LazyLock, OnceLock};
+use std::path::PathBuf;
+use std::sync::{Arc, OnceLock};
 
 use axum::extract::Request;
 use axum::middleware::Next;
@@ -24,7 +25,6 @@ const PATH_PREFIX_CRATES: &str = "/crates/";
 /// Path prefixes that only contain static files, not frontend pages.
 const PATH_PREFIXES_STATIC: [&str; 2] = ["/_app/", "/assets/"];
 const TEMPLATE_NAME: &str = "index";
-const TEMPLATE_PATH: &str = "svelte/build/200.html";
 
 /// The [`Shared`] allows for multiple tasks to wait on a single future, [`BoxFuture`] allows
 /// us to name the type in the declaration of static variables, and the [`Arc`] ensures
@@ -33,17 +33,16 @@ type TemplateEnvFut = Shared<BoxFuture<'static, Arc<minijinja::Environment<'stat
 type TemplateCache = moka::future::Cache<String, String>;
 
 /// Initializes [`minijinja::Environment`] given the SvelteKit fallback
-/// document at [`TEMPLATE_PATH`]. This should only be done once as it will
-/// load said file from persistent storage.
-async fn init_template_env() -> Arc<minijinja::Environment<'static>> {
+/// document at `path`. This should only be done once as it will load said
+/// file from persistent storage.
+async fn init_template_env(path: PathBuf) -> Arc<minijinja::Environment<'static>> {
     let mut env = minijinja::Environment::empty();
 
-    let template = tokio::fs::read_to_string(TEMPLATE_PATH)
+    let template = tokio::fs::read_to_string(&path)
         .await
         .unwrap_or_else(|err| {
-            panic!(
-                "Error loading {TEMPLATE_PATH} template: {err}. Is the Svelte frontend built yet?"
-            )
+            let path = path.display();
+            panic!("Error loading {path} template: {err}. Is the Svelte frontend built yet?")
         });
 
     env.add_template_owned(TEMPLATE_NAME, template)
@@ -60,8 +59,7 @@ fn init_html_cache(max_capacity: u64) -> TemplateCache {
 }
 
 pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response {
-    static TEMPLATE_ENV: LazyLock<TemplateEnvFut> =
-        LazyLock::new(|| init_template_env().boxed().shared());
+    static TEMPLATE_ENV: OnceLock<TemplateEnvFut> = OnceLock::new();
     static RENDERED_HTML_CACHE: OnceLock<TemplateCache> = OnceLock::new();
 
     let path = &request.uri().path();
@@ -88,10 +86,13 @@ pub async fn serve(ctx: ServerContext, request: Request, next: Next) -> Response
         let render_result = html_cache
             .entry_by_ref(&og_image_url)
             .or_try_insert_with::<_, minijinja::Error>(async {
-                // `LazyLock::deref` blocks as long as its initializer is running in another thread.
-                // Note that this won't take long, as the constructed Futures are not awaited
+                // `OnceLock::get_or_init()` blocks as long as its initializer is running in another
+                // thread. Note that this won't take long, as the constructed Futures are not awaited
                 // during initialization.
-                let template_env = &*TEMPLATE_ENV;
+                let template_env = TEMPLATE_ENV.get_or_init(|| {
+                    let path = ctx.config.frontend.html_template_path.clone();
+                    init_template_env(path).boxed().shared()
+                });
 
                 let env = template_env.clone().await;
                 render_html(&env, &og_image_url, og_video_url.as_deref())
