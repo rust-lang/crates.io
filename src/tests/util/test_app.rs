@@ -652,7 +652,10 @@ fn simple_config() -> SharedConfig {
         frontend: FrontendConfig {
             serve_dist: false,
             serve_html: false,
+            // The source template exists even if the frontend has not been built.
+            html_template_path: "svelte/src/app.html".into(),
             html_render_cache_max_capacity: 1024,
+            crate_page_lookup_timeout: None,
         },
         trustpub_audience: AUDIENCE.to_string(),
         disable_token_creation: None,

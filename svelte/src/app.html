@@ -17,10 +17,10 @@
     <link rel="describedby" href="%sveltekit.assets%/llms.txt" type="text/plain" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="crates.io" />
-    <meta property="og:title" content="crates.io: Rust Package Registry" />
+    <meta property="og:title" content="{{ og_title or 'crates.io: Rust Package Registry' }}" />
     <meta
       property="og:description"
-      content="crates.io serves as a central registry for sharing crates, which are packages or libraries written in Rust that you can use to enhance your projects"
+      content="{{ og_description or 'crates.io serves as a central registry for sharing crates, which are packages or libraries written in Rust that you can use to enhance your projects' }}"
     />
     <meta property="og:image" content="{{ og_image_url }}" />
     <!-- {% if og_video_url %} -->
