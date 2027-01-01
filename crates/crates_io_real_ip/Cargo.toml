@@ -11,4 +11,4 @@ workspace = true
 
 [dependencies]
 http = "=1.6.0"
-ipnetwork = "=0.21.1"
+ipnetwork = "=0.22.0"
