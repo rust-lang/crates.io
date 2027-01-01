@@ -1,6 +1,7 @@
 #![doc = include_str!("../README.md")]
 
-use ammonia::{Builder, UrlRelative, UrlRelativeEvaluate};
+mod sanitizer;
+
 use comrak::nodes::NodeValue;
 use htmlescape::encode_minimal;
 use std::borrow::Cow;
@@ -8,126 +9,77 @@ use std::path::Path;
 use url::Url;
 
 /// Context for markdown to HTML rendering.
-struct MarkdownRenderer<'a> {
-    html_sanitizer: Builder<'a>,
+struct MarkdownRenderer {
+    /// Rewrites relative URLs; the rest of the HTML sanitization policy is
+    /// fixed and lives in the `sanitizer` module.
+    sanitize_url: SanitizeUrl,
 }
 
-impl<'a> MarkdownRenderer<'a> {
+impl MarkdownRenderer {
     /// Creates a new renderer instance.
     ///
     /// Per `text_to_html`, `base_url` is the base URL prepended to any
     /// relative links in the input document.  See that function for more detail.
-    fn new(base_url: Option<&'a str>, base_dir: &'a str) -> MarkdownRenderer<'a> {
-        let allowed_classes = hashmap(&[
-            (
-                "code",
-                hashset(&[
-                    // Languages
-                    "language-bash",
-                    "language-c",
-                    "language-glsl",
-                    "language-go",
-                    "language-ini",
-                    "language-javascript",
-                    "language-json",
-                    "language-xml",
-                    "language-mermaid",
-                    "language-protobuf",
-                    "language-ruby",
-                    "language-rust",
-                    "language-scss",
-                    "language-sql",
-                    "language-toml",
-                    "language-yaml",
-                    // Aliases
-                    "language-rs",
-                    "language-clike",
-                    "language-markup",
-                ]),
-            ),
-            ("section", hashset(&["footnotes"])),
-            (
-                "div",
-                hashset(&[
-                    "markdown-alert",
-                    "markdown-alert-note",
-                    "markdown-alert-tip",
-                    "markdown-alert-important",
-                    "markdown-alert-warning",
-                    "markdown-alert-caution",
-                ]),
-            ),
-            ("p", hashset(&["markdown-alert-title"])),
-        ]);
-        let sanitize_url = UrlRelative::Custom(Box::new(SanitizeUrl::new(base_url, base_dir)));
-
-        let mut html_sanitizer = Builder::default();
-        html_sanitizer
-            .add_tags(&["input", "ol", "picture", "section", "source"])
-            .link_rel(Some("nofollow noopener noreferrer"))
-            .add_generic_attributes(&["align"])
-            .add_tag_attributes("a", &["aria-label", "id", "target"])
-            .add_tag_attributes("h1", &["id"])
-            .add_tag_attributes("h2", &["id"])
-            .add_tag_attributes("h3", &["id"])
-            .add_tag_attributes("h4", &["id"])
-            .add_tag_attributes("h5", &["id"])
-            .add_tag_attributes("h6", &["id"])
-            .add_tag_attributes("input", &["checked", "disabled", "type"])
-            .add_tag_attributes("li", &["id"])
-            .add_tag_attributes("source", &["media", "srcset"])
-            .allowed_classes(allowed_classes)
-            .url_relative(sanitize_url)
-            .id_prefix(Some("user-content-"));
-        MarkdownRenderer { html_sanitizer }
+    fn new(base_url: Option<&str>, base_dir: &str) -> MarkdownRenderer {
+        let sanitize_url = SanitizeUrl::new(base_url, base_dir);
+        MarkdownRenderer { sanitize_url }
     }
 
     /// Renders the given markdown to HTML using the current settings.
     fn to_html(&self, text: &str) -> String {
-        use comrak::{Arena, format_html, options, parse_document};
+        let html = render_unsanitized_html(text);
+        sanitizer::sanitize_html(&html, &self.sanitize_url)
+    }
+}
 
-        let render_options = options::Render::builder()
-            // The output will be sanitized with `ammonia`
-            .r#unsafe(true)
-            .build();
+/// Renders markdown to HTML with `comrak`, *without* sanitization.
+///
+/// The output contains the raw HTML of the input and must be passed through
+/// `sanitizer::sanitize_html` before it is shown to anyone.
+fn render_unsanitized_html(text: &str) -> String {
+    use comrak::{Arena, format_html, options, parse_document};
 
-        let extension_options = options::Extension::builder()
-            .alerts(true)
-            .autolink(true)
-            .description_lists(true)
-            .multiline_block_quotes(true)
-            .strikethrough(true)
-            .table(true)
-            .tasklist(true)
-            .header_id_prefix("user-content-".to_string())
-            .header_id_prefix_in_href(true)
-            .footnotes(true)
-            .build();
+    let render_options = options::Render::builder()
+        // The output will be sanitized by the `sanitizer` module.
+        .r#unsafe(true)
+        .build();
 
-        let options = options::Options::builder()
-            .render(render_options)
-            .extension(extension_options)
-            .build();
+    let extension_options = options::Extension::builder()
+        .alerts(true)
+        .autolink(true)
+        .description_lists(true)
+        .multiline_block_quotes(true)
+        .strikethrough(true)
+        .table(true)
+        .tasklist(true)
+        .header_id_prefix("user-content-".to_string())
+        .header_id_prefix_in_href(true)
+        .footnotes(true)
+        .build();
 
-        let arena = Arena::new();
-        let root = parse_document(&arena, text, &options);
+    let options = options::Options::builder()
+        .render(render_options)
+        .extension(extension_options)
+        .build();
 
-        // Tweak annotations of code blocks.
-        for node in root.descendants() {
-            if let NodeValue::CodeBlock(ref mut ncb) = node.data.borrow_mut().value {
-                let orig_annot = ncb.info.as_str();
+    let arena = Arena::new();
+    let root = parse_document(&arena, text, &options);
 
-                // Ignore characters after a comma for syntax highlighting to work correctly.
-                if let Some((before_comma, _)) = orig_annot.split_once(',') {
-                    ncb.info = before_comma.to_string();
-                }
+    // Tweak annotations of code blocks.
+    for node in root.descendants() {
+        if let NodeValue::CodeBlock(ref mut ncb) = node.data.borrow_mut().value {
+            let orig_annot = ncb.info.as_str();
+
+            // Ignore characters after a comma for syntax highlighting to work correctly.
+            if let Some((before_comma, _)) = orig_annot.split_once(',') {
+                ncb.info = before_comma.to_string();
             }
         }
-
-        let mut html = String::new();
-        format_html(root, &options, &mut html).unwrap();
-        self.html_sanitizer.clean(&html).to_string()
     }
+
+    let mut html = String::new();
+    format_html(root, &options, &mut html).unwrap();
+    html
 }
 
 /// Adds trailing slash and removes `.git` suffix of base URL.
@@ -220,7 +172,9 @@ fn is_media_url(url: &str) -> MediaUrl {
         )
 }
 
-impl UrlRelativeEvaluate<'_> for SanitizeUrl {
+impl SanitizeUrl {
+    /// Rewrites a relative URL found in an `href`, `src`, `cite` or `srcset`
+    /// attribute, or returns `None` to remove the attribute.
     fn evaluate<'a>(&self, url: &'a str) -> Option<Cow<'a, str>> {
         if let Some(clean) = url.strip_prefix('#') {
             // Handle auto-generated footnote links
@@ -333,23 +287,6 @@ pub fn text_to_html<P: AsRef<Path>>(
     }
 
     encode_minimal(text).replace('\n', "<br>\n")
-}
-
-/// Helper function to build a new `HashSet` from the items slice.
-fn hashset<T>(items: &[T]) -> std::collections::HashSet<T>
-where
-    T: Clone + Eq + std::hash::Hash,
-{
-    items.iter().cloned().collect()
-}
-
-/// Helper function to build a new `HashMap` from a slice of key-value pairs.
-fn hashmap<K, V>(items: &[(K, V)]) -> std::collections::HashMap<K, V>
-where
-    K: Clone + Eq + std::hash::Hash,
-    V: Clone,
-{
-    items.iter().cloned().collect()
 }
 
 #[cfg(test)]
