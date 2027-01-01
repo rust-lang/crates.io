@@ -1,7 +1,13 @@
 <script lang="ts">
   import PageTitle from '#lib/components/PageTitle.svelte';
+  import {
+    setSharedVersionStore,
+    SharedVersionStore,
+  } from '#lib/components/version-switcher/shared-version-store.svelte.ts';
 
   let { data, children } = $props();
+
+  setSharedVersionStore(new SharedVersionStore(() => data.crate.id));
 </script>
 
 <svelte:head>

@@ -8,8 +8,8 @@
   import KeywordPill from '#lib/components/KeywordPill.svelte';
   import * as NavTabs from '#lib/components/nav-tabs/index.ts';
   import Tooltip from '#lib/components/Tooltip.svelte';
+  import { getSharedVersionStore } from '#lib/components/version-switcher/shared-version-store.svelte.ts';
   import { versionHref } from '#lib/components/version-switcher/version-href.ts';
-  import { VersionStore } from '#lib/components/version-switcher/version-store.svelte.ts';
   import VersionSwitcher from '#lib/components/version-switcher/VersionSwitcher.svelte';
   import { getSession } from '#lib/utils/session.svelte.ts';
 
@@ -44,7 +44,7 @@
   let { crate, version, versionNum: version_num, keywords = [], ownersPromise }: Props = $props();
   let crate_id = $derived(crate.id);
 
-  let versionStore = $derived(new VersionStore(crate_id));
+  let versionStore = getSharedVersionStore();
 
   let session = getSession();
 
@@ -86,7 +86,7 @@
       {#if version}
         <small data-test-crate-version>
           <VersionSwitcher
-            store={versionStore}
+            store={versionStore.current}
             crateName={crate.name}
             currentNum={version.num}
             defaultNum={crate.default_version ?? undefined}
