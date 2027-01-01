@@ -1,4 +1,6 @@
-export function load({ url }) {
+import type { PageLoadEvent } from './$types';
+
+export function load({ url }: PageLoadEvent) {
   let q = url.searchParams.get('q') ?? '';
   let page = parseInt(url.searchParams.get('page') ?? '1', 10);
   let perPage = 10;

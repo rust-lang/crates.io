@@ -1,6 +1,8 @@
+import type { PageLoadEvent } from './$types';
+
 import { error } from '@sveltejs/kit';
 
-export async function load({ parent }) {
+export async function load({ parent }: PageLoadEvent) {
   let { userPromise, ownersPromise } = await parent();
 
   let user = await userPromise;

@@ -1,8 +1,10 @@
+import type { LayoutLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 
-export async function load({ fetch, params }) {
+export async function load({ fetch, params }: LayoutLoadEvent) {
   let client = createClient({ fetch });
 
   let crateName = params.crate_id;

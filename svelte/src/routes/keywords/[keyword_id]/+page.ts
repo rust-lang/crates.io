@@ -1,10 +1,12 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 
 const MAX_PAGES = 20;
 
-export async function load({ fetch, url, params }) {
+export async function load({ fetch, url, params }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let keyword = params.keyword_id;

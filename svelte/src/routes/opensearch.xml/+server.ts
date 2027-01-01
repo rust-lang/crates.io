@@ -1,3 +1,5 @@
+import type { RequestEvent } from './$types';
+
 import { resolve } from '$app/paths';
 
 // Inlined as a base64 data URI so the icon needs no separate request and
@@ -7,7 +9,7 @@ import icon from '#lib/assets/cargo.png?w=64&format=png&quality=80&inline&imaget
 
 export const prerender = true;
 
-export function GET({ url }) {
+export function GET({ url }: RequestEvent) {
   let body = `<?xml version="1.0" encoding="utf-8"?>
 <OpenSearchDescription xmlns="http://a9.com/-/spec/opensearch/1.1/">
     <ShortName>crates.io</ShortName>

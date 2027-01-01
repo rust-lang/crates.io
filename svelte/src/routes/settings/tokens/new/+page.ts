@@ -1,8 +1,10 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 
-export async function load({ fetch, url }) {
+export async function load({ fetch, url }: PageLoadEvent) {
   let tokenId = url.searchParams.get('from');
   if (!tokenId) return { existingToken: null };
 

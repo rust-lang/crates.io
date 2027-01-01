@@ -1,9 +1,11 @@
+import type { PageLoadEvent } from './$types';
+
 import { redirect } from '@sveltejs/kit';
 
 import { codeHref } from '#lib/utils/source-href.ts';
 import { redirectTarget } from './redirect-target';
 
-export async function load({ params, parent }) {
+export async function load({ params, parent }: PageLoadEvent) {
   let { crate, version, manifest } = await parent();
 
   // The selected file always lives in the URL (so the browser back button can

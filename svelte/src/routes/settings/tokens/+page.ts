@@ -1,8 +1,10 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 
-export async function load({ fetch }) {
+export async function load({ fetch }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let { api_tokens: tokens } = await loadApi(

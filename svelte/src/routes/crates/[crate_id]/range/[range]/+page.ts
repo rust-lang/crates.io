@@ -1,3 +1,5 @@
+import type { PageLoadEvent } from './$types';
+
 import { resolve } from '$app/paths';
 import { createClient } from '@crates-io/api-client';
 import { error, redirect } from '@sveltejs/kit';
@@ -9,7 +11,7 @@ function cargoRangeToNpm(range: string): string {
   return range.replaceAll(',', ' ');
 }
 
-export async function load({ fetch, params, parent }) {
+export async function load({ fetch, params, parent }: PageLoadEvent) {
   let { crate } = await parent();
 
   let crateName = params.crate_id;

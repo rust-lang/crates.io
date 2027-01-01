@@ -1,7 +1,9 @@
+import type { PageLoadEvent } from './$types';
+
 import { resolve } from '$app/paths';
 import { error, redirect } from '@sveltejs/kit';
 
-export async function load({ parent, url }) {
+export async function load({ parent, url }: PageLoadEvent) {
   let { userPromise } = await parent();
   let user = await userPromise;
 
