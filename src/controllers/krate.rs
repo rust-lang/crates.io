@@ -13,6 +13,7 @@ pub mod delete;
 pub mod downloads;
 pub mod follow;
 pub mod metadata;
+pub mod owner_notifications;
 pub mod owners;
 pub mod publish;
 pub mod rev_deps;

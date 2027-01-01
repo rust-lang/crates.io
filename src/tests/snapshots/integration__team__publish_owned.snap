@@ -4,6 +4,46 @@ expression: app.emails_snapshot().await
 ---
 To: user-all-teams@example.com
 From: crates.io <noreply@crates.io>
+Subject: crates.io: New owner added to "foo_team_owned"
+MIME-Version: 1.0
+Content-Type: multipart/alternative;
+ boundary="[boundary]"
+
+--[boundary]
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+
+Hello user-all-teams!
+
+You added the team github:test-org:all as an owner of the crate "foo_team_owned".
+
+If you did not expect this change and you think it was made maliciously, you can remove the owner from the crate: https://crates.io/crates/foo_team_owned/settings.
+
+If you are unable to revert the change and need to do so, you can email help@crates.io for assistance.
+
+--
+The crates.io Team
+--[boundary]
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+
+<p>Hello user-all-teams!</p>
+
+<p>You added the team <strong>github:test-org:all</strong> as an owner of the crate "<strong>foo_team_owned</strong>".</p>
+
+<p>If you did not expect this change and you think it was made maliciously, you can remove the owner from the crate: <a href="https://crates.io/crates/foo_team_owned/settings">https://crates.io/crates/foo_team_owned/settings</a>.</p>
+
+<p>If you are unable to revert the change and need to do so, you can email <a href="mailto:help@crates.io">help@crates.io</a> for assistance.</p>
+
+<p>--<br>The crates.io Team</p>
+--[boundary]--
+
+----------------------------------------
+
+To: user-all-teams@example.com
+From: crates.io <noreply@crates.io>
 Subject: crates.io: Successfully published foo_team_owned@2.0.0
 MIME-Version: 1.0
 Content-Type: multipart/alternative;
