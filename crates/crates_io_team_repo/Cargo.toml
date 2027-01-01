@@ -14,7 +14,7 @@ mock = ["mockall"]
 anyhow = "=1.0.105"
 async-trait = "=0.1.95"
 mockall = { version = "=0.15.0", optional = true }
-reqwest = { version = "=0.13.5", features = ["gzip", "json"] }
+reqwest = { version = "=0.13.6", features = ["gzip", "json"] }
 serde = { version = "=1.0.230", features = ["derive"] }
 
 [dev-dependencies]
