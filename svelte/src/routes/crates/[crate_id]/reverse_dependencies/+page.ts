@@ -1,4 +1,5 @@
 import type { components } from '@crates-io/api-client';
+import type { PageLoadEvent } from './$types';
 
 import { createClient } from '@crates-io/api-client';
 
@@ -9,7 +10,7 @@ const PER_PAGE = 10;
 
 type Version = components['schemas']['Version'];
 
-export async function load({ fetch, params, url }) {
+export async function load({ fetch, params, url }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let crateName = params.crate_id;

@@ -1,8 +1,10 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 
-export async function load({ fetch, params, url }) {
+export async function load({ fetch, params, url }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let pageStr = url.searchParams.get('page') ?? '1';

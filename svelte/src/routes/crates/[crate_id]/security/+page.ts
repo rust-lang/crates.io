@@ -1,8 +1,10 @@
+import type { PageLoadEvent } from './$types';
+
 import { error } from '@sveltejs/kit';
 
 import { enrichAdvisories, fetchAdvisories } from '#lib/utils/rustsec.ts';
 
-export async function load({ fetch, params }) {
+export async function load({ fetch, params }: PageLoadEvent) {
   let crateName = params.crate_id;
 
   try {

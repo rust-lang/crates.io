@@ -1,9 +1,11 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 import { error } from '@sveltejs/kit';
 
 import { loadApi } from '#lib/utils/api.ts';
 
-export async function load({ fetch, parent }) {
+export async function load({ fetch, parent }: PageLoadEvent) {
   let { userPromise } = await parent();
   let user = await userPromise;
 

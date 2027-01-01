@@ -1,5 +1,6 @@
 import type { operations } from '@crates-io/api-client';
 import type { BlogPost } from '#lib/utils/blog.ts';
+import type { PageLoadEvent } from './$types';
 
 import { browser } from '$app/env';
 import { createClient } from '@crates-io/api-client';
@@ -19,7 +20,7 @@ let cachedBlogPosts: BlogPost[] | undefined;
  * and are streamed to the page instead of waiting for the entire data to be fetched
  * before rendering.
  */
-export async function load({ fetch }) {
+export async function load({ fetch }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let blogPosts = loadBlogPosts(fetch);

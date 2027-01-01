@@ -1,10 +1,12 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 
 const DEFAULT_PER_PAGE = 100;
 
-export async function load({ fetch, params, url, depends }) {
+export async function load({ fetch, params, url, depends }: PageLoadEvent) {
   depends('versions:data');
 
   let client = createClient({ fetch });

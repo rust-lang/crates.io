@@ -1,3 +1,5 @@
+import type { LayoutLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 import { error } from '@sveltejs/kit';
 
@@ -7,7 +9,7 @@ import { loadApi } from '#lib/utils/api.ts';
 // This can likely be removed once the Ember.js app is fully replaced.
 export const trailingSlash = 'ignore';
 
-export async function load({ fetch, params }) {
+export async function load({ fetch, params }: LayoutLoadEvent) {
   let client = createClient({ fetch });
 
   let crateName = params.crate_id;

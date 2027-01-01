@@ -1,10 +1,12 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadNativeReplacements } from '#lib/data/native-replacements.ts';
 import { loadApi } from '#lib/utils/api.ts';
 import { loadCrateDescriptions } from '#lib/utils/crate-descriptions.ts';
 
-export async function load({ fetch, params }) {
+export async function load({ fetch, params }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let crateName = params.crate_id;

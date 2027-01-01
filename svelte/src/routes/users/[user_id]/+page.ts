@@ -1,9 +1,11 @@
+import type { PageLoadEvent } from './$types';
+
 import { createClient } from '@crates-io/api-client';
 
 import { loadApi } from '#lib/utils/api.ts';
 import { isLoggedIn } from '#lib/utils/session.svelte.ts';
 
-export async function load({ fetch, params, parent, url }) {
+export async function load({ fetch, params, parent, url }: PageLoadEvent) {
   let client = createClient({ fetch });
 
   let pageStr = url.searchParams.get('page') ?? '1';
