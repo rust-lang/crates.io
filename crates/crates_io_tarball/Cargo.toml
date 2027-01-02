@@ -21,7 +21,7 @@ tar = { version = "=0.4.47", optional = true, default-features = false }
 thiserror = "=2.0.27"
 tracing = "=0.1.45"
 tokio = { workspace = true, features = ["io-util", "macros", "rt-multi-thread"] }
-async-compression = { version = "=0.4.56", default-features = false, features = ["gzip", "tokio"] }
+async-compression = { version = "=0.4.57", default-features = false, features = ["gzip", "tokio"] }
 
 [dev-dependencies]
 anyhow = "=1.0.105"
